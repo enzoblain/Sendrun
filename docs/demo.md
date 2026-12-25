@@ -45,7 +45,7 @@ Both are used where their teams deployed them, through functions open to anyone,
 
 ## Examples to open
 
-Played on 2026-12-25 and kept in [`examples/showcase.json`](../examples/showcase.json) with the full calls, so that nothing here depends on the seven days of history of public RPC servers. The payment links open in the [web app](web.md) once it is published; before that, put what follows `#` after the address of a local one. The accounts of these examples were thrown away.
+Played on 2026-12-25 and kept in [`examples/showcase.json`](../examples/showcase.json) with the full calls, so that nothing here depends on the seven days of history of public RPC servers. The payment links open in the [web app](web.md). The accounts of these examples were thrown away.
 
 ### Invoice overpaid, then paid again
 
