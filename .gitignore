@@ -45,6 +45,10 @@ test-ledger/
 coverage/
 .nyc_output/
 .pytest_cache/
+test-results/
+playwright-report/
+# Browser of the end-to-end tests of web/
+.browsers/
 
 # Logs
 *.log
@@ -65,6 +69,9 @@ desktop.ini
 # Local deployment tooling
 .vercel/
 .netlify/
+
+# Held while `npm run demo` installs
+.sendrun-installing
 
 # Scratch files
 tmp/

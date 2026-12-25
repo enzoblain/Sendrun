@@ -23,7 +23,8 @@
     "check": "tsc",
     "test": "node --test \"test/*.test.ts\"",
     "test:record": "SENDRUN_RECORD=1 node --test --test-concurrency=1 \"test/*.test.ts\"",
-    "testnet": "node scripts/testnet.ts"
+    "testnet": "node scripts/testnet.ts",
+    "samples": "node scripts/samples.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"

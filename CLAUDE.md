@@ -33,10 +33,12 @@ Built for **Stellar Hacks: Full Orbit** (submission deadline: 2026-12-29 21:00 E
 
 | Folder | Role | Language |
 |---|---|---|
-| `soroban/` | factory and relay contracts | Rust |
+| `soroban/` | factory, relay, the call types they share, rehearsal and sample shop contracts | Rust |
 | `sdk/` | TypeScript SDK | TypeScript |
 | `watcher/` | triggers paid addresses | TypeScript |
 | `web/` | web app | TypeScript |
+| `examples/` | end-to-end demo, contracts it pays, examples already played | TypeScript |
+| `scripts/` | launcher of the root commands | JavaScript |
 | `contracts/` | example data tested by both sides | JSON |
 
 One component per folder, created by its own task; the folder name is the commit scope.
@@ -47,7 +49,10 @@ One component per folder, created by its own task; the folder name is the commit
 - `soroban/`: needs Rust 1.91+ with the `wasm32v1-none` target and the Stellar CLI 28.1 (soroban-sdk 30 does not build with it). From that folder: `stellar contract build`, then `cargo test` (the tests load the built relay), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`. Interface: [`docs/api.md`](docs/api.md).
 - `sdk/`: needs Node 22.18+. From that folder: `npm ci`, `npm run check` (types), `npm test` (offline), `npm run build`. `npm run testnet` and `npm run test:record` use testnet and need the built contracts. Guide: [`docs/sdk.md`](docs/sdk.md).
 - `watcher/`: needs Node 22.18+. From that folder: `npm run setup` (builds the SDK, then installs; again after a change in `sdk/`), `npm start`, `npm run check` (types), `npm test` (offline). `npm run testnet` uses testnet and needs the built contracts. Guide: [`docs/watcher.md`](docs/watcher.md).
-- Install, run and test the other components: `TBD`
+- `web/`: needs Node 22.18+. From that folder: `npm run setup` (builds the SDK, then installs; again after a change in `sdk/`), `npm run dev`, `npm run check` (types), `npm test`, `npm run build`. `npm run e2e:install` once, then `npm run e2e` (browser tests, offline). `npm run e2e:record` plays them on testnet. Guide: [`docs/web.md`](docs/web.md).
+
+- Root: needs Node 22.18+. `npm run demo` plays the end-to-end demo on testnet ([`docs/demo.md`](docs/demo.md)); `npm run lifetimes` reads how long testnet keeps our contracts, `-- --extend` extends them ([`docs/testnet.md`](docs/testnet.md)). Both install `sdk/`, `watcher/` and `examples/` when these changed.
+- `examples/`: from that folder, `npm run setup` (builds the SDK, then installs), `npm run check` (types), `npm test` (offline).
 
 ## Rules
 

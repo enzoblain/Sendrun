@@ -21,7 +21,7 @@ Code 0 does not prove that every paid address was triggered. These are only in t
 
 - a call that fails in simulation;
 - a payment worth less than `--min`, even to a given call;
-- a fee above `--max-fee` or `--max-share`;
+- a fee above `--max-fee` or `--max-share`, for instance when the trigger also has to restore archived code ([testnet.md](testnet.md#what-happens-to-an-archived-entry));
 - an address left for lack of budget, then dropped from a full memory.
 
 `--since` limits how far back payments are read; without it, seven days of testnet take 6 to 10 minutes, the newest first. `npm start -- --help` lists every option.
@@ -50,7 +50,7 @@ Nothing is written to disk. At each start it reads again, from the chain:
 | their calls | the announcements the server still has, the relays already deployed, and the calls given with `--call` or `--calls` |
 | fees already spent in the last 24 hours, by address and target | the fee events of its own account: restarting does not give a new budget, and nothing is spent before they are known |
 
-Dates, budgets and the time limit of transactions follow the time of the ledgers, not the local clock.
+Dates, budgets and the time limit of transactions follow the time of the ledgers, not the local clock. A call that already exists is read whatever its date: only the factory limits how far away a new one can be.
 
 Public servers keep events for about **seven days**. A file of known calls (`--calls`, one payment link or encoded call per line, `#` for comments) covers what is older: the balance of these addresses is read directly, at start and every hour.
 
