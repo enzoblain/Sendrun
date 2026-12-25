@@ -8,6 +8,8 @@ Two contracts:
 
 Testnet factory: `CDNOKQ7VMU3LZ46MKU3E6X7VB32ORQQEMXQ5QRSZOCX7Y4EBCKPEFCD3`.
 
+Deployed WASM, built on macOS (arm64). The hash depends on the build machine: the Linux CI builds the same source into other bytes, so compare hashes only with a build made on the same system.
+
 | WASM | SHA-256 |
 |---|---|
 | factory | `acf82e3f5306b65495ae7c8080c76adeabbf133067c016ec27aad5959ad02943` |
