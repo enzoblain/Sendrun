@@ -1,0 +1,38 @@
+{
+  "name": "sendrun",
+  "version": "0.1.0",
+  "description": "Turn any contract call into a Stellar address: build, check and verify the calls of Sendrun",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:record": "SENDRUN_RECORD=1 node --test --test-concurrency=1 \"test/*.test.ts\"",
+    "testnet": "node scripts/testnet.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "overrides": {
+    "axios": "1.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,5 +1,5 @@
 [workspace]
-members = ["call", "relay", "factory"]
+members = ["call", "relay", "factory", "rehearsal", "shop"]
 resolver = "2"
 
 [workspace.package]
