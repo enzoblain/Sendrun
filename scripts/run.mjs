@@ -96,10 +96,17 @@ function abandoned() {
 
 /** Installs, unless another command started in this folder does it meanwhile. */
 async function installOnce() {
-  for (let told = false; !lock(); told = true) {
+  for (let told = false; !lock(); ) {
+    // Not atomic: two commands started at once after a killed one can both take
+    // over and install together. One then fails, and the next run repairs it:
+    // too rare for the code that closing this would take.
+    if (abandoned()) {
+      rmSync(LOCK, { force: true });
+      continue;
+    }
     if (!told) console.log("Another command is installing in this folder: waiting for it to finish...");
-    if (abandoned()) rmSync(LOCK, { force: true });
-    else await new Promise((resolve) => setTimeout(resolve, 500));
+    told = true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
   if (!installed()) await install();
   unlock();

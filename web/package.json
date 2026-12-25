@@ -15,8 +15,8 @@
     "preview": "vite preview",
     "check": "tsc",
     "test": "node --test \"test/*.test.ts\"",
-    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install --only-shell chromium",
-    "e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
+    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=\"$PWD/.browsers\" playwright install --only-shell chromium",
+    "e2e": "PLAYWRIGHT_BROWSERS_PATH=\"$PWD/.browsers\" playwright test",
     "e2e:record": "SENDRUN_RECORD=1 npm run e2e"
   },
   "dependencies": {

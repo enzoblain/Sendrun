@@ -57,7 +57,7 @@ A wallet on another network is detected, and the page explains how to switch. If
 
 ## Tests
 
-`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, the balance or the fee, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
+`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `web/.browsers`, which `setup` keeps, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, the balance or the fee, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
 
 The network is replayed from `web/e2e/recordings/`; a request that was not recorded fails. `npm run e2e:record` plays the same tests on testnet, prints the transactions and rewrites the recordings. The test keys follow the name and time of each recording, so they are public.
 

@@ -1,4 +1,3 @@
-import { callFromLink, type Call } from "sendrun";
 import type { Sent } from "./send.ts";
 
 /** What this browser remembers of a call: enough to use the address again. */
@@ -59,15 +58,6 @@ export const savedCall = (address: string): SavedCall | undefined => savedCalls(
 /** @returns false if this browser cannot keep it: the link must be kept elsewhere. */
 export function saveCall(call: SavedCall): boolean {
   return write(CALLS, JSON.stringify([call, ...savedCalls().filter(({ address }) => address !== call.address)]));
-}
-
-/** The call of a saved link, or nothing if it is damaged. */
-export function openSaved({ link }: SavedCall): Call | undefined {
-  try {
-    return callFromLink(link);
-  } catch {
-    return undefined;
-  }
 }
 
 /** A payment sent from here whose result is not known, even after a reload. */
