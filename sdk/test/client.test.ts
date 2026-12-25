@@ -163,6 +163,15 @@ describe("the account used for simulations has rights that an address does not h
     assert.deepEqual(await verdictOf(withStep(call, { func: "pay_two_faced", auth: step.auth })), ["refused", "OTHER_SIGNATURE"]);
   });
 
+  test("above a limit too, when the amount is left open", async () => {
+    const limited = (limit: bigint) =>
+      invoice(`limit ${limit}`, { ...issued, func: "pay_limited", once: false, args: { from: PAYER, token: imitation, amount: ALL, limit } });
+    await rejected(limited(AMOUNT), "refused", "OTHER_SIGNATURE");
+    const { call } = await accepted(limited(AMOUNT * 3n));
+    const [from, token, amount] = call.steps[0]!.args as [Arg, Arg, Arg];
+    assert.deepEqual(await verdictOf(withStep(call, { args: [from, token, amount, is(AMOUNT, "i128")] })), ["refused", "OTHER_SIGNATURE"]);
+  });
+
   test("burning, which an issuer cannot do, is still checked", async () => {
     const burn = invoice("burn", { target: USDC, func: "burn", token: USDC, args: { from: PAYER, amount: AMOUNT } });
     const { call } = await accepted(burn);
@@ -217,6 +226,12 @@ describe("incompatible targets are refused", () => {
     assert.equal(call.steps[0]!.auth.length, 2);
   });
 
+  test("the merchant cannot receive the token", async () => {
+    const { verdict, problems } = await sendrun.prepareCall(simple("pay_treasury", { token: USDC }));
+    assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["CALL_FAILS"]]);
+    assert.match(problems[0]!.message, new RegExp(`trustline entry is missing for account ${admin}`));
+  });
+
   test("the call fails", () => rejected(invoice("negative", { args: { from: PAYER, token: XLM, id: 42n, amount: -1n } }), "refused", "CALL_FAILS"));
   test("there is no such function, contract or argument", async () => {
     await rejected(invoice("func", { func: "steal" }), "refused", "NO_FUNCTION");
@@ -264,6 +279,22 @@ describe("what cannot be checked is not called dangerous", () => {
   test("an allowance", () => rejected(simple("pay_allowed"), "unchecked", "USES_ALLOWANCE"));
   test("the account used for simulations is part of the call", () =>
     rejected(invoice("issuer", { target: USDC, func: "transfer", token: USDC, args: { from: PAYER, to: ISSUER, amount: AMOUNT } }), "unchecked", "CHECKER_IN_CALL"));
+
+  test("the target pays the account used for simulations", async () => {
+    const treasury = { func: "pay_treasury", token: imitation, refund: till };
+    await rejected(simple("pay_treasury", treasury), "unchecked", "CHECKER_IN_CALL");
+    // What is certain is still refused.
+    await rejected(simple("pay_treasury", { ...treasury, amount: AMOUNT * 2n }), "refused", "WRONG_AMOUNT");
+  });
+  test("the rehearsal contract is missing, or is another one", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    for (const rehearsal of ["CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526", till]) {
+      const alone = new Sendrun({ ...TESTNET, rehearsal }, { now: () => now });
+      for (const { verdict, problems } of [await alone.prepareCall(invoice("xlm")), await alone.verifyCall(call)]) {
+        assert.deepEqual([verdict, problems.map(({ code }) => code)], ["unchecked", ["NETWORK"]]);
+      }
+    }
+  });
 
   test("several steps, or the balance of another token", async () => {
     const { call } = await accepted(invoice("xlm"));

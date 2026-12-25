@@ -18,7 +18,7 @@ import {
   type Step,
 } from "./call.ts";
 import { CONTRACT_ERRORS, SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
-import { authorizesOnly, callKey, generalize, inspect, inspectRehearsal, readFailure, type AuthorizedCall, type Inspection, type PlainCall } from "./inspect.ts";
+import { authorizesOnly, callKey, called, generalize, inspect, inspectRehearsal, readFailure, type AuthorizedCall, type Inspection, type PlainCall } from "./inspect.ts";
 import { ALL, ContractInterface, fillArgs } from "./interface.ts";
 import type { KnownToken, Network } from "./network.ts";
 import { addressValue, amountValue, mentions, visibleText } from "./values.ts";
@@ -200,7 +200,7 @@ export class Sendrun {
       if (used) return refused(used, warnings);
       const rehearsal = await this.#rehearse(call, state, study.payer!);
       addNew(warnings, rehearsal.warnings);
-      if (rehearsal.refusals.length > 0) return conclude(rehearsal.refusals, warnings);
+      if (rehearsal.problems.length > 0) return conclude(rehearsal.problems, warnings);
       return { verdict: "accepted", problems: [], warnings, call, address: state.address, encoded: encodeCall(call), state };
     });
   }
@@ -264,7 +264,7 @@ export class Sendrun {
         warnings.push(...study.warnings);
         if (problems.length === 0 && study.payer) {
           const rehearsal = await this.#rehearse(call, state, study.payer);
-          problems.push(...rehearsal.refusals);
+          problems.push(...rehearsal.problems);
           addNew(warnings, rehearsal.warnings);
         }
       }
@@ -483,7 +483,7 @@ export class Sendrun {
 
     // With an amount left open, two different amounts show which values follow it.
     const open = args.some(({ kind }) => kind === "all");
-    const amounts = open ? [call.amount, call.amount * 2n + 1n] : [call.amount];
+    const amounts = amountsToTry(call);
     const issuer = await this.#issuer(call.token);
     const payer = issuer ?? (await this.#xlmHolder(call.token, amounts.at(-1)!));
     if (!payer) {
@@ -506,7 +506,7 @@ export class Sendrun {
       const simulation = await this.#simulate(payer, plain);
       if (rpc.Api.isSimulationError(simulation)) {
         const failure = readFailure(simulation);
-        if (payer === issuer && failure.contract === call.token) {
+        if (payer === issuer && failure.contract === call.token && failure.code === INVALID_ON_ISSUER) {
           // Issuers cannot do everything a holder can, such as burning. Without
           // a contract in between, the rehearsal is enough to tell.
           if (step.to === call.token) return { auth: [], payer, problems: [], authProblems: compareAuth(declared, []), warnings: [] };
@@ -535,23 +535,41 @@ export class Sendrun {
    * Plays the whole call with the real relay as its payer: one simulation in
    * which `funder` pays the address, then the factory triggers it. Whatever the
    * rights of the account used in `#study`, the relay does not have them.
+   *
+   * With an amount left open, a larger payment is played too: the target may
+   * ask for more above a limit.
    */
-  async #rehearse(call: Call, state: CallState, funder: string): Promise<Pick<Inspection, "refusals" | "warnings">> {
-    const refusal = (code: RefusalCode, message: string) => ({ refusals: [{ code, message }], warnings: [] });
-    const relay = state.address;
+  async #rehearse(call: Call, state: CallState, funder: string): Promise<Rehearsal> {
     // What is missing from a one-time address: more would be refunded.
-    const amount = call.once ? call.amount - state.balance : call.amount;
+    const amounts = call.once ? [call.amount - state.balance] : amountsToTry(call);
+    const warnings: Finding<WarningCode>[] = [];
+    for (const amount of amounts) {
+      const played = await this.#play(call, state.address, funder, amount);
+      addNew(warnings, played.warnings);
+      if (played.problems.length > 0) return { problems: played.problems, warnings };
+    }
+    return { problems: [], warnings };
+  }
+
+  /** One simulation of `#rehearse`, in which `relay` is paid `amount`. */
+  async #play(call: Call, relay: string, funder: string, amount: bigint): Promise<Rehearsal> {
+    const problem = (code: RefusalCode | UncheckedCode, message: string) => ({ problems: [{ code, message }], warnings: [] });
     const args = [addressValue(this.network.factory), callToScVal(call), addressValue(relay), addressValue(funder), amountValue(amount)];
     const simulation = await this.#simulate(funder, { to: this.network.rehearsal, func: "play", args });
     if (rpc.Api.isSimulationError(simulation)) {
+      // The payment comes first: without it, the call was not even tried.
+      if (!called(simulation, this.network.rehearsal)) {
+        return problem("NETWORK", `The contract that rehearses calls, ${this.network.rehearsal}, does not work on this network: this says nothing about the call`);
+      }
       const { contract: from, code, text } = readFailure(simulation);
       return from === relay && code !== undefined && CONTRACT_ERRORS[code] === "WRONG_SPEND"
-        ? refusal("WRONG_AMOUNT", "The call does not spend what it announces when an address makes it: it would never run")
-        : refusal("CALL_FAILS", failing(text));
+        ? problem("WRONG_AMOUNT", "The call does not spend what it announces when an address makes it: it would never run")
+        : problem("CALL_FAILS", failing(text));
     }
-    if (readOutcome(simulation.result?.retval ?? xdr.ScVal.scvVoid()) !== "ran") return refusal("EXPIRED", EXPIRED.message);
+    if (readOutcome(simulation.result?.retval ?? xdr.ScVal.scvVoid()) !== "ran") return problem("EXPIRED", EXPIRED.message);
     const funding = { to: call.token, func: "transfer", args: [addressValue(funder), addressValue(relay), amountValue(amount)] };
-    return inspectRehearsal(simulation, { relay, token: call.token, funder, funding });
+    const { refusals, warnings } = inspectRehearsal(simulation, { relay, token: call.token, funder, funding });
+    return { problems: refusals, warnings };
   }
 
   get #xlm(): string {
@@ -673,6 +691,19 @@ export class Sendrun {
     }
   }
 }
+
+/** What playing the whole call shows. */
+interface Rehearsal {
+  readonly problems: readonly Finding<RefusalCode | UncheckedCode>[];
+  readonly warnings: readonly Finding<WarningCode>[];
+}
+
+/** Error of a classic asset's contract: "operation invalid on issuer". */
+const INVALID_ON_ISSUER = 2;
+
+/** Payments to simulate: two different ones when the amount is left open. */
+const amountsToTry = (call: Call): bigint[] =>
+  allArgs(call).some(({ kind }) => kind === "all") ? [call.amount, call.amount * 2n + 1n] : [call.amount];
 
 const failing = (reason: string) => `The call fails, so the money would only come back after the date: ${reason}`;
 
