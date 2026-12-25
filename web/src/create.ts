@@ -244,7 +244,7 @@ export function createPage(): HTMLElement[] {
         notice(
           "bad",
           wrong.length === 1 ? "One field needs attention" : `${wrong.length} fields need attention`,
-          h("ul", {}, ...wrong.map((item) => h("li", {}, h("button", { type: "button", class: "link", onclick: () => item.control.focus() }, `Go to ${item.label.toLowerCase()}`)))),
+          h("ul", {}, ...wrong.map((item) => h("li", {}, h("button", { type: "button", class: "link", onclick: () => item.control.focus() }, `Go to ${item.label[0]!.toLowerCase()}${item.label.slice(1)}`)))),
         ),
     );
     wrong[0]?.control.focus();
@@ -279,7 +279,7 @@ export function createPage(): HTMLElement[] {
       fill(list, ...savedList());
     } else {
       const refused = answer.verdict === "refused";
-      const heading = h("h2", {}, refused ? "Refused: no address was made" : "Could not be checked: no address was made");
+      const heading = h("h2", { class: "refusal" }, refused ? "Refused: no address was made" : "Could not be checked: no address was made");
       const network = answer.problems.some(({ code }) => code === "NETWORK");
       fill(
         result,
@@ -378,6 +378,8 @@ export function createPage(): HTMLElement[] {
     void check();
   });
   form.addEventListener("input", keepDraft);
+  // A refusal is about the call that was checked, not the one being written.
+  form.addEventListener("input", () => result.querySelector(".refusal") !== null && fill(result));
   form.addEventListener("change", refresh);
   refund.control.addEventListener("input", refreshRefund);
   target.control.addEventListener("change", () => void readTarget(false));
@@ -411,12 +413,12 @@ export function createPage(): HTMLElement[] {
           h("li", {}, h("strong", {}, "Pay. "), "The payer opens your link, reads what the call does, and sends the money like any transfer."),
           h("li", {}, h("strong", {}, "Trigger. "), "Anyone can make the call once the money is there. After the date, anyone can trigger the refund."),
         ),
-        h("p", {}, "The contract that gets paid is not modified. ", outside("https://github.com/enzoblain/Sendrun#readme", "Read how the contracts work")),
+        h("p", {}, "The contract that gets paid is not modified. ", outside("https://github.com/enzoblain/Sendrun#how-it-works", "Read how the contracts work")),
         h("h2", {}, "Limits"),
         h(
           "ul",
           { class: "plain-list" },
-          h("li", {}, "The wallet must be able to send to a contract address (C…). Most exchanges cannot."),
+          h("li", {}, "The wallet must be able to send to a contract address (C…). One that only makes classic payments cannot, exchanges included."),
           h("li", {}, "If the full call is lost, the money of its address is stuck: keep the payment link."),
           h("li", {}, "A contract can change its behavior after the check."),
         ),

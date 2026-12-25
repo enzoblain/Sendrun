@@ -133,6 +133,8 @@ test("a refusal and a call that cannot be checked look different", async ({ page
   await checkPage(page);
 
   await page.getByLabel("What the contract does").selectOption("allowance");
+  // The answer was about the other call.
+  await expect(page.getByRole("heading", { name: "Refused: no address was made" })).toHaveCount(0);
   await submit(page);
   await expect(page.getByRole("heading", { name: "Could not be checked: no address was made" })).toBeFocused();
   await expect(page.getByRole("main").getByText("USES_ALLOWANCE")).toBeVisible();

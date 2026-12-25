@@ -316,15 +316,23 @@ main > * {
   justify-content: space-between;
   gap: 0 16px;
   min-height: 44px;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 
 .panel.rows li {
-  padding: 8px 24px;
+  padding: 4px 24px;
 }
 
 .rows li + li {
   border-top: 1px solid var(--border);
+}
+
+/* A link alone on its line is touched like a button. */
+.solo a,
+.rows a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .meta,
@@ -490,6 +498,7 @@ fieldset.choice {
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
   gap: 16px;
 }
 
@@ -717,8 +726,12 @@ hr {
     padding: 16px;
   }
 
+  .rows li {
+    padding-bottom: 8px;
+  }
+
   .panel.rows li {
-    padding: 8px 16px;
+    padding: 4px 16px 8px;
   }
 
   .actions > button,
