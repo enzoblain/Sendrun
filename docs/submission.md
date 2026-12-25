@@ -28,7 +28,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 > For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the "Send" screen of a wallet, not the merchant's app. Sendrun turns the call that pays the invoice, or any other call open to anyone, into a Stellar address: the target contract is not modified, anyone can trigger the call once the money is there, and otherwise the money can be refunded.
 >
-> The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment goes back to the refund address once someone triggers it.
+> The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
 >
 > Try it without a wallet: https://enzoblain.github.io/Sendrun/
 > Or run it from a clean clone, with Node 22.18+ only: npm run demo
@@ -70,7 +70,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Signing with the real wallet extension has not been tested with this version.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. Signing with the real wallet extension has not been tested with this version.
 
 ## Video script, two minutes
 
