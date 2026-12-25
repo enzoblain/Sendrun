@@ -554,7 +554,6 @@ fieldset.choice {
   color: var(--good);
 }
 
-.code,
 .type,
 .detail {
   font-family: var(--mono);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAYER, TESTNET } from "sendrun";
-import { argField, readArg, readUntil, readValue } from "../src/form.ts";
+import { argField, isAddress, readArg, readUntil, readValue, typeHint } from "../src/form.ts";
 
 const G = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const order = { token: TESTNET.tokens.XLM.address, amount: 25n };
@@ -42,6 +42,20 @@ test("an empty or wrong value is never turned into another one", () => {
   // A text keeps its spaces: they change the address.
   assert.deepEqual(readValue("String", " a "), { value: " a " });
   assert.deepEqual(readValue("Vec<u64>", '["1", "2"]'), { value: ["1", "2"] });
+});
+
+test("an address with a number is only read where the contract takes one", () => {
+  // Payment link 100035 of OrbitPay, on testnet.
+  const W = "WC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAKAAAAAAAAAMGYMKSC";
+  assert.deepEqual(readValue("MuxedAddress", ` ${W} `), { value: W });
+  assert.deepEqual(readValue("Option<MuxedAddress>", W), { value: W });
+  assert.deepEqual(readValue("MuxedAddress", G), { value: G });
+  assert.match(errorOf(readValue("MuxedAddress", W.slice(0, -1)))!, /G, C, M or W/);
+  assert.match(typeHint("MuxedAddress")!, /W…/);
+  assert.ok(errorOf(readValue("Address", W)));
+  assert.doesNotMatch(typeHint("Address")!, /W…/);
+  // A refund must reach an account or a contract, never a number inside it.
+  assert.equal(isAddress(W), false);
 });
 
 test("bytes must have the declared length", () => {

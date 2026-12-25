@@ -16,14 +16,40 @@ Two contracts:
 
 The contracts of other teams that the demo pays are in its [guide](demo.md#the-contracts-it-pays).
 
-Deployed WASM, built on macOS (arm64). The hash depends on the build machine: the Linux CI builds the same source into other bytes, so compare hashes only with a build made on the same system.
+Deployed WASM, built on macOS (arm64) with Rust 1.97.1 and Stellar CLI 28.1.0:
 
 | WASM | SHA-256 |
 |---|---|
 | factory | `3a6e5b8a25cbc693fbffdcfd814a16bcf8e1029220403384021577c797a8fb77` |
 | relay | `b826e138d23cc2426813003bcd977bb14019d181a9ee236e60ec46af090a1d8e` |
+| rehearsal | `b5bbccead27094c5637f112471175b42f440491e4781ed180623fcae7622a46d` |
+| sample shop | `a0efc9a142c2658bf4846f49ae680b6bd5189234e4fd628dc39bbb06f842852c` |
 
-A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing. Testnet: `CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q`, WASM `b5bbccead27094c5637f112471175b42f440491e4781ed180623fcae7622a46d` built as above.
+### Check what is deployed
+
+1. **From source to bytes.** On macOS (arm64), with the versions above, from `soroban/`:
+
+   ```bash
+   stellar contract build --locked
+   shasum -a 256 target/wasm32v1-none/release/sendrun_*.wasm
+   ```
+
+   The four hashes are those of the table. On 2026-12-25, a second build, in another folder and with an empty cargo home, gave them again.
+2. **From the network to the hash.** On any system with the Stellar CLI:
+
+   ```bash
+   stellar contract fetch --network testnet --out-file factory.wasm \
+     --id CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
+   shasum -a 256 factory.wasm
+   ```
+
+   For the relay, use an address whose call was made, such as `CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2`: the factory deployed it there.
+
+**Limit.** The hash depends on the system that builds: Linux makes other bytes from the same source, so a Linux build proves nothing either way. Without a Mac (arm64), only the second step can be checked, and both builds of the first are ours.
+
+If both steps give the same hashes, the deployed code comes from this source. This does not show that the source is free of bugs.
+
+A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing.
 
 ## The call
 

@@ -83,8 +83,10 @@ To pay the contract of another team instead, open this [payment link](https://en
 
 - Paid contract: payment link 100035 of OrbitPay, [`CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN`](https://stellar.expert/explorer/testnet/contract/CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN). It can be paid any number of times.
 - **Nobody can use it up.** The address is permanent, until 2027-12-20: each time it holds 5 XLM, anyone can trigger the call again.
-- **After the call, the page says "Waiting for payment" again**, because the address is ready for the next payment. The proof is the "Call made" link under it, which opens the transaction.
-- **Refunds.** The page asks for your own address, then offers "Make an address that refunds me": the same call, at another address that only you can empty. Take this one. The refund address written in the link belongs to an account that was thrown away, so money sent there in excess waits for the next payment, or is lost after the end date.
+- **Refunds.** The page asks where a refund should go, then shows an address for the same call that only you can empty. The refund address written in the link belongs to an account that was thrown away: money sent in excess to the address of the link itself waits for the next payment, or is lost after the end date.
+- **After the call, the page says "Call made"**, with the transaction, and that the address is ready for another payment. If someone used the link in the last 14 hours, you see their call first: the question about your refund comes below.
+
+You can also start from the form: choose "My own contract", the contract above, the function `pay_muxed`, and for `to_muxed` "Another value", `WC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAKAAAAAAAAAMGYMKSC`: this is the contract with the number 100035. Played on 2026-12-25: [payment](https://stellar.expert/explorer/testnet/tx/4a20adc9cb678a419bf02a72ef408f615f72348de8c776139f0c1116a3fc5827), [call](https://stellar.expert/explorer/testnet/tx/6da00ee3c7df9338f17a2c7fe38d86d15fb107c2b6dca281cbb28207e4284bdd).
 
 [`examples/calls.txt`](../examples/calls.txt) holds the same links, for the [watcher](watcher.md). It needs the secret key of a funded testnet account in `WATCHER_SECRET_KEY`, in the environment or in `.env` ([how](watcher.md#run-it)):
 

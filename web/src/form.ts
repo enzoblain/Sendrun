@@ -44,7 +44,8 @@ export function argField({ name, type }: FunctionInput): ArgField {
 /** What to write in the field of a type, or undefined when it is obvious. */
 export function typeHint(type: string): string | undefined {
   const base = inner(type);
-  if (base === "Address" || base === "MuxedAddress") return "An account (G…) or a contract (C…)";
+  if (base === "Address") return "An account (G…) or a contract (C…)";
+  if (base === "MuxedAddress") return "An account (G…) or a contract (C…), or one of them with a number (M… or W…)";
   if (base === "i128") return "In the smallest unit: 1 XLM is 10000000";
   if (/^[iu]\d+$/.test(base)) return "A whole number";
   if (base === "Timepoint") return "A Unix time in seconds";
@@ -54,7 +55,10 @@ export function typeHint(type: string): string | undefined {
   return `JSON for ${base}, with large numbers in quotes`;
 }
 
+/** An account or a contract, without a number: what can receive a refund. */
 export const isAddress = (text: string): boolean => StrKey.isValidEd25519PublicKey(text) || StrKey.isValidContract(text);
+/** An account or a contract with a number, such as an invoice of OrbitPay. */
+const isNumbered = (text: string): boolean => StrKey.isValidMed25519PublicKey(text) || StrKey.isValidMuxedContract(text);
 
 /** Reads what was typed for an argument. The SDK checks it again against the contract. */
 export function readValue(type: string, typed: string): Read<unknown> {
@@ -67,9 +71,8 @@ export function readValue(type: string, typed: string): Read<unknown> {
   if (/^([iu]\d+|Timepoint|Duration)$/.test(base)) {
     return /^-?\d+$/.test(text) ? { value: BigInt(text) } : { error: "Write a whole number, such as 42" };
   }
-  if (base === "Address" || base === "MuxedAddress") {
-    return isAddress(text) ? { value: text } : { error: "Write a full address of 56 characters, starting with G or C" };
-  }
+  if (base === "Address") return isAddress(text) ? { value: text } : { error: "Write a full address of 56 characters, starting with G or C" };
+  if (base === "MuxedAddress") return isAddress(text) || isNumbered(text) ? { value: text } : { error: "Write a full address, starting with G, C, M or W" };
   if (base.startsWith("Bytes")) {
     const hex = text.replace(/^0x/i, "");
     const length = Number(/^BytesN<(\d+)>$/.exec(base)?.[1] ?? hex.length / 2);

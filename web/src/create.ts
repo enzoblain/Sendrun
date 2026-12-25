@@ -76,7 +76,7 @@ export function createPage(): HTMLElement[] {
     check: () => message(readUntil("custom", custom.control.value, nowSeconds())),
   });
   const refund = field("Refund address", input("refund", { class: "mono", value: initial("refund", account()?.address ?? "") }), {
-    hint: "The payer's own address. It gets the money back if the call fails, if the payment is late, or if it is made twice.",
+    hint: "Where the money goes back if the call fails, or if the payment is late or made twice. Yours will do: a payer is asked for theirs, and gets an address that refunds them.",
     check: () => message(readRefund()),
   });
   const refundHelp = h("div", { class: "actions" });
@@ -399,7 +399,7 @@ export function createPage(): HTMLElement[] {
   const list = h("div", { class: "stack" }, ...savedList());
   return [
     h("h1", {}, "Turn a contract call into a Stellar address"),
-    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it: the contract does not learn that an invoice was paid until someone calls it. Sendrun gives each call its own address: any wallet that can send to a contract address can pay it, then anyone can trigger the call or, after the date, the refund."),
+    h("p", { class: "lead" }, "For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the \"Send\" screen of a wallet. Sendrun turns the call that pays the invoice, or any other call open to anyone, into an address: the contract stays as it is, anyone can trigger the call once the money is there, and otherwise the money can be refunded."),
     trial,
     h(
       "div",
@@ -409,11 +409,12 @@ export function createPage(): HTMLElement[] {
         "aside",
         { class: "stack" },
         h("h2", {}, "How it works"),
+        h("p", {}, "On Stellar, sending money to a contract does not run it: the contract does not learn that an invoice was paid until someone calls it."),
         h(
           "ol",
           { class: "steps" },
           h("li", {}, h("strong", {}, "Create. "), "The address is computed from the whole call: contract, function, arguments, amount, date and refund address."),
-          h("li", {}, h("strong", {}, "Pay. "), "The payer opens your link, reads what the call does, and sends the money like any transfer."),
+          h("li", {}, h("strong", {}, "Pay. "), "The payer opens your link, says where a refund should go, and sends the money like any transfer."),
           h("li", {}, h("strong", {}, "Trigger. "), "Anyone can make the call once the money is there. After the date, anyone can trigger the refund."),
         ),
         h("p", {}, "The contract that gets paid is not modified. ", outside("https://github.com/enzoblain/Sendrun#how-it-works", "Read how the contracts work")),
@@ -429,6 +430,9 @@ export function createPage(): HTMLElement[] {
     ),
   ];
 }
+
+/** Why the page of a shared link can stay at "Waiting for payment" for ever. */
+export const ELSEWHERE = "a payer with another refund address pays another address, which this page does not follow. Look at your contract to know if it was paid.";
 
 /** What the merchant does next: the link comes before the address. */
 function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, "warnings">, title: string): (HTMLElement | false)[] {
@@ -451,7 +455,8 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
     h(
       "div",
       { class: "panel stack" },
-      h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link to the payer."),
+      h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link: whoever opens it says where their refunds go, and gets the address that matches."),
+      h("p", {}, `The payment page only follows the address with your refund address: ${ELSEWHERE}`),
       h("div", { class: "actions" }, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page"), copyButton("Copy payment link", link), downloadButton(link, address)),
       h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
       !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),
@@ -462,7 +467,7 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
       "div",
       { class: "panel stack" },
       h("h3", {}, "Optional: let others trigger it"),
-      h("p", {}, "Announcing publishes the call on testnet, so that anyone who watches the network can trigger it once it is paid. It costs a small network fee."),
+      h("p", {}, "Announcing publishes the call on testnet, so that anyone who watches the network can trigger it once it is paid. It costs a small network fee, and only covers the address with your refund address: a payer with another one can announce theirs."),
       announcing,
       h("div", { class: "actions" }, announceButton),
     ),
