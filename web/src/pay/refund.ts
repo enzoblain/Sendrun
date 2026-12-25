@@ -35,11 +35,8 @@ export function myRefund(call: Call): string | undefined {
   return me === call.refund ? me : undefined;
 }
 
-/** This may be the link of a merchant, whose payers pay other addresses. */
-export function isShared(call: Call, address: string): boolean {
-  const saved = savedCall(address);
-  return (saved !== undefined || myRefund(call) !== undefined) && saved?.replaces === undefined && made !== address;
-}
+/** This address was made for one payer. Any other can be a merchant's, whose payers pay elsewhere. */
+export const isPayersOwn = (address: string): boolean => made === address || savedCall(address)?.replaces !== undefined;
 
 /**
  * Asks once where refunds go. The answer is the payer's own: showing them

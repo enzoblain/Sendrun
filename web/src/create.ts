@@ -399,7 +399,13 @@ export function createPage(): HTMLElement[] {
   const list = h("div", { class: "stack" }, ...savedList());
   return [
     h("h1", {}, "Turn a contract call into a Stellar address"),
-    h("p", { class: "lead" }, "For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the \"Send\" screen of a wallet. Sendrun turns the call that pays the invoice, or any other call open to anyone, into an address: the contract stays as it is, anyone can trigger the call once the money is there, and otherwise the money can be refunded."),
+    h(
+      "div",
+      { class: "lead stack" },
+      h("p", {}, "An example: a small shop takes payments through an invoice contract. A client sends it 25 XLM from the Send screen of their wallet. The money arrives, but the invoice stays open until the shop's server reports the payment with its key. If that server is down, the client has paid and the contract does not know."),
+      h("p", {}, "With Sendrun, the address itself means \"pay invoice 42\". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with any call open to anyone, and the contract is not modified."),
+      h("p", {}, "Why not a \"Pay\" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen."),
+    ),
     trial,
     h(
       "div",
@@ -431,9 +437,6 @@ export function createPage(): HTMLElement[] {
   ];
 }
 
-/** Why the page of a shared link can stay at "Waiting for payment" for ever. */
-export const ELSEWHERE = "a payer with another refund address pays another address, which this page does not follow. Look at your contract to know if it was paid.";
-
 /** What the merchant does next: the link comes before the address. */
 function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, "warnings">, title: string): (HTMLElement | false)[] {
   const link = callToLink(pageUrl(), call);
@@ -456,7 +459,7 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
       "div",
       { class: "panel stack" },
       h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link: whoever opens it says where their refunds go, and gets the address that matches."),
-      h("p", {}, `The payment page only follows the address with your refund address: ${ELSEWHERE}`),
+      h("p", {}, "The payment page only follows the address with your refund address: a payer with another refund address pays another address. To know if you were paid, look at your contract, or ask the payer for their receipt link."),
       h("div", { class: "actions" }, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page"), copyButton("Copy payment link", link), downloadButton(link, address)),
       h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
       !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),

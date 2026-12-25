@@ -1,15 +1,14 @@
 import { callFromLink, deriveAddress, SendrunError, type Call, type CallState, type Verification } from "sendrun";
 import { account, onAccount } from "./account.ts";
-import { ELSEWHERE } from "./create.ts";
 import { actionButton, announce, fill, focusOn, h, outside, refill } from "./dom.ts";
 import { contractUrl, sendrun, transactionUrl } from "./network.ts";
 import { findings, notice, showError, skeleton, slowNotice } from "./notice.ts";
-import { callDetails, callTerms, linkDetails, purposeOf } from "./pay/call.ts";
+import { callDetails, callTerms, contractLinks, linkDetails, purposeOf } from "./pay/call.ts";
 import { checkResult, isDanger } from "./pay/check.ts";
 import { Reading } from "./pay/reading.ts";
-import { isMade, isShared, knownRefund, myRefund, refundStep } from "./pay/refund.ts";
-import { announceOffer, historyList, moveButton, strayNotice, WAIT_ID } from "./pay/status.ts";
+import { isMade, isPayersOwn, knownRefund, myRefund, refundStep } from "./pay/refund.ts";
 import { paymentStep, repeatStep, tokenWarning } from "./pay/payment.ts";
+import { announceOffer, historyList, moveButton, receipt, strayNotice, WAIT_ID, waitReason } from "./pay/status.ts";
 import { Transactions } from "./pay/transactions.ts";
 import { isSettled, standing, type Move } from "./standing.ts";
 import { readSent, savedCall } from "./store.ts";
@@ -116,7 +115,7 @@ class PaymentPage {
   #showTitle(): void {
     const call = this.#call;
     const amount = money(call.amount, this.#reading.token!);
-    const owed = !this.#reading.state || (this.#reading.owed() !== undefined && !this.#isRepeat());
+    const owed = !this.#reading.state || (this.#reading.owed() !== undefined && !this.#isRepeat() && !this.#failsUnpaid());
     const title = owed ? `Pay ${amount}` : `Payment of ${amount}`;
     if (this.#title.textContent === title) return;
     this.#title.textContent = title;
@@ -132,6 +131,16 @@ class PaymentPage {
   #isRepeat(): boolean {
     if (this.#call.once || this.#again || !this.#reading.state || this.#confirmed === undefined) return false;
     return this.#reading.state.status === "ready" || (this.#reading.state.status === "open" && (this.#reading.lastRun() !== undefined || this.#reading.emptied));
+  }
+
+  /**
+   * True when nothing was paid here and the call fails now, as it does once an
+   * invoice was paid at the address of someone else: nobody should wait for a
+   * payment.
+   */
+  #failsUnpaid(): boolean {
+    const { state } = this.#reading;
+    return state?.status === "open" && state.balance === 0n && this.#reading.lastRun() === undefined && this.#review !== undefined && this.#review.problems.some(({ code }) => code === "CALL_FAILS");
   }
 
   #accountChanged(): void {
@@ -226,12 +235,13 @@ class PaymentPage {
     const waiting = this.#transactions.pending?.kind === "move";
     const announced = this.#announced || savedCall(this.#reading.address!)?.announced !== undefined;
     const strays = this.#reading.strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const elsewhere = this.#reading.state.status === "open" && isShared(this.#call, this.#reading.address!);
+    const fails = this.#failsUnpaid();
+    const elsewhere = !fails && this.#reading.state.status === "open" && !isPayersOwn(this.#reading.address!);
     const blocked = this.#transactions.pending !== undefined && !waiting && (view.moves.length > 0 || (strays.length > 0 && myRefund(this.#call) !== undefined));
-    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#reading.history, announced, strays, me, waiting, this.#transactions.pending?.landed, elsewhere, blocked]);
+    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#reading.history, announced, strays, me, waiting, this.#transactions.pending !== undefined, this.#transactions.pending?.landed, fails, elsewhere, blocked]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
-    const heading = h("h2", {}, this.#reading.headline(view));
+    const heading = h("h2", {}, fails ? "Cannot be paid now" : this.#reading.headline(view));
     const reopened = last !== undefined && this.#reading.state.status === "open";
     const proof = this.#reading.state.status === "done" ? this.#reading.history.findLast(({ kind }) => kind === "ran")?.hash : reopened ? last : undefined;
     const moves = waiting ? [] : view.moves;
@@ -240,17 +250,20 @@ class PaymentPage {
       heading,
       h(
         "div",
-        { class: `standing ${reopened ? "done" : view.tone}` },
+        { class: `standing ${reopened ? "done" : fails ? "ended" : view.tone}` },
         heading,
         proof !== undefined && h("p", { class: "solo" }, outside(transactionUrl(proof), "View the transaction that made the call")),
         reopened && h("p", {}, "This address is permanent: it is now ready for another payment."),
         // The sentence at the top already says what happens without a payment.
         (this.#reading.state.status !== "open" || this.#reading.state.balance > 0n) && h("p", {}, reopened && `${view.title}. `, view.text),
       ),
-      elsewhere && h("p", { class: "hint" }, `If you sent this link to someone: ${ELSEWHERE}`),
+      fails && h("p", {}, `The call fails when it is simulated. If it pays an invoice, that invoice may already have been paid${this.#call.once ? " at another address" : ""}: this page cannot tell. Check the contract, or ask the person who sent the link.`),
+      elsewhere && h("p", { class: "hint" }, "This page only follows its own address. Someone else may already have paid the same call at another address, and the contract may accept a second payment. Check the contract to know."),
+      (fails || elsewhere) && contractLinks(this.#call),
+      (this.#reading.state.status === "done" || reopened) && receipt(this.#call, proof),
       waiting && this.#transactions.pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
-      blocked && h("p", { class: "hint", id: WAIT_ID }, "Wait for the result of your payment first: this page is still looking for it."),
+      blocked && h("p", { class: "hint", id: WAIT_ID }, waitReason(this.#transactions.pending!)),
       this.#statusMessage,
       ...(waiting ? [] : this.#reading.strays.map((stray) => strayNotice(stray, this.#call, (move) => this.#moveButton(move, false)))),
       this.#strayMessage,
@@ -300,6 +313,8 @@ class PaymentPage {
       if (mismatch) this.#distrust("a wrong address", mismatch.message);
       if (this.#reading.distrusted || (review.state && this.#reading.isFalse(review.state))) return;
       if (review.state) this.#take(review.state);
+      this.#showTitle();
+      this.#showStatus();
       this.#showReview(review);
       const result = this.#check.querySelector(".notice-title");
       if (result) announce(result.textContent);

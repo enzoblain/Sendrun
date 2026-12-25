@@ -26,7 +26,7 @@ interface Action {
 }
 
 /** A transaction sent from here whose result does not show yet. */
-interface Pending {
+export interface Pending {
   /** The network made it: only the state is late. */
   readonly landed?: true;
   readonly message: HTMLElement;

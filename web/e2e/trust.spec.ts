@@ -395,8 +395,13 @@ test("a call cannot be triggered while a payment is unknown, and the page says w
   const reason = "Wait for the result of your payment first: this page is still looking for it.";
   await expect(trigger).toHaveAttribute("aria-disabled", "true");
   await expect(trigger).toHaveAccessibleDescription(reason);
-  await expect(page.getByText(reason)).toBeVisible();
+  await expect(page.getByText(reason).first()).toBeVisible();
   await expect(page.getByText("The result is unknown")).toBeVisible({ timeout: 20_000 });
+  // An announcement by the same account could take the place of the payment.
+  await page.locator("summary").getByText("Link and encoded call").click();
+  const announcing = page.getByRole("button", { name: "Announce the call" });
+  await expect(announcing).toHaveAttribute("aria-disabled", "true");
+  await expect(announcing).toHaveAccessibleDescription(reason);
   await checkPage(page);
   // A click does not make it look ready.
   await trigger.click({ force: true });
@@ -408,6 +413,7 @@ test("a call cannot be triggered while a payment is unknown, and the page says w
   await expect(page.getByText("The transaction was never made")).toBeVisible();
   await expect(page.getByText(reason)).toHaveCount(0);
   await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+  await expect(announcing).not.toHaveAttribute("aria-disabled", "true");
   await trigger.click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
@@ -461,4 +467,48 @@ test("the trial says when the browser does not keep its key", async ({ page }) =
   await page.getByLabel("Invoice number").fill("");
   await page.getByRole("button", { name: "Try it with a test account" }).click();
   await expect(page.getByText("This browser does not keep data")).toBeVisible();
+});
+
+/** A server that knows an empty address, whose call fails or cannot be checked. */
+async function openUnpaid(page: Page, asked: Call, fails: boolean): Promise<void> {
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  world.intercept = (method, _answer, func) => {
+    if (method !== "simulateTransaction") return undefined;
+    if (func === "state") return simulated(state(address, 0n, 0));
+    if (func === "balance") return simulated(nativeToScVal(fails ? 10n ** 15n : 0n, { type: "i128" }).toXdr("base64"));
+    return fails ? { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #5)", events: [] } } : undefined;
+  };
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+}
+
+test("a call that fails before any payment is not said to wait for one", async ({ page }) => {
+  await openUnpaid(page, call({ token: TESTNET.tokens.XLM.address }), true);
+  const status = page.getByRole("region", { name: "Status" });
+  await expect(status.getByRole("heading", { name: "Cannot be paid now" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payment of 25 XLM");
+  await expect(status.getByText("that invoice may already have been paid at another address: this page cannot tell")).toBeVisible();
+  await expect(status.getByRole("link", { name: /^View the contract / })).toHaveAttribute("href", new RegExp(`/contract/${SAMPLE_CONTRACT}$`));
+  await expect(page.getByText("Waiting for payment")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  await checkPage(page);
+});
+
+test("a visitor learns that a payment at another address does not show", async ({ page }) => {
+  await openUnpaid(page, call({ token: TESTNET.tokens.XLM.address }), false);
+  const status = page.getByRole("region", { name: "Status" });
+  await expect(status.getByRole("heading", { name: "Waiting for payment" })).toBeVisible();
+  await expect(status.getByText(/Someone else may already have paid the same call at another address/)).toBeVisible();
+  await expect(status.getByRole("link", { name: /^View the contract / })).toBeVisible();
+});
+
+test("the receipt link is the page of the call, and says what it stops showing", async ({ page }) => {
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 }, { status: 2 });
+  await page.getByRole("button", { name: "Copy the receipt link" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+  // This server gives no history, as after 14 hours: the proof is the explorer's.
+  await expect(page.getByText("The transaction is not in the recent history: look for it in the explorer.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy the transaction link" })).toHaveCount(0);
+  await checkPage(page);
 });

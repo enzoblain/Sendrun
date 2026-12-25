@@ -1,5 +1,5 @@
 import { callToLink, describeSteps, encodeCall, type Call, type ContractInterface, type DescribedSub } from "sendrun";
-import { copyButton, h } from "../dom.ts";
+import { copyButton, h, outside } from "../dom.ts";
 import { contractUrl, TOKENS } from "../network.ts";
 import { SAMPLE_CONTRACT } from "../samples.ts";
 import { dateText, isKnownToken, money, shorten, type Unit } from "../text.ts";
@@ -30,6 +30,10 @@ export function purposeOf(call: Call, amount: string, owed: boolean): (Node | st
       : `If the call has not been made by ${dateText(call.until)}, anyone can send the money back to ${shorten(call.refund)}.`;
   return [owed ? "This link asks for " : "This link was made to send ", h("strong", {}, amount), ` ${aim}. `, owed && otherwise];
 }
+
+/** Where to see what the contracts of the call received, whoever paid. */
+export const contractLinks = (call: Call): HTMLElement =>
+  h("p", { class: "solo" }, ...[...new Set(call.steps.map(({ to }) => to))].flatMap((to) => [outside(contractUrl(to), `View the contract ${shorten(to)} in the explorer`), " "]));
 
 /** What must stay in view, whatever is folded. */
 export function callTerms(call: Call, token: Unit): HTMLElement {
