@@ -37,7 +37,7 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
 | T6 | README, limits, comparison checked in rivals' code, live link | Dec 28 | T5 | `docs/submission` | README.md, docs/ | Every claim links to a file or a transaction; a clean clone runs with one command; a final `vectorlab-ux-skills:ux-audit` of every screen has no open finding ([README](../README.md), [comparison](comparison.md), [submission texts](submission.md)) | ✅ except what the owner fills in: DoraHacks form, optional video |
-| T7 | **UI** Fixes after a judge's review: who needs it, one question for the refund address, `W…` addresses, result of a permanent address, plain errors, proof of the deployed code | Dec 25 | T6 | `fix/judge-review` | README.md, docs/, web/, .github/workflows/contracts.yml | A merchant's link is paid by another account in one step, and a payment link of OrbitPay from the form, both on testnet; a regression test for each change; ux-audit clean | ✅ |
+| T7 | **UI** Fixes after a judge's review: who needs it, one question for the refund address, `W…` addresses, result of a permanent address, plain errors, how to check the deployed code | Dec 25 | T6 | `fix/judge-review` | README.md, docs/, web/, .github/workflows/contracts.yml | A merchant's link is paid by another account in one step, and a payment link of OrbitPay from the form, both on testnet; a regression test for each change; ux-audit clean | ✅ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.

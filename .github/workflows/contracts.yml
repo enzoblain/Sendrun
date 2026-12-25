@@ -1,15 +1,10 @@
-# Shows that the contracts on testnet come from this source. The build gives
-# the same bytes on macOS (arm64) only, so this runs there: anyone can read the
-# log, or fork the repository and run it again. Not part of the required `ci`
-# check, because it reads testnet.
+# Compares the contracts on testnet with a build of this source. The deployed
+# bytes come from macOS (arm64), and Linux makes others, so this runs there.
+# Started by hand only: it needs testnet and a macOS machine of GitHub, which
+# can both be missing for reasons that say nothing about the code.
 name: contracts
 
 on:
-  pull_request:
-    paths: [soroban/**, .github/workflows/contracts.yml]
-  push:
-    branches: [main]
-    paths: [soroban/**, .github/workflows/contracts.yml]
   workflow_dispatch:
 
 permissions:
@@ -51,10 +46,15 @@ jobs:
               stellar contract fetch --id "$2" --network testnet --out-file "$RUNNER_TEMP/$1.wasm" && break
               sleep 10
             done
+            if [ ! -s "$RUNNER_TEMP/$1.wasm" ]; then
+              echo "::error::$1: its code could not be downloaded from testnet, so nothing was compared"
+              failed=1
+              return
+            fi
             deployed=$(shasum -a 256 "$RUNNER_TEMP/$1.wasm" | cut -d ' ' -f 1)
             echo "$1 built    $built"
             echo "$1 deployed $deployed ($2)"
-            [ -n "$deployed" ] && [ "$built" = "$deployed" ] || { echo "::error::$1: the code on testnet is not this source"; failed=1; }
+            [ "$built" = "$deployed" ] || { echo "::error::$1: the code on testnet is not this source"; failed=1; }
           }
           compare factory CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
           # The address of a call already made: the factory deployed its relay there.

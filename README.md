@@ -17,7 +17,7 @@ Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
 | Working product | the live page, from a test account to a call on testnet; `npm run demo` ends with `PASS` or `FAIL` |
 | Innovation | [the code of similar projects](docs/comparison.md), and what each does better |
 | Market fit | [sixteen other entries](docs/comparison.md#who-may-credit-a-plain-transfer) credit plain transfers, each through a chosen key. We have no users yet |
-| Code quality | [CI](https://github.com/enzoblain/Sendrun/actions/workflows/ci.yml) tests every component; [another job](docs/api.md#check-what-is-deployed) compares the deployed contracts with their source |
+| Code quality | [CI](https://github.com/enzoblain/Sendrun/actions/workflows/ci.yml) tests every component; the [hashes of the deployed contracts](docs/api.md#check-what-is-deployed) can be compared with a build of the source on macOS (arm64) |
 
 ## Try it in two minutes
 

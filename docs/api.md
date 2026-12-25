@@ -27,9 +27,14 @@ Deployed WASM, built on macOS (arm64) with Rust 1.97.1 and Stellar CLI 28.1.0:
 
 ### Check what is deployed
 
-The hash depends on the system that builds: Linux makes other bytes from the same source, so a Linux build proves nothing either way. Without a Mac:
+1. **From source to bytes.** On macOS (arm64), with the versions above, from `soroban/`:
 
-1. **From source to bytes.** The [`contracts` workflow](https://github.com/enzoblain/Sendrun/actions/workflows/contracts.yml) builds this source on a macOS machine of GitHub, downloads the code of the four contracts from testnet, and fails if one byte differs. Its log prints both hashes. To not rely on our run, fork the repository and start the workflow there.
+   ```bash
+   stellar contract build --locked
+   shasum -a 256 target/wasm32v1-none/release/sendrun_*.wasm
+   ```
+
+   The four hashes are those of the table. On 2026-12-25, a second build, in another folder and with an empty cargo home, gave them again.
 2. **From the network to the hash.** On any system with the Stellar CLI:
 
    ```bash
@@ -40,7 +45,9 @@ The hash depends on the system that builds: Linux makes other bytes from the sam
 
    For the relay, use an address whose call was made, such as `CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2`: the factory deployed it there.
 
-This shows that the deployed code comes from this source, not that the source is free of bugs.
+**Limit.** The hash depends on the system that builds: Linux makes other bytes from the same source, so a Linux build proves nothing either way. Without a Mac (arm64), only the second step can be checked, and both builds of the first are ours.
+
+If both steps give the same hashes, the deployed code comes from this source. This does not show that the source is free of bugs.
 
 A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing.
 
