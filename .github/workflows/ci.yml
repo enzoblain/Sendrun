@@ -103,11 +103,31 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  # TypeScript SDK. The tests replay recorded testnet answers: no network.
+  sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sdk/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
   # The only required status check. Fails if any job above failed or was
   # cancelled; skipped jobs (unchanged components, pr-title on push) pass.
   ci:
     if: always()
-    needs: [pr-title, secrets, soroban]  # add every component job
+    needs: [pr-title, secrets, soroban, sdk]  # add every component job
     runs-on: ubuntu-latest
     steps:
       - name: Check every job passed or was skipped
