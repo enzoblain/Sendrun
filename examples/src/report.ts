@@ -141,3 +141,19 @@ export async function playAll(prepare: (log: Log) => Promise<readonly Case[]>, o
   log(`\n${good ? "PASS" : "FAIL"}: ${count}${where}${broken ? `; ${broken}` : ""}`);
   return { code: good ? 0 : 1, stories };
 }
+
+/** A ledger closes every 5 seconds or so. */
+export const LEDGERS_PER_DAY = 17_280;
+
+/**
+ * One line on how long an entry of the network lives.
+ *
+ * @param until its last ledger. Servers give 0 for an archived entry: the date
+ * at which it was archived is then unknown
+ */
+export function lifeLine(name: string, until: number, latest: number, now = Date.now()): string {
+  const left = until - latest;
+  const date = new Date(now + (left / LEDGERS_PER_DAY) * 86_400_000).toISOString().slice(0, 10);
+  if (left < 0) return `ARCHIVED  ${until > 0 ? `since ${date}  ` : ""}${name}`;
+  return `${`${Math.floor(left / LEDGERS_PER_DAY)} days`.padStart(8)}  until ${date}  ${name}`;
+}

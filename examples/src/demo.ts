@@ -1,17 +1,17 @@
 /** `npm run demo`: see docs/demo.md. */
-import { parseArgs } from "node:util";
 import { prepareCases, stopChildren } from "./cases.ts";
+import { flag } from "./options.ts";
 import { playAll } from "./report.ts";
 import { writeShowcase, type Example } from "./showcase.ts";
 
 /** The whole demo usually takes a quarter of this. */
 const LIMIT = 5 * 60_000;
 
-const { values } = parseArgs({ options: { save: { type: "boolean", default: false } } });
+const save = flag("demo", "save");
 const examples: Example[] = [];
-const { code, stories } = await playAll((log) => prepareCases(log, values.save ? (example) => examples.push(example) : undefined), { log: console.log, limit: LIMIT });
+const { code, stories } = await playAll((log) => prepareCases(log, save ? (example) => examples.push(example) : undefined), { log: console.log, limit: LIMIT });
 stopChildren();
-if (values.save) {
+if (save) {
   if (code === 0) {
     const order = stories.map(({ title }) => title);
     examples.sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title));

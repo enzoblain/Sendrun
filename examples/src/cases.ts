@@ -108,7 +108,8 @@ export async function prepareCases(log: Log, save?: (example: Example) => void):
     cases.push({
       title: "Payment link left open, for you to pay",
       async play(story) {
-        const sale = await kit.sell(story, [orbitpay(net, seller, true), own], { token: XLM, amount: "5", refund: client, wait: 360n * DAY });
+        // Permanent: with a one-time call, the first visitor to pay would use it up for the others.
+        const sale = await kit.sell(story, [orbitpay(net, seller, true), own], { token: XLM, amount: "5", refund: client, wait: 360n * DAY, once: false });
         story.tell(`open it to pay: ${callToLink(PAGE, sale.call)}`);
         save(exampleOf(story.title, sale, {}));
       },
@@ -126,14 +127,14 @@ class Kit {
   }
 
   /** Writes a bill in the first contract that works, and gets its address. */
-  sell(story: Story, desks: readonly Desk[], order: { token: KnownToken; amount: string; refund: Keypair; wait: bigint }): Promise<Sale> {
-    const { token, refund } = order;
+  sell(story: Story, desks: readonly Desk[], order: { token: KnownToken; amount: string; refund: Keypair; wait: bigint; once?: boolean }): Promise<Sale> {
+    const { token, refund, once = true } = order;
     const amount = parseAmount(order.amount, token.decimals);
     const open = async (desk: Desk): Promise<Sale> => {
       const bill = await desk.bill({ token: token.address, amount });
       const before = await soon(() => bill.status());
       if (before.paid) throw new Unusable(`${bill.label} is already paid`);
-      const terms = { token: token.address, amount, refund: refund.publicKey(), wait: order.wait };
+      const terms = { token: token.address, amount, refund: refund.publicKey(), wait: order.wait, once };
       const prepared = await soon(() => this.#prepare(bill, terms));
       const by = bill.team ? `contract of another team, unmodified: ${bill.team.repository}, ${bill.team.licence}` : "OUR OWN contract, soroban/shop";
       story.tell(`${bill.label} asks for ${order.amount} ${token.symbol}. ${by}`);
@@ -144,13 +145,13 @@ class Kit {
     return firstUsable(story, desks.map((desk) => ({ name: desk.name, open: () => open(desk) })));
   }
 
-  async #prepare(bill: Bill, terms: { token: string; amount: bigint; refund: string; wait: bigint }): Promise<PreparedCall> {
-    const { token, amount, refund } = terms;
+  async #prepare(bill: Bill, terms: { token: string; amount: bigint; refund: string; wait: bigint; once: boolean }): Promise<PreparedCall> {
+    const { token, amount, refund, once } = terms;
     // On a slow server, a date a few seconds away can pass during the checks.
     for (let { wait } = terms; ; wait *= 2n) {
       const until = (await this.#net.time()) + wait;
       const prepared = await this.#net.ask("checking a call", async () => {
-        const answer = await this.#net.sendrun.prepareCall({ target: bill.target, func: bill.func, args: bill.args, token, amount, until, refund });
+        const answer = await this.#net.sendrun.prepareCall({ target: bill.target, func: bill.func, args: bill.args, token, amount, until, refund, once });
         const down = answer.problems.find(({ code }) => code === "NETWORK");
         if (down) throw new SendrunError("NETWORK", down.message);
         return answer;

@@ -6,7 +6,7 @@ One command from a clean clone. It pays contracts of other teams, which know not
 npm run demo
 ```
 
-It needs Node 22.18+ and access to the npm registry, the testnet RPC server and friendbot. It needs no key, no wallet, no Rust and no Stellar CLI. The first run installs `sdk/`, `watcher/` and `examples/` inside the repository; nothing is installed globally.
+It needs Node 22.18+ and access to the npm registry, the testnet RPC server and friendbot. It needs no key, no wallet, no Rust and no Stellar CLI. The first run installs `sdk/`, `watcher/` and `examples/` inside the repository; nothing is installed globally. A second command started meanwhile in the same folder waits for the end of that installation.
 
 ## What it does
 
@@ -39,7 +39,7 @@ Both are used where their teams deployed them, through functions open to anyone,
 | Function that the address calls | `pay(id, from, amount)` | `pay_muxed(payer, to_muxed, amount)` |
 | Link between code and source | the team's [release v0.1.1](https://github.com/nurettebayosa/inlet/releases/tag/v0.1.1) (commit `1ca8383`) has a GitHub build attestation for both hashes | the team publishes no hash: this is the one found on chain on 2026-12-25 |
 
-Thanks to both teams. They did not take part in this demo, and it does not mean that they endorse Sendrun.
+**Both teams are entries in the same hackathon as Sendrun**, Stellar Hacks: Full Orbit. Thanks to them. They did not take part in this demo, and it does not mean that they endorse Sendrun. Each run leaves small test payments in their contracts: a new Inlet vault with three invoices, two of them paid, and one paid OrbitPay link of 25 XLM titled "Sendrun demo". They count in the activity that these contracts show on testnet: do not read it as use by real customers.
 
 **When one of them cannot be used**, the demo says so and pays our own sample contract ([`soroban/shop`](../soroban/shop/src/lib.rs)) instead. This happens when the contract is gone, when its code is not the one above any more, when it refuses the request, or when the SDK does not accept the call. The word `WARNING` then appears in the case, after the cases, and in the count of the last line. A server that is down does not lead to our sample: the demo fails and names the server. No result is ever simulated.
 
@@ -77,19 +77,24 @@ Played on 2026-12-25 and kept in [`examples/showcase.json`](../examples/showcase
 
 ### Payment link left open, for you to pay
 
-- Paid contract: payment link 100027 of OrbitPay, [`CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN`](https://stellar.expert/explorer/testnet/contract/CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN)
-- Address: [`CAI7KZRRXKXWE2XTZOF5BBKROS7MU6D3JUP3BPCZE6C2HFK6ZVD6MCAU`](https://stellar.expert/explorer/testnet/contract/CAI7KZRRXKXWE2XTZOF5BBKROS7MU6D3JUP3BPCZE6C2HFK6ZVD6MCAU)
-- Transactions: none yet: open the link to pay it
-- [Payment link](https://enzoblain.github.io/Sendrun/#call=AAAAEQAAAAEAAAAHAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC-vCAAAAADwAAAARvbmNlAAAAAAAAAAEAAAAPAAAABnJlZnVuZAAAAAAAEgAAAAAAAAAA8LDTg-_7JEw4zaVd_SrmYktw23_qxhtZKdHhddyGznEAAAAPAAAABHNhbHQAAAANAAAAIJO1rbYBpkaTyTQexxw0_fpPqX3rPesTMVcJzKPqk5A0AAAADwAAAAVzdGVwcwAAAAAAABAAAAABAAAAAQAAABEAAAABAAAABAAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAABQAAAAAAAYa7vQaIrJyDF_2Aan2AkOc9rYUFgRI6HEXjFr5NtAXS3AUAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAKAAAAAAAAAAAAAAAAAvrwgAAAAA8AAAAEYXV0aAAAABAAAAABAAAAAQAAABEAAAABAAAAAwAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAABQAAAAAAAYa7vQaIrJyDF_2Aan2AkOc9rYUFgRI6HEXjFr5NtAXS3AUAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAKAAAAAAAAAAAAAAAAAvrwgAAAAA8AAAAEZnVuYwAAAA8AAAAIdHJhbnNmZXIAAAAPAAAAAnRvAAAAAAASAAAAAdeSi3LCcDzP6vfrn_TvTVBKVai5efybRQ6iyEK00c5hAAAADwAAAARmdW5jAAAADwAAAAlwYXlfbXV4ZWQAAAAAAAAPAAAAAnRvAAAAAAASAAAAAb0GiKycgxf9gGp9gJDnPa2FBYESOhxF4xa-TbQF0twFAAAADwAAAAV0b2tlbgAAAAAAABIAAAAB15KLcsJwPM_q9-uf9O9NUEpVqLl5_JtFDqLIQrTRzmEAAAAPAAAABXVudGlsAAAAAAAABQAAAABtCVRI)
+To try Sendrun yourself, start with **"Try it with a test account"** on the [web app](https://enzoblain.github.io/Sendrun/): it makes an address of your own, for our sample contract, and needs no wallet.
 
-The last one can be paid any number of times. Its refund address is one of the lost accounts: do not pay it directly, open the link and let the page make the same call with your own refund address.
+To pay the contract of another team instead, open this [payment link](https://enzoblain.github.io/Sendrun/#call=AAAAEQAAAAEAAAAHAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC-vCAAAAADwAAAARvbmNlAAAAAAAAAAAAAAAPAAAABnJlZnVuZAAAAAAAEgAAAAAAAAAAAzaLi8U5l11In3gGSbrjCJRivPgbyiITjkmEkT07PJMAAAAPAAAABHNhbHQAAAANAAAAIOWwRJ8my5lRDoSXcbJh3Xf5vaXYdA4vn-f_H8lUEd8mAAAADwAAAAVzdGVwcwAAAAAAABAAAAABAAAAAQAAABEAAAABAAAABAAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAABQAAAAAAAYbDvQaIrJyDF_2Aan2AkOc9rYUFgRI6HEXjFr5NtAXS3AUAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAKAAAAAAAAAAAAAAAAAvrwgAAAAA8AAAAEYXV0aAAAABAAAAABAAAAAQAAABEAAAABAAAAAwAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAABQAAAAAAAYbDvQaIrJyDF_2Aan2AkOc9rYUFgRI6HEXjFr5NtAXS3AUAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAKAAAAAAAAAAAAAAAAAvrwgAAAAA8AAAAEZnVuYwAAAA8AAAAIdHJhbnNmZXIAAAAPAAAAAnRvAAAAAAASAAAAAdeSi3LCcDzP6vfrn_TvTVBKVai5efybRQ6iyEK00c5hAAAADwAAAARmdW5jAAAADwAAAAlwYXlfbXV4ZWQAAAAAAAAPAAAAAnRvAAAAAAASAAAAAb0GiKycgxf9gGp9gJDnPa2FBYESOhxF4xa-TbQF0twFAAAADwAAAAV0b2tlbgAAAAAAABIAAAAB15KLcsJwPM_q9-uf9O9NUEpVqLl5_JtFDqLIQrTRzmEAAAAPAAAABXVudGlsAAAAAAAABQAAAABtCVnj) of 5 XLM.
 
-[`examples/calls.txt`](../examples/calls.txt) holds the same links, for the [watcher](watcher.md):
+- Paid contract: payment link 100035 of OrbitPay, [`CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN`](https://stellar.expert/explorer/testnet/contract/CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN). It can be paid any number of times.
+- **Nobody can use it up.** The address is permanent, until 2027-12-20: each time it holds 5 XLM, anyone can trigger the call again.
+- **After the call, the page says "Waiting for payment" again**, because the address is ready for the next payment. The proof is the "Call made" link under it, which opens the transaction.
+- **Refunds.** The page asks for your own address, then offers "Make an address that refunds me": the same call, at another address that only you can empty. Take this one. The refund address written in the link belongs to an account that was thrown away, so money sent there in excess waits for the next payment, or is lost after the end date.
+
+[`examples/calls.txt`](../examples/calls.txt) holds the same links, for the [watcher](watcher.md). It needs the secret key of a funded testnet account in `WATCHER_SECRET_KEY`, in the environment or in `.env` ([how](watcher.md#run-it)):
 
 ```bash
 cd watcher
+npm run setup
 npm start -- --once --since 0 --calls ../examples/calls.txt
 ```
+
+It reads the five addresses, triggers those that hold a payment, then stops with code 0. Usually none does: the last line then says "0 XLM of fees in the last 24 h, 5 addresses still followed".
 
 `npm run demo -- --save` plays everything again and replaces both files; the links above must then be updated, which a test checks. How long the network keeps these contracts: [testnet.md](testnet.md).
 

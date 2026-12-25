@@ -3,27 +3,26 @@
  * examples need, and with `-- --extend`, as long as it allows. Anyone can extend
  * any entry, so the key is made for the occasion. See docs/testnet.md.
  */
-import { parseArgs } from "node:util";
 import { Address, Contract, Operation, SorobanDataBuilder, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
 import { callToScVal, decodeCall, SendrunError, TESTNET } from "sendrun";
-import { Unusable, txLink } from "./report.ts";
+import { flag } from "./options.ts";
+import { LEDGERS_PER_DAY, lifeLine, txLink, Unusable } from "./report.ts";
 import { readShowcase } from "./showcase.ts";
 import { INLET, ORBITPAY, SAMPLE } from "./targets.ts";
 import { Testnet } from "./testnet.ts";
 
-/** A ledger closes every 5 seconds or so. */
-const LEDGERS_PER_DAY = 17_280;
 /** Entries handled by one transaction, well below what the network takes. */
 const BATCH = 15;
 
 interface Entry {
-  readonly name: string;
   readonly key: xdr.LedgerKey;
   /** Ledgers left before it is archived; negative once it is. */
   readonly left: number;
+  /** What to print about it. */
+  readonly line: string;
 }
 
-const { values } = parseArgs({ options: { extend: { type: "boolean", default: false } } });
+const extending = flag("lifetimes", "extend");
 const net = new Testnet(console.log);
 /** What each key belongs to, by its encoding. */
 const wanted = new Map<string, { name: string; key: xdr.LedgerKey }>();
@@ -104,17 +103,14 @@ async function measure(): Promise<Entry[]> {
     for (const { name, key } of part) {
       const last = until.get(key.toXdr("base64"));
       // An address that nobody triggered has no contract yet.
-      if (last !== undefined) entries.push({ name, key, left: last - found.latestLedger });
+      if (last !== undefined) entries.push({ key, left: last - found.latestLedger, line: lifeLine(name, last, found.latestLedger) });
     }
   }
   return entries.sort((a, b) => a.left - b.left);
 }
 
 function show(entries: readonly Entry[]): void {
-  for (const { name, left } of entries) {
-    const date = new Date(Date.now() + (left / LEDGERS_PER_DAY) * 86_400_000).toISOString().slice(0, 10);
-    console.log(`  ${left < 0 ? "ARCHIVED" : `${Math.floor(left / LEDGERS_PER_DAY)} days`.padStart(8)}  ${left < 0 ? "since" : "until"} ${date}  ${name}`);
-  }
+  for (const { line } of entries) console.log(`  ${line}`);
 }
 
 /** One transaction that restores or extends some entries. */
@@ -149,7 +145,7 @@ try {
   const before = await measure();
   console.log(`${before.length} entries, the first to expire first:`);
   show(before);
-  if (values.extend) {
+  if (extending) {
     console.log("\nExtending as long as the network allows:");
     await extend(before);
     const after = await measure();

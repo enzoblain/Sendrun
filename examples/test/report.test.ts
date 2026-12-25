@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SendrunError } from "sendrun";
-import { firstUsable, playAll, soon, Story, Unusable, type Case } from "../src/report.ts";
+import { firstUsable, lifeLine, playAll, soon, Story, Unusable, type Case } from "../src/report.ts";
 import { isServerFault, keepTrying } from "../src/testnet.ts";
 
 const silent = () => {};
@@ -122,5 +122,19 @@ describe("a failing server", () => {
     assert.equal(tries, 1);
     assert.deepEqual([new Unusable("gone"), new SendrunError("NOT_ENOUGH", ""), new Error("bug")].map(isServerFault), [false, false, false]);
     assert.deepEqual([new TypeError("fetch failed"), { code: -32603, message: "busy" }, Object.assign(new Error("reset"), { code: "ECONNRESET" })].map(isServerFault), [true, true, true]);
+  });
+});
+
+describe("the life of an entry", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  const line = (until: number) => lifeLine("Factory", until, 1_000_000, now);
+
+  it("is given in days, with a date", () => {
+    assert.equal(line(1_000_000 + 10 * 17_280), " 10 days  until 2027-01-04  Factory");
+    assert.equal(line(1_000_000 - 10 * 17_280), "ARCHIVED  since 2026-12-15  Factory");
+  });
+
+  it("has no date when the server does not tell when it was archived", () => {
+    assert.equal(line(0), "ARCHIVED  Factory");
   });
 });
