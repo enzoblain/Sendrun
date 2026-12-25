@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { encodeCall, SendrunError } from "sendrun";
+import { Budget } from "../src/budget.ts";
 import { contractId, DAY, HOUR, runFor, UNIT, USDC, watch, World } from "./world.ts";
 
 const MINUTE = 60_000;
+const XLM_LIKE = contractId();
 const NO_END = 2n ** 64n - 1n;
 /** A watcher that was stopped cannot start again: this one is new each time. */
 const work = async (world: World, ms: number, options?: Parameters<typeof watch>[1]) => {
   const { watcher, lines } = watch(world, options);
   await runFor(world, watcher, ms);
   return { watcher, lines };
+};
+
+/** The same without stopping it at the end. */
+const keep = async (world: World, watcher: ReturnType<typeof watch>["watcher"], ms: number) => {
+  for (const end = world.time + ms; world.time < end; ) if (!(await watcher.round())) await world.sleep(5_000);
 };
 
 describe("triggering", () => {
@@ -31,8 +39,8 @@ describe("triggering", () => {
     world.sleep = async (ms) => {
       world.time += ms;
       if (world.balance(normal) === 0n && !world.done(normal)) world.pay(normal), world.pay(late);
-      if (world.time > Date.UTC(2027, 0, 1) + HOUR && world.runsOf(normal).length > 0) world.announce(late);
-      if (world.done(late) || world.time > Date.UTC(2027, 0, 1) + 4 * HOUR) watcher.stop();
+      if (world.time > Date.UTC(2027, 0, 1) + 2 * MINUTE && world.runsOf(normal).length > 0) world.announce(late);
+      if (world.done(late) || world.time > Date.UTC(2027, 0, 1) + 10 * MINUTE) watcher.stop();
     };
     await watcher.run();
     assert.ok(world.done(normal) && world.done(late));
@@ -322,6 +330,28 @@ describe("fees", () => {
     assert.equal(world.feesPaid, 0n);
   });
 
+  it("recognizes everything received inside a list", async () => {
+    const world = new World();
+    const [step] = world.call().call.steps;
+    const args = [{ kind: "list", items: [{ kind: "all" }] }] as const;
+    const paid = world.call({ once: false, until: NO_END, amount: 1n, steps: [{ ...step!, args }] });
+    world.announce(paid);
+    world.pay(paid, 100n * UNIT);
+    await watch(world).watcher.run({ once: true }).catch(() => {});
+    assert.ok(world.runsOf(paid).includes("ran"));
+  });
+
+  it("counts a past failure, whose outcome is unknown, as a refund and as a run", () => {
+    const now = Date.now();
+    const limits = { total: 100n, refunds: 10n, perTarget: 10n, perAddress: 100n };
+    const budget = new Budget(limits, () => now);
+    budget.restore([{ time: now, fee: 10n, run: { address: "A", target: "T" } }]);
+    assert.equal(budget.blocked({ fee: 1n, address: "B", target: "T", outcome: "ran" })?.limit, "target");
+    assert.equal(budget.blocked({ fee: 1n, address: "B", target: "T", outcome: "refunded" })?.limit, "target");
+    assert.equal(budget.blocked({ fee: 1n, address: "B", target: "U", outcome: "refunded" })?.limit, "refunds");
+    assert.equal(budget.blocked({ fee: 1n, address: "B", target: "U", outcome: "ran" }), undefined);
+  });
+
   it("stops at the budget of an address whose calls pass the simulation and fail", async () => {
     const world = new World();
     const trap = contractId();
@@ -377,6 +407,206 @@ describe("a full memory", () => {
     assert.ok(watcher.size <= 100);
     await work(world, 3 * HOUR, { policy: { ...policy, limits: { ...limits, total: 100n * UNIT } } });
     assert.ok(all.every((it) => world.done(it)));
+  });
+});
+
+describe("one round then exit", () => {
+  /** Makes the first answers to a request fail. */
+  const failing = (world: World, name: "prepare" | "state", failures: number) => {
+    const original = world[name].bind(world) as (...args: unknown[]) => Promise<unknown>;
+    Object.assign(world, {
+      [name]: async (...args: unknown[]) => {
+        if (failures-- > 0) throw new SendrunError("NETWORK", "try again later");
+        return original(...args);
+      },
+    });
+  };
+
+  it("waits for an error that passes instead of leaving a paid address", async () => {
+    const cases: Record<string, (world: World) => void> = {
+      simulation: (world) => failing(world, "prepare", 3),
+      dropped: (world) => world.fates.push("dropped"),
+      "failed on the chain": (world) => (world.meanwhile = () => world.behaviours.set(world.shop, "trap")),
+    };
+    for (const [name, prepare] of Object.entries(cases)) {
+      const world = new World();
+      const paid = world.paid();
+      prepare(world);
+      const { sleep } = world;
+      world.sleep = async (ms) => {
+        world.behaviours.delete(world.shop);
+        await sleep(ms);
+      };
+      await watch(world, { calls: [paid] }).watcher.run({ once: true });
+      assert.ok(world.done(paid), name);
+    }
+  });
+
+  it("does not take a call for undone when only its state or its receipt is missing", async () => {
+    const world = new World();
+    const [first, second] = [world.paid(), world.paid()];
+    failing(world, "state", 1);
+    world.fates.push("unknown");
+    await watch(world).watcher.run({ once: true });
+    assert.deepEqual([world.runsOf(first), world.runsOf(second)], [["ran"], ["ran"]]);
+  });
+
+  it("fails within a time limit, and names what it left", async () => {
+    const world = new World();
+    const paid = world.paid();
+    failing(world, "prepare", Infinity);
+    const start = world.time;
+    const { watcher, lines } = watch(world, { calls: [paid] });
+    await assert.rejects(watcher.run({ once: true }), /1 payable addresses were left undone/);
+    assert.ok(world.time - start <= 6 * MINUTE);
+    assert.ok(lines.some((line) => line.startsWith("left undone") && line.includes(paid.address)));
+  });
+
+  it("fails when the budget did not allow a paid call, not when the call itself cannot run", async () => {
+    const world = new World();
+    const broken = contractId();
+    world.behaviours.set(broken, "fail");
+    world.paid({}, broken);
+    await watch(world).watcher.run({ once: true });
+    await world.sleep(10_000);
+    const paid = world.paid();
+    const { watcher, lines } = watch(world, { policy: { limits: { total: 1n, refunds: 1n, perTarget: 1n, perAddress: 1n } } });
+    await assert.rejects(watcher.run({ once: true }), /left undone/);
+    assert.ok(lines.some((line) => line.startsWith("left undone") && line.includes(paid.address) && line.includes("budget")));
+  });
+});
+
+describe("addresses that leave memory", () => {
+  const policy = { capacity: 100 };
+
+  it("keeps a partial payment in front of unannounced ones, and refunds it after its date", async () => {
+    const world = new World();
+    const honest = world.call();
+    world.announce(honest);
+    world.pay(honest, 10n * UNIT);
+    const { watcher } = watch(world, { policy });
+    await watcher.run({ once: true });
+    // These are never emptied, so memory is full forever.
+    for (let index = 0; index < 200; index++) world.pay(world.call({ amount: 11n * UNIT }));
+    await runFor(world, watcher, 25 * HOUR);
+    assert.deepEqual(world.runsOf(honest), ["refunded"]);
+    assert.ok(world.runs[0]!.time < Number(honest.call.until) * 1_000 + MINUTE);
+    assert.ok(watcher.size <= 100);
+  });
+
+  it("finds an old announcement through a flood of unannounced payments", async () => {
+    const world = new World();
+    const honest = world.call({ amount: 2n * UNIT, until: world.seconds + 86_400n * 6n });
+    world.announce(honest);
+    world.time += 3 * DAY;
+    for (let index = 0; index < 200; index++) world.pay(world.call());
+    world.pay(honest);
+    for (let index = 0; index < 200; index++) world.pay(world.call());
+    await work(world, HOUR, { policy });
+    assert.ok(world.done(honest));
+  });
+
+  it("reads silent addresses again: one announced much later is still triggered", async () => {
+    const world = new World();
+    const late = world.call({ until: world.seconds + 86_400n * 3n });
+    world.pay(late);
+    const { watcher } = watch(world);
+    await runFor(world, watcher, 2 * HOUR);
+    assert.equal(watcher.size, 0, "it does not stay in memory");
+    world.announce(late);
+    const next = watch(world, { since: DAY });
+    world.time += HOUR;
+    await runFor(world, next.watcher, 7 * HOUR);
+    assert.ok(world.done(late));
+  });
+
+  it("brings back an address set aside for announced ones that never leave", async () => {
+    const world = new World();
+    const broken = contractId();
+    world.behaviours.set(broken, "fail");
+    const honest = world.call();
+    world.announce(honest);
+    world.pay(honest, 10n * UNIT);
+    const { watcher, lines } = watch(world, { policy });
+    await watcher.run({ once: true });
+    for (let index = 0; index < 200; index++) world.paid({ amount: 100n * UNIT, until: world.seconds + 86_400n * 300n }, broken);
+    await runFor(world, watcher, 32 * HOUR);
+    assert.ok(lines.some((line) => line.startsWith("set aside") && line.includes(honest.address)));
+    assert.deepEqual(world.runsOf(honest), ["refunded"]);
+  });
+
+  it("prefers to drop what can be read again, and gives the call of what cannot", async () => {
+    const world = new World();
+    const broken = contractId();
+    world.behaviours.set(broken, "fail");
+    const long = { until: world.seconds + 86_400n * 300n };
+    const old = Array.from({ length: 100 }, () => world.paid({ ...long, amount: 2n * UNIT }, broken));
+    const { watcher, lines } = watch(world, { policy });
+    await keep(world, watcher, 8 * DAY);
+    assert.equal(watcher.size, 100);
+    world.paid({ ...long, amount: 100n * UNIT }, broken);
+    await keep(world, watcher, HOUR);
+    const gone = lines.filter((line) => line.startsWith("no room left"));
+    assert.equal(gone.length, 1);
+    const { address, call } = old.find((it) => gone[0]!.includes(it.address))!;
+    assert.ok(gone[0]!.endsWith(encodeCall(call)), address);
+    for (let index = 0; index < 5; index++) world.paid({ ...long, amount: 3n * UNIT }, broken);
+    await keep(world, watcher, HOUR);
+    assert.equal(lines.filter((line) => line.startsWith("no room left")).length, 1 + 4, "the recent ones leave first when they can");
+  });
+});
+
+describe("clocks", () => {
+  it("does not give a new budget to a clock that is ahead", async () => {
+    const world = new World();
+    const limits = { total: UNIT / 10n, refunds: UNIT, perTarget: UNIT, perAddress: UNIT };
+    for (let index = 0; index < 20; index++) world.paid({ until: world.seconds + 86_400n * 6n });
+    const { watcher } = watch(world, { policy: { limits } });
+    await runFor(world, watcher, HOUR);
+    world.ahead = 25 * HOUR;
+    await runFor(world, watch(world, { policy: { limits } }).watcher, HOUR);
+    assert.ok(world.feesPaid > 0n && world.feesPaid <= limits.total);
+  });
+
+  it("does not get a new budget when the clock jumps while running", async () => {
+    const world = new World();
+    const limits = { total: UNIT / 10n, refunds: UNIT, perTarget: UNIT, perAddress: UNIT };
+    for (let index = 0; index < 20; index++) world.paid({ until: world.seconds + 86_400n * 6n });
+    const { sleep } = world;
+    world.sleep = async (ms) => {
+      world.ahead = 25 * HOUR;
+      await sleep(ms);
+    };
+    await work(world, 2 * HOUR, { policy: { limits } });
+    assert.ok(world.feesPaid > 0n && world.feesPaid <= limits.total);
+  });
+
+  it("refunds at the date even when the budget of the run was spent", async () => {
+    const world = new World();
+    const trap = contractId();
+    world.behaviours.set(trap, "trap");
+    const paid = world.paid({ until: world.seconds + 7_200n }, trap);
+    const limits = { total: 10n * UNIT, refunds: UNIT, perTarget: UNIT / 20n, perAddress: UNIT };
+    await work(world, 3 * HOUR, { policy: { limits } });
+    assert.equal(world.runsOf(paid).at(-1), "refunded");
+  });
+
+  it("does not hammer the server when the date has passed and the ledger does not know", async () => {
+    const world = new World();
+    const partial = world.call({ until: world.seconds + 60n });
+    world.announce(partial);
+    world.pay(partial, 10n * UNIT);
+    // The ledger gives a time after the date, but simulates before it.
+    const { range } = world;
+    world.range = async () => ({ ...(await range.call(world)), time: world.now() + HOUR });
+    world.halted = true;
+    const { watcher } = watch(world, { since: HOUR });
+    let busy = 0;
+    for (let round = 0; round < 300; round++) {
+      if (await watcher.round()) busy++;
+      else await world.sleep(5_000);
+    }
+    assert.ok(busy < 20, `${busy} rounds without a pause`);
   });
 });
 
@@ -452,13 +682,14 @@ describe("reliability", () => {
     world.behaviours.set(trap, "trap");
     const paid = world.paid({}, trap);
     const { watcher, lines } = watch(world);
-    await watcher.run({ once: true });
-    const simulations = world.requests.prepare;
-    world.behaviours.delete(trap);
-    await world.sleep(MINUTE);
+    const { sleep } = world;
+    world.sleep = async (ms) => {
+      world.behaviours.delete(trap);
+      await sleep(ms);
+    };
     await watcher.run({ once: true });
     assert.deepEqual(world.runsOf(paid), ["failed", "ran"]);
-    assert.equal(world.requests.prepare, simulations + 1);
+    assert.equal(world.requests.prepare, 2);
     assert.ok(lines.some((line) => line.includes("to be simulated again")));
   });
 
@@ -473,4 +704,3 @@ describe("reliability", () => {
   });
 });
 
-const XLM_LIKE = contractId();

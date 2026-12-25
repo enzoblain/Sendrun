@@ -28,6 +28,7 @@ interface Account {
 }
 
 export class World implements Chain, Clock {
+  /** Time of the ledgers, in milliseconds. */
   time = START;
   /** The server does not answer. */
   down = false;
@@ -49,8 +50,16 @@ export class World implements Chain, Clock {
   /** Ledgers are closed once read: what comes next is in a later one. */
   #closed = 0;
 
-  now = (): number => this.time;
-  sleep = async (ms: number): Promise<void> => void (this.time += ms);
+  /** How far the local clock is ahead of the ledgers. */
+  ahead = 0;
+  /** No ledger closes any more. */
+  halted = false;
+
+  now = (): number => this.time + this.ahead;
+  sleep = async (ms: number): Promise<void> => {
+    if (this.halted) this.ahead += ms;
+    else this.time += ms;
+  };
 
   get ledger(): number {
     return RETENTION * 2 + Math.floor((this.time - START) / LEDGER);
@@ -137,7 +146,7 @@ export class World implements Chain, Clock {
   async range() {
     await this.#answer("range");
     this.#closed = Math.max(this.#closed, this.ledger);
-    return { oldest: this.#oldest, latest: this.ledger };
+    return { oldest: this.#oldest, latest: this.ledger, time: this.time };
   }
 
   async payments(from: number, to: number) {
@@ -193,7 +202,7 @@ export class World implements Chain, Clock {
     if (fate === "dropped") return { status: "dropped", hash: id, reason: "txTooLate" };
     const fee = (this.feeOf(call) * 4n) / 5n;
     let outcome: Outcome | "failed" = "failed";
-    if (this.behaviours.get(call.steps[0]!.to) !== "trap") {
+    if (expected === "refunded" || this.behaviours.get(call.steps[0]!.to) !== "trap") {
       try {
         outcome = this.run(address);
       } catch {
@@ -201,7 +210,7 @@ export class World implements Chain, Clock {
       }
     }
     this.runs.push({ address, outcome, time: this.time });
-    this.#fees.push({ time: this.time, fee, run: { address, target: targetOf(call), outcome: expected } });
+    this.#fees.push({ time: this.time, fee, run: { address, target: targetOf(call), ...(outcome !== "failed" && { outcome }) } });
     if (fate) return { status: fate, hash: id };
     return outcome === "failed" ? { status: "failed", hash: id, fee } : { status: "done", hash: id, fee, outcome };
   }
@@ -236,7 +245,7 @@ export function watch(world: World, options: Partial<Omit<WatcherOptions, "polic
   return { watcher, lines };
 }
 
-/** Lets it work until some time has passed. */
+/** Lets it work until some time has passed, then stops it for good. */
 export async function runFor(world: World, watcher: Watcher, ms: number): Promise<void> {
   const end = world.time + ms;
   const { sleep } = world;

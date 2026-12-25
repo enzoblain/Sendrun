@@ -72,15 +72,16 @@ export class Budget {
    *
    * A target used by a refund and by a run is counted apart: otherwise anyone
    * could use up the budget of an honest shop with refunds to themselves, which
-   * cost them almost nothing.
+   * cost them almost nothing. A past failure, whose outcome is unknown, counts
+   * in both.
    */
   blocked({ fee, address, target, outcome }: Expense): Block | undefined {
     const recent = this.#recent();
     const { total, refunds, perTarget, perAddress } = this.limits;
     const checks: [LimitName, string | undefined, bigint, Entry[]][] = [
       ["address", address, perAddress, recent.filter((entry) => entry.address === address)],
-      ["target", target, perTarget, recent.filter((entry) => entry.target === target && entry.outcome === outcome)],
-      ...(outcome === "refunded" ? [["refunds", undefined, refunds, recent.filter((entry) => entry.outcome === "refunded")] as [LimitName, undefined, bigint, Entry[]]] : []),
+      ["target", target, perTarget, recent.filter((entry) => entry.target === target && (entry.outcome ?? outcome) === outcome)],
+      ...(outcome === "refunded" ? [["refunds", undefined, refunds, recent.filter((entry) => entry.address && entry.outcome !== "ran")] as [LimitName, undefined, bigint, Entry[]]] : []),
       ["total", undefined, total, recent],
     ];
     for (const [limit, subject, most, entries] of checks) {

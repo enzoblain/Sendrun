@@ -54,6 +54,10 @@ describe("configuration", () => {
     }
     refused(["--call", "not-a-call"], /call number 1/);
     refused(["--call", encodeCall(call(contractId()))], /not followed/);
+    const mine = call();
+    const target = mine.steps[0]!.to;
+    assert.equal(readConfig(["--target", target, "--call", encodeCall(mine)], env)!.calls.length, 1);
+    refused(["--target", contractId(), "--call", encodeCall(mine)], /not a chosen --target/);
   });
 
   it("reads limits, and lowers those that depend on the total", () => {

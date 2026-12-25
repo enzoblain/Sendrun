@@ -1,8 +1,10 @@
 import type { Call } from "sendrun";
-import type { Payment } from "./chain.ts";
+import type { Payment, Received } from "./chain.ts";
 
 /** A paid address the watcher still has something to do for. */
-export interface Paid extends Payment {
+export interface Paid extends Received {
+  /** Its last payment, to know whether it can still be read again. */
+  ledger: number;
   /** Unknown until its announcement is found. */
   call?: Call;
   /** Given by the operator: never dropped. */
@@ -17,6 +19,11 @@ export interface Paid extends Payment {
   tried: boolean;
   /** Waits for more money or for the date: a payment changes that. */
   waiting: boolean;
+  /**
+   * Could be paid for, but was not: after an error that may pass, or for lack of
+   * budget.
+   */
+  undone?: "retry" | "budget";
   /** Failures in a row, for the delay before the next try. */
   failures: number;
   /** Events left to search for the announcement. */
@@ -40,7 +47,8 @@ const keyOf = ({ address, token }: Payment): string => `${address}:${token}`;
  *
  * An address that was never tried is never dropped: when there is no room, the
  * watcher stops reading payments, which wait on the chain. Only addresses that
- * were tried in vain make room, the least paid first.
+ * were tried in vain make room: first those without an announced call, then those
+ * whose payment can be read again, the least paid first.
  */
 export class Queue {
   readonly #entries = new Map<string, Paid>();
@@ -67,22 +75,32 @@ export class Queue {
     return [...this.#entries.values()];
   }
 
-  /** How many new addresses can enter, by making others leave if needed. */
+  /**
+   * How many new addresses can enter, by making others leave if needed.
+   *
+   * Those without an announced call always give their place. Those with one only
+   * do when memory holds nearly nothing else: anything else leaves soon by
+   * itself, and new payments can wait for that on the chain.
+   */
   room(): number {
-    let kept = 0;
-    for (const entry of this.#entries.values()) if (!entry.pinned && !entry.tried) kept++;
-    return Math.max(0, this.#capacity - kept);
+    const others = this.values().filter(({ pinned }) => !pinned);
+    const untried = others.filter(({ tried }) => !tried).length;
+    const known = others.filter(({ tried, call }) => tried && call).length;
+    const free = Math.max(0, this.#capacity - untried - known);
+    return untried === 0 && free < this.#capacity / 20 ? free + known : free;
   }
 
   /**
    * Adds new addresses, at most `room()`.
    *
+   * @param readable payments since this ledger can be read again later
    * @returns the addresses that had to leave
    */
-  add(entries: readonly Paid[]): Paid[] {
+  add(entries: readonly Paid[], readable = 0): Paid[] {
     const others = this.values().filter(({ pinned }) => !pinned);
     const excess = others.length + entries.filter(({ pinned }) => !pinned).length - this.#capacity;
-    const leaving = excess > 0 ? others.filter(({ tried }) => tried).sort((a, b) => a.worth - b.worth).slice(0, excess) : [];
+    const rank = ({ call, ledger }: Paid) => (!call ? 0 : ledger >= readable ? 1 : 2);
+    const leaving = excess > 0 ? others.filter(({ tried }) => tried).sort((a, b) => rank(a) - rank(b) || a.worth - b.worth).slice(0, excess) : [];
     for (const entry of leaving) this.remove(entry);
     for (const entry of entries) this.#entries.set(keyOf(entry), entry);
     return leaving;

@@ -9,7 +9,7 @@ export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone 
 
   npm start -- [options]
 
-  --once                 do all there is to do now, then exit
+  --once                 do all there is to do now, then exit; code 1 if a payable address was left undone
   --since <duration>     how far back to read payments: 30m, 12h, 7d, 0 (default: all the server has, about 7 days)
   --call <link>          a call to follow, as a payment link or encoded; can be repeated
   --calls <file>         the same, one per line; empty lines and lines starting with # are skipped
@@ -155,6 +155,8 @@ function readCalls(sources: readonly string[], network: Network, policy: Policy)
   sources.forEach((source, index) => {
     try {
       const call = source.includes("#") ? callFromLink(source) : decodeCall(source);
+      const other = call.steps.find(({ to }) => policy.targets && !policy.targets.has(to));
+      if (other) throw new Error(`it calls ${other.to}, which is not a chosen --target`);
       if (!policy.tokens.has(call.token)) throw new Error(`its token ${call.token} is not followed, see --token`);
       const address = deriveAddress(call, network);
       calls.set(address, { address, call });

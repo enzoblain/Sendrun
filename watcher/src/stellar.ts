@@ -8,6 +8,7 @@ import {
   type Holding,
   type PastFee,
   type Payment,
+  type Received,
   type PaymentPage,
   type Receipt,
 } from "./chain.ts";
@@ -32,6 +33,16 @@ const EDGE = 20;
 const text = (value: string): string => xdr.ScVal.scvSymbol(value).toXdr("base64");
 const addressText = (value: string): string => new Address(value).toScVal().toXdr("base64");
 
+/** Between two questions about a transaction. */
+const POLL = 3_000;
+/** Times a transaction is handed to a server that is busy or silent. */
+const SENDS = 5;
+/**
+ * Not the watcher's clock, whose waits end at once when it is asked to stop: the
+ * transaction in progress must still be followed without hammering the server.
+ */
+const STEADY: Clock = { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+
 /** The network, through the SDK and one RPC server. */
 export class StellarChain implements Chain {
   readonly #sendrun: Sendrun;
@@ -47,18 +58,23 @@ export class StellarChain implements Chain {
    * @param keys the account that pays the fees
    * @param tokens contracts whose payments are followed, five at most
    */
-  constructor(options: { network: Network; server: rpc.Server; keys: Keypair; tokens: readonly string[]; clock: Clock }) {
+  constructor(options: { network: Network; server: rpc.Server; keys: Keypair; tokens: readonly string[]; clock?: Clock }) {
     this.#network = options.network;
     this.#server = options.server;
     this.#sendrun = new Sendrun(options.network, { server: options.server });
     this.#keys = options.keys;
     this.#tokens = options.tokens;
-    this.#clock = options.clock;
+    this.#clock = options.clock ?? STEADY;
   }
 
-  async range(): Promise<{ oldest: number; latest: number }> {
-    const { oldestLedger, latestLedger } = await ask(() => this.#server.getHealth());
-    return { oldest: Math.min(oldestLedger + EDGE, latestLedger), latest: latestLedger };
+  async range(): Promise<{ oldest: number; latest: number; time: number }> {
+    const health = await ask(() => this.#server.getHealth());
+    const { oldestLedger, latestLedger } = health;
+    // Given by the server, but missing from the library's types.
+    const { latestLedgerCloseTime } = health as { latestLedgerCloseTime?: string };
+    const time = Number(latestLedgerCloseTime) * 1_000;
+    if (!Number.isFinite(time)) throw new SendrunError("NETWORK", "The RPC server does not give the time of its latest ledger");
+    return { oldest: Math.min(oldestLedger + EDGE, latestLedger), latest: latestLedger, time };
   }
 
   async payments(from: number, to: number): Promise<PaymentPage> {
@@ -68,7 +84,7 @@ export class StellarChain implements Chain {
     let end = Math.min(to, from + this.#span - 1);
     let page: rpc.Api.RawGetEventsResponse;
     try {
-      page = await ask(() => this.#server._getEvents({ filters, startLedger: from, endLedger: end + 1, limit: PAGE }));
+      page = await this.#events({ filters, startLedger: from, endLedger: end + 1, limit: PAGE });
       this.#span = Math.min(MAX_SPAN, this.#span * 2);
     } catch (error) {
       // The server limits the work of a request, which depends on how busy the
@@ -89,11 +105,11 @@ export class StellarChain implements Chain {
       }
       end = Math.max(end, from);
     }
-    const payments: Payment[] = [];
+    const payments: Received[] = [];
     for (const { topic = [], contractId, ledger } of events) {
       if (ledger > end) continue;
       const to = readAddress(parse(topic[topic[0] === text("mint") ? 1 : 2]));
-      if (to && StrKey.isValidContract(to)) payments.push({ address: to, token: contractId });
+      if (to && StrKey.isValidContract(to)) payments.push({ address: to, token: contractId, ledger });
     }
     return { payments, through: end };
   }
@@ -125,7 +141,7 @@ export class StellarChain implements Chain {
         const topics = wanted.slice(index, index + 5).map((address) => [text("opened"), addressText(address), "*", "*"]);
         filters.push({ type: "contract", contractIds: [this.#network.factory], topics });
       }
-      const { events } = await ask(() => this.#server._getEvents({ filters, startLedger: from, endLedger: to + 1, limit: LOOKUP_PAGE }));
+      const { events } = await this.#events({ filters, startLedger: from, endLedger: to + 1, limit: LOOKUP_PAGE });
       const before = found.size;
       for (const { topic = [], value } of events) {
         const address = readAddress(parse(topic[1]));
@@ -157,8 +173,9 @@ export class StellarChain implements Chain {
     // One transaction has two events: the fee taken, then the part given back.
     const fees = new Map<string, { time: number; fee: bigint }>();
     for (let from = Math.max(oldest, latest - LEDGERS_PER_DAY); from <= latest; from += FEE_LEDGERS) {
+      const end = Math.min(latest, from + FEE_LEDGERS - 1);
       // One page is enough: an account hardly lands a transaction per ledger.
-      const { events } = await ask(() => this.#server._getEvents({ filters, startLedger: from, endLedger: from + FEE_LEDGERS, limit: PAGE }));
+      const { events } = await this.#events({ filters, startLedger: from, endLedger: end + 1, limit: PAGE });
       for (const { txHash, ledgerClosedAt, value } of events) {
         const time = Date.parse(ledgerClosedAt);
         if (time > since) fees.set(txHash, { time, fee: (fees.get(txHash)?.fee ?? 0n) + amountOf(value) });
@@ -179,13 +196,23 @@ export class StellarChain implements Chain {
     transaction.sign(this.#keys);
     const hash = Buffer.from(transaction.hash()).toString("hex");
     let reason = "it was not included in time";
-    let refused = false;
-    try {
-      await this.#sendrun.submit(transaction);
-    } catch (error) {
-      // Its message does not say whether it was charged: only the chain does.
-      refused = error instanceof SendrunError && error.code === "TRANSACTION_FAILED";
-      reason = plain(error);
+    // Not the SDK's `submit`: it gives one error for a transaction that was
+    // refused, which costs nothing, and for one that landed and failed.
+    let heard = true;
+    for (let sends = 1; ; sends++) {
+      try {
+        const sent = await ask(() => this.#server.sendTransaction(transaction));
+        if (sent.status === "PENDING" || sent.status === "DUPLICATE") break;
+        reason = `the network did not take it: ${sent.errorResult?.result.type ?? sent.status}`;
+        // After a silence, the refusal may only mean that it already landed.
+        if (heard && (sent.status === "ERROR" || sends === SENDS)) return { status: "dropped", hash, reason };
+        if (sent.status === "ERROR") break;
+      } catch (error) {
+        heard = false;
+        reason = plain(error);
+      }
+      if (sends === SENDS) break;
+      await this.#clock.sleep(POLL);
     }
     // Until its time limit it can still land, and sending another one for the
     // same account would only make them exclude each other.
@@ -197,11 +224,11 @@ export class StellarChain implements Chain {
           return { status: "done", hash, fee: BigInt(result.resultXdr.feeCharged), outcome: readOutcome(result.returnValue) ?? "ran" };
         }
         if (result.status === rpc.Api.GetTransactionStatus.FAILED) return { status: "failed", hash, fee: BigInt(result.resultXdr.feeCharged) };
-        if (refused || result.latestLedgerCloseTime * 1_000 > deadline) return { status: "dropped", hash, reason };
+        if (result.latestLedgerCloseTime * 1_000 > deadline) return { status: "dropped", hash, reason };
       } catch {
         if (this.#clock.now() > deadline + 60_000) return { status: "unknown", hash };
       }
-      await this.#clock.sleep(3_000);
+      await this.#clock.sleep(POLL);
     }
   }
 
@@ -216,12 +243,22 @@ export class StellarChain implements Chain {
       const { functionName, args } = operation.func.invokeContract;
       if (functionName.toString() !== "run" || !args[0]) return undefined;
       const call = callFromScVal(args[0]);
-      const returned = result.status === rpc.Api.GetTransactionStatus.SUCCESS ? readOutcome(result.returnValue) : undefined;
-      return { address: deriveAddress(call, this.#network), target: targetOf(call), outcome: returned ?? "ran" };
+      const outcome = result.status === rpc.Api.GetTransactionStatus.SUCCESS ? readOutcome(result.returnValue) : undefined;
+      return { address: deriveAddress(call, this.#network), target: targetOf(call), ...(outcome && { outcome }) };
     } catch {
       // Not a trigger: its fee only counts in the total.
       return undefined;
     }
+  }
+
+  /**
+   * Events between two ledgers. Behind one address can be several servers: one
+   * that does not have the last ledger yet must not make it look empty.
+   */
+  async #events(request: { filters: rpc.Api.EventFilter[]; startLedger: number; endLedger: number; limit: number }): Promise<rpc.Api.RawGetEventsResponse> {
+    const page = await ask(() => this.#server._getEvents(request));
+    if (page.latestLedger < request.endLedger - 1) throw new SendrunError("NETWORK", "The RPC server is behind the ledger it announced");
+    return page;
   }
 
   /** The call, only if this address is really its own. */

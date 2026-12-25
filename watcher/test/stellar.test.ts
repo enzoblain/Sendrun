@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
 import { callToScVal, deriveAddress, TESTNET, type Call } from "sendrun";
+import type { Clock } from "../src/chain.ts";
 import { StellarChain } from "../src/stellar.ts";
 import { contractId, UNIT, USDC, XLM } from "./world.ts";
 
@@ -21,7 +22,7 @@ function newCall(changes: Partial<Call> = {}): { call: Call; at: string } {
 }
 
 /** Only the requests a test needs; any other one fails. */
-function chainWith(server: Record<string, unknown>, clock = { now: Date.now, sleep: async () => {} }): StellarChain {
+function chainWith(server: Record<string, unknown>, clock: Clock = { now: Date.now, sleep: async () => {} }): StellarChain {
   return new StellarChain({ network: TESTNET, server: server as unknown as rpc.Server, keys, tokens: [XLM, USDC], clock });
 }
 
@@ -35,19 +36,26 @@ describe("payments", () => {
     const events = [transfer(first, 10), transfer(keys.publicKey(), 10), mint, transfer(third, 12)];
     // A full page, cut in ledger 12.
     const page = [...events, ...Array.from({ length: 10_000 - events.length }, () => transfer(third, 12))];
-    const read = await chainWith({ _getEvents: async () => ({ events: page, cursor: "0-0" }) }).payments(10, 500);
-    assert.deepEqual(read, { through: 11, payments: [{ address: first, token: XLM }, { address: second, token: USDC }] });
+    const read = await chainWith({ _getEvents: async () => ({ events: page, cursor: "0-0", latestLedger: 99_999 }) }).payments(10, 500);
+    assert.deepEqual(read, { through: 11, payments: [{ address: first, token: XLM, ledger: 10 }, { address: second, token: USDC, ledger: 11 }] });
   });
 
   it("reads one ledger entirely, however full", async () => {
     const last = contractId();
     const chain = chainWith({
       _getEvents: async (request: { cursor?: string }) =>
-        request.cursor ? { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2" } : { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1" },
+        request.cursor ? { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2", latestLedger: 500 } : { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1", latestLedger: 500 },
     });
     const { payments, through } = await chain.payments(10, 500);
     assert.equal(through, 10);
     assert.deepEqual([payments.length, payments.at(-1)!.address], [10_001, last]);
+  });
+
+  it("does not skip ledgers that the server answering does not have yet", async () => {
+    const chain = chainWith({ _getEvents: async () => ({ events: [], cursor: "0-0", latestLedger: 98 }) });
+    await assert.rejects(chain.payments(90, 100), { code: "NETWORK" });
+    await assert.rejects(chain.announced([contractId()], 90, 100), { code: "NETWORK" });
+    assert.equal((await chain.payments(90, 98)).through, 98);
   });
 
   it("asks for fewer ledgers when the server refuses the work", async () => {
@@ -56,7 +64,7 @@ describe("payments", () => {
       _getEvents: async ({ startLedger, endLedger }: Request) => {
         spans.push(endLedger! - startLedger);
         if (endLedger! - startLedger > 100) throw { code: -32001, message: "request exceeded processing limit threshold" };
-        return { events: [], cursor: "0-0" };
+        return { events: [], cursor: "0-0", latestLedger: 99_999 };
       },
     });
     for (let index = 0; index < 2; index++) await assert.rejects(chain.payments(1, 9_999), { code: "NETWORK" });
@@ -80,7 +88,7 @@ describe("announcements", () => {
       _getEvents: async ({ filters, limit }: Request) => {
         requests++;
         const wanted = filters.flatMap(({ topics }) => topics!.map((topic) => topic[1]));
-        return { events: events.filter(({ topic }) => wanted.includes(topic[1]!)).slice(0, limit), cursor: "0-0" };
+        return { events: events.filter(({ topic }) => wanted.includes(topic[1]!)).slice(0, limit), cursor: "0-0", latestLedger: 99_999 };
       },
     });
     const found = await chain.announced([popular.at, honest.at, forged.at, broken.at, contractId()], 1, 10_000);
@@ -135,7 +143,8 @@ describe("holdings", () => {
 describe("sending", () => {
   const result = (feeCharged: bigint) => ({ resultXdr: { feeCharged } });
   /** A server that takes a run, then gives these answers about it. */
-  const server = (answers: unknown[], sent: unknown = { status: "PENDING" }) => {
+  const server = (answers: unknown[], ...sent: unknown[]) => {
+    if (sent.length === 0) sent.push({ status: "PENDING" });
     const next = async () => {
       const answer = answers.length > 1 ? answers.shift() : answers[0];
       if (answer instanceof Error) throw answer;
@@ -144,12 +153,15 @@ describe("sending", () => {
     return {
       getAccount: async (id: string) => new Account(id, "1"),
       simulateTransaction: async () => ({ _parsed: true, latestLedger: 1, events: [], transactionData: new SorobanDataBuilder().setResourceFee(5_000), minResourceFee: "5000", result: { auth: [], retval: xdr.ScVal.scvU32(1) } }),
-      sendTransaction: async () => sent,
-      pollTransaction: next,
+      sendTransaction: async () => {
+        const answer = sent.length > 1 ? sent.shift() : sent[0];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
       getTransaction: next,
     };
   };
-  const attempt = async (stub: Record<string, unknown>, clock?: { now: () => number; sleep: () => Promise<void> }) => {
+  const attempt = async (stub: Record<string, unknown>, clock?: Clock) => {
     const { fee, outcome, send } = await chainWith(stub, clock).prepare(newCall().call);
     assert.deepEqual([fee, outcome], [6_000n, "ran"]);
     const { hash, ...receipt } = await send();
@@ -171,9 +183,29 @@ describe("sending", () => {
     assert.equal((await attempt(server([pending, pending, later]))).status, "dropped");
   });
 
-  it("says when the network did not take it", async () => {
-    const receipt = await attempt(server([{ status: "NOT_FOUND", latestLedgerCloseTime: 0 }], { status: "ERROR", errorResult: { result: { type: "txInsufficientBalance" } } }));
-    assert.deepEqual(receipt, { status: "dropped", reason: "The network did not take the transaction: txInsufficientBalance" });
+  const refusal = (type: string) => ({ status: "ERROR", errorResult: { result: { type } } });
+
+  it("says at once when the network did not take it", async () => {
+    const receipt = await attempt(server([new Error("not asked")], refusal("txInsufficientBalance")));
+    assert.deepEqual(receipt, { status: "dropped", reason: "the network did not take it: txInsufficientBalance" });
+  });
+
+  it("does not take a charged transaction for a free one when a server is behind", async () => {
+    const behind = { status: "NOT_FOUND", latestLedgerCloseTime: Number(now()) };
+    const failed = { status: "FAILED", ...result(5_400n) };
+    assert.deepEqual(await attempt(server([behind, failed])), { status: "failed", fee: 5_400n });
+    // The first answer was lost: the refusal comes from its own success.
+    const lost = server([behind, failed], new Error("timeout"), refusal("txBadSeq"));
+    assert.deepEqual(await attempt(lost), { status: "failed", fee: 5_400n });
+  });
+
+  it("makes real pauses, even when the watcher is asked to stop", async () => {
+    const pending = { status: "NOT_FOUND", latestLedgerCloseTime: Number(now()) };
+    const done = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1), ...result(5_500n) };
+    const start = Date.now();
+    const { send } = await new StellarChain({ network: TESTNET, server: server([pending, done]) as unknown as rpc.Server, keys, tokens: [XLM] }).prepare(newCall().call);
+    assert.equal((await send()).status, "done");
+    assert.ok(Date.now() - start >= 2_900);
   });
 
   it("does not wait forever for a server that is down", async () => {

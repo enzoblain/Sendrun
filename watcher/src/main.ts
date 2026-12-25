@@ -57,11 +57,11 @@ async function main(): Promise<void> {
   if (!config) return console.log(HELP);
   const { keys, network, policy, calls, once, since } = config;
   const server = new rpc.Server(network.rpcUrl, { timeout: TIMEOUT, allowHttp: /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(network.rpcUrl) });
-  const chain = new StellarChain({ network, server, keys, tokens: [...policy.tokens.keys()], clock });
+  const chain = new StellarChain({ network, server, keys, tokens: [...policy.tokens.keys()] });
   const watcher = new Watcher({ chain, clock, log, policy, calls, ...(since !== undefined && { since }) });
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      log("stopping after the current transaction");
+      log("stopping after the current transaction; once more to stop now");
       watcher.stop();
       stopping.abort();
     });

@@ -1,6 +1,6 @@
-import { SendrunError, type Call, type Outcome } from "sendrun";
+import { encodeCall, SendrunError, type Arg, type Call, type Outcome } from "sendrun";
 import { Budget, type Block, type Limits } from "./budget.ts";
-import { LOOKUP_LEDGERS, MAX_HOLDINGS, MAX_LOOKUP, targetOf, type Attempt, type Chain, type Clock, type Payment } from "./chain.ts";
+import { LOOKUP_LEDGERS, MAX_HOLDINGS, MAX_LOOKUP, targetOf, type Attempt, type Chain, type Clock, type Received } from "./chain.ts";
 import { plain, txLink, units, type Log } from "./log.ts";
 import { pick, Queue, type Paid, type Search } from "./queue.ts";
 
@@ -37,7 +37,7 @@ export interface WatcherOptions {
 
 /** Payments read, waiting to be compared with what the addresses hold. */
 interface Stream {
-  readonly inbox: Payment[];
+  readonly inbox: Received[];
 }
 
 /** New payments, followed forever. */
@@ -70,8 +70,12 @@ const FIRST_DELAY = 10_000;
 const TROUBLE_DELAY = 300_000;
 /** Failures in a row before checking that the server still answers. */
 const MAX_TROUBLE = 3;
-/** Rounds in a row that fail before "one round then exit" gives up. */
-const MAX_FAILED_ROUNDS = 5;
+/** Most that "one round then exit" waits in all for errors to pass. */
+const PATIENCE = 300_000;
+/** Fruitless searches after which an address without a call leaves memory. */
+const MAX_SEARCHES = 5;
+/** Between two readings of the past, for the addresses that left memory. */
+const REPLAY = 6 * HOUR;
 /** Lines of the same kind in a round, so that a flood cannot fill the logs. */
 const MAX_LINES = 5;
 
@@ -99,9 +103,13 @@ export class Watcher {
   #latest = 0;
   #oldest = 0;
   #feesKnown = false;
-  /** An address had to leave the queue: its payment must be read again. */
+  /** An address left the queue: its payment must be read again. */
   #missed = false;
-  #lastReplay: number;
+  #nextReplay = 0;
+  /** Oldest ledger to read, by the choice of the operator. */
+  #first = 0;
+  /** How far the local clock is ahead of the ledgers, in milliseconds. */
+  #ahead = 0;
   #lines = new Map<string, number>();
   /**
    * Paid addresses without a known call. Most have nothing to do with Sendrun,
@@ -118,10 +126,9 @@ export class Watcher {
     this.#policy = options.policy;
     this.#since = options.since;
     this.#queue = new Queue(options.policy.capacity);
-    this.#budget = new Budget(options.policy.limits, () => this.#clock.now());
-    this.#lastReplay = this.#clock.now();
+    this.#budget = new Budget(options.policy.limits, () => this.#now());
     this.#queue.add(
-      (options.calls ?? []).map(({ address, call }) => ({ ...this.#newEntry({ address, token: call.token }, 0n), call, pinned: true })),
+      (options.calls ?? []).map(({ address, call }) => ({ ...this.#newEntry({ address, token: call.token, ledger: 0 }, 0n), call, pinned: true, due: 0 })),
     );
   }
 
@@ -145,10 +152,12 @@ export class Watcher {
    * An error of the network never ends it: it waits longer and longer, five
    * minutes at most.
    *
-   * @throws SendrunError `NETWORK` with `once`, after several failed rounds
+   * @throws Error with `once`, when a payable address was left undone, or when
+   * the network did not answer after waiting `PATIENCE` in all
    */
   async run({ once = false } = {}): Promise<void> {
     let failed = 0;
+    let waited = 0;
     while (!this.#stopped) {
       let busy = false;
       try {
@@ -156,17 +165,44 @@ export class Watcher {
         failed = 0;
       } catch (error) {
         failed++;
-        if (once && failed === MAX_FAILED_ROUNDS) throw error;
+        if (once && waited >= PATIENCE) {
+          this.#listUndone();
+          throw error;
+        }
         const wait = Math.min(300_000, INTERVAL * 2 ** (failed - 1));
         this.#log(`network trouble, next try in ${wait / 1_000} s: ${plain(error)}`);
+        waited += wait;
         await this.#clock.sleep(wait);
         continue;
       }
       if (busy) continue;
       this.#summarize();
-      if (once) return;
-      await this.#clock.sleep(INTERVAL);
+      if (!once) {
+        await this.#clock.sleep(INTERVAL);
+        continue;
+      }
+      const retries = this.#queue.values().filter(({ undone }) => undone === "retry");
+      if (retries.length === 0 || waited >= PATIENCE) return this.#conclude();
+      const next = retries.reduce((least, { due }) => Math.min(least, due), Infinity);
+      const wait = Math.min(PATIENCE - waited, Math.max(INTERVAL, next - this.#now()));
+      this.#log(`${retries.length} addresses to try again in ${Math.ceil(wait / 1_000)} s`);
+      waited += wait;
+      await this.#clock.sleep(wait);
     }
+  }
+
+  #listUndone(): number {
+    const left = this.#queue.values().filter(({ undone }) => undone);
+    for (const { address, undone } of left) this.#log(`left undone: ${address}, ${undone === "budget" ? "the budget is spent" : "errors did not stop in time"}`);
+    return left.length;
+  }
+
+  /** @throws Error naming what could have been triggered and was not */
+  #conclude(): void {
+    const left = this.#listUndone();
+    const unread = this.#past.inbox.length + this.#past.blocks.length + this.#live!.inbox.length > 0;
+    if (unread) this.#log("some payments were not read, for lack of room in memory");
+    if (left > 0 || unread) throw new Error(`${left} payable addresses were left undone${unread ? ", and some payments unread" : ""}: see above`);
   }
 
   /**
@@ -178,8 +214,13 @@ export class Watcher {
    */
   async round(): Promise<boolean> {
     this.#lines = new Map();
+    // Without it nothing is certain, not even the time.
+    const { oldest, latest, time } = await this.#chain.range();
+    this.#oldest = oldest;
+    this.#latest = latest;
+    this.#ahead = this.#clock.now() - time;
     const errors: unknown[] = [];
-    for (const step of [() => this.#restoreFees(), () => this.#read(), () => this.#search(), () => this.#trigger()]) {
+    for (const step of [() => this.#restoreFees(), () => this.#readLive(), () => this.#readPast(), () => this.#search(), () => this.#trigger()]) {
       try {
         if (!this.#stopped) await step();
       } catch (error) {
@@ -192,10 +233,10 @@ export class Watcher {
   }
 
   #busy(): boolean {
-    const now = this.#clock.now();
+    const now = this.#now();
     if (this.#queue.values().some(({ due }) => due <= now)) return true;
     // Without room, payments wait: reading on would only repeat requests.
-    if (this.#queue.room() < MAX_HOLDINGS) return false;
+    if (this.#queue.room() === 0) return false;
     const { inbox, blocks } = this.#past;
     return inbox.length + blocks.length + this.#live!.inbox.length > 0 || this.#live!.through < this.#latest;
   }
@@ -210,8 +251,7 @@ export class Watcher {
 
   // ---------------------------------------------------------------- payments
 
-  async #read(): Promise<void> {
-    ({ oldest: this.#oldest, latest: this.#latest } = await this.#chain.range());
+  async #readLive(): Promise<void> {
     const live = (this.#live ??= this.#start());
     if (live.through + 1 < this.#oldest) {
       this.#log(`payments of ${this.#oldest - live.through - 1} ledgers were forgotten by the server before being read: give their calls with --call`);
@@ -223,7 +263,9 @@ export class Watcher {
       live.inbox.push(...distinct(payments));
     }
     await this.#sort(live);
+  }
 
+  async #readPast(): Promise<void> {
     this.#replayIfMissed();
     const past = this.#past;
     const [block] = past.blocks;
@@ -244,8 +286,10 @@ export class Watcher {
   #start(): Live {
     const start = this.#latest;
     const ledgers = this.#since === undefined ? Infinity : Math.ceil(this.#since / LEDGER_MS);
-    this.#past = this.#history(Math.max(this.#oldest, start - ledgers), start);
-    this.#log(`reading payments from ledger ${Math.max(this.#oldest, start - ledgers)} to ${start}, newest first, then the new ones`);
+    this.#first = Math.max(this.#oldest, start - ledgers);
+    this.#past = this.#history(this.#first, start);
+    this.#nextReplay = this.#now() + REPLAY;
+    this.#log(`reading payments from ledger ${this.#first} to ${start}, newest first, then the new ones`);
     return { inbox: [], through: start };
   }
 
@@ -255,24 +299,29 @@ export class Watcher {
     return { inbox: [], blocks };
   }
 
-  /** Reads the past again when an address had to leave and there is room. */
+  /**
+   * Reads the past again from time to time when addresses left memory. It does
+   * not wait for room: whoever keeps memory full would then decide.
+   */
   #replayIfMissed(): void {
     const { inbox, blocks } = this.#past;
-    const now = this.#clock.now();
-    if (!this.#missed || inbox.length + blocks.length > 0 || this.#queue.size > this.#policy.capacity / 2 || now < this.#lastReplay + HOUR) return;
+    const now = this.#now();
+    if (!this.#missed || inbox.length + blocks.length > 0 || now < this.#nextReplay) return;
     this.#missed = false;
-    this.#lastReplay = now;
-    this.#past = this.#history(this.#oldest, this.#latest);
-    this.#log("there is room again: reading past payments for the addresses set aside");
+    this.#nextReplay = now + REPLAY;
+    this.#past = this.#history(Math.max(this.#oldest, this.#first), this.#latest);
+    this.#log("reading past payments again, for the addresses that left memory");
   }
 
   /** Keeps the addresses that hold enough and can be ours. */
   async #sort({ inbox }: Stream): Promise<void> {
-    for (let sorted = 0; inbox.length > 0 && sorted < SORTED && this.#queue.room() >= MAX_HOLDINGS; sorted += MAX_HOLDINGS) {
-      const batch = inbox.slice(0, MAX_HOLDINGS);
+    for (let sorted = 0; inbox.length > 0 && sorted < SORTED; sorted += MAX_HOLDINGS) {
+      const batch = inbox.slice(0, Math.min(MAX_HOLDINGS, this.#queue.room()));
+      if (batch.length === 0) return;
       const fresh = batch.filter((payment) => {
         const known = this.#queue.get(payment);
-        if (known?.waiting) Object.assign(known, { due: this.#clock.now(), waiting: false });
+        if (known) known.ledger = Math.max(known.ledger, payment.ledger);
+        if (known?.waiting) Object.assign(known, { due: this.#now(), waiting: false });
         return !known && !this.#foreign.has(payment.address);
       });
       const holdings = fresh.length > 0 ? await this.#chain.holdings(fresh) : [];
@@ -289,14 +338,19 @@ export class Watcher {
         else if (!this.#adopt(entry, call)) return;
         entries.push(entry);
       });
-      const leaving = this.#queue.add(entries);
+      // Those still on the server for the next two readings of the past.
+      const readable = this.#oldest + (2 * REPLAY) / LEDGER_MS;
+      const leaving = this.#queue.add(entries, readable);
       if (leaving.length > 0) this.#missed = true;
-      for (const { address } of leaving) this.#say("set aside to make room", `${address}: read again when there is room, anyone can trigger it meanwhile`);
+      for (const { address, call, ledger } of leaving) {
+        if (call && ledger < readable) this.#log(`no room left for ${address}, too old to be read again. To keep it: --call ${encodeCall(call)}`);
+        else this.#say("set aside to make room", `${address}: read again within hours, anyone can trigger it meanwhile`);
+      }
     }
   }
 
-  #newEntry({ address, token }: Payment, balance: bigint): Paid {
-    return { address, token, pinned: false, balance, worth: this.#worth(token, balance), due: this.#clock.now(), tried: false, waiting: false, failures: 0 };
+  #newEntry({ address, token, ledger }: Received, balance: bigint): Paid {
+    return { address, token, ledger, pinned: false, balance, worth: this.#worth(token, balance), due: this.#now(), tried: false, waiting: false, failures: 0 };
   }
 
   #remember(address: string): void {
@@ -311,7 +365,7 @@ export class Watcher {
     if (targets && !call.steps.every(({ to }) => targets.has(to))) return false;
     entry.call = call;
     delete entry.search;
-    entry.due = this.#clock.now();
+    entry.due = this.#now();
     entry.tried = false;
     entry.failures = 0;
     return true;
@@ -322,7 +376,7 @@ export class Watcher {
   /** Looks for the calls of paid addresses, recent ledgers first. */
   async #search(): Promise<void> {
     for (let request = 0; request < LOOKUPS && !this.#stopped; request++) {
-      const now = this.#clock.now();
+      const now = this.#now();
       const searching: { entry: Paid; search: Required<Search> }[] = [];
       for (const entry of this.#queue.values()) {
         const { search } = entry;
@@ -346,7 +400,6 @@ export class Watcher {
       const found = from > to ? new Map<string, Call | null>() : await this.#chain.announced(batch.map(({ address }) => address), from, to);
       for (const entry of batch) {
         const call = found.get(entry.address);
-        entry.tried = true;
         if (call === null || (call && !this.#adopt(entry, call))) this.#queue.remove(entry);
         else if (!call) this.#searchOn(entry, from);
       }
@@ -361,7 +414,13 @@ export class Watcher {
       return;
     }
     if (search.floor === 0) this.#unknown.silent++;
-    // The address may be announced later, or not be a Sendrun address at all.
+    // The address may be announced later, or not be a Sendrun address at all: it
+    // must not stay in memory for that, and is read again with the past.
+    if (entry.failures === MAX_SEARCHES) {
+      this.#queue.remove(entry);
+      this.#missed = true;
+      return;
+    }
     entry.search = { floor: search.top + 1 };
     this.#later(entry);
   }
@@ -370,7 +429,7 @@ export class Watcher {
 
   async #trigger(): Promise<void> {
     if (!this.#feesKnown) return;
-    const now = this.#clock.now();
+    const now = this.#now();
     const due = this.#queue.values().filter((entry): entry is Paid & { call: Call } => !!entry.call && entry.due <= now);
     if (due.length === 0) return;
     const fresh = due.filter(({ tried }) => !tried);
@@ -428,13 +487,15 @@ export class Watcher {
 
   /** Nothing left to do: a new payment brings the address back. */
   #release(entry: Paid): false {
-    if (entry.pinned) Object.assign(entry, { due: this.#clock.now() + HOUR, waiting: true, tried: true });
+    delete entry.undone;
+    if (entry.pinned) Object.assign(entry, { due: this.#now() + HOUR, waiting: true, tried: true });
     else this.#queue.remove(entry);
     return false;
   }
 
   /** Simulates, and decides what to do of a call that cannot run now. */
   async #prepare(entry: Paid & { call: Call }): Promise<Attempt | "trouble" | undefined> {
+    delete entry.undone;
     try {
       const attempt = await this.#chain.prepare(entry.call);
       return this.#affordable(entry, attempt) ? attempt : undefined;
@@ -448,7 +509,7 @@ export class Watcher {
       } else if (code === "NETWORK" || code === undefined) {
         // Probably the server, but a call can also be made to break it.
         this.#say("no answer", `${entry.address}: ${plain(error)}`);
-        this.#later(entry, TROUBLE_DELAY);
+        this.#retry(entry);
         return "trouble";
       } else {
         this.#say("cannot run now", `${entry.address}: ${plain(error)}`);
@@ -472,7 +533,8 @@ export class Watcher {
     const block = this.#budget.blocked(this.#expense(entry, fee, outcome));
     if (!block) return true;
     this.#report(block);
-    entry.due = Math.max(block.until, this.#clock.now() + INTERVAL);
+    entry.due = this.#beforeDate(entry, Math.max(block.until, this.#now() + INTERVAL));
+    entry.undone = "budget";
     // Nobody is to blame for the total: the address keeps its place.
     entry.tried ||= block.limit !== "total";
     return false;
@@ -492,12 +554,12 @@ export class Watcher {
     if (receipt.status === "dropped") {
       settle(0n);
       this.#say("not taken by the network", `${entry.address}: ${receipt.reason}`);
-      this.#later(entry, TROUBLE_DELAY);
+      this.#retry(entry);
       return false;
     }
     if (receipt.status === "unknown") {
       this.#log(`no news of a transaction for ${entry.address}, its state will tell: ${txLink(receipt.hash)}`);
-      this.#later(entry);
+      this.#retry(entry);
       return false;
     }
     settle(receipt.fee);
@@ -527,45 +589,61 @@ export class Watcher {
       if (balance === 0n) return void this.#release(entry);
       // An address whose runs move next to nothing would cost forever.
       const useful = !failed && Number(receipt.fee) <= (before - entry.worth) * this.#policy.maxShare;
-      if (!useful) return this.#later(entry);
+      if (!useful) return this.#retry(entry, HOUR);
       entry.failures = 0;
       if (status === "open") this.#waitForDate(entry);
       // An excess that could not be delivered with the call.
       else if (status === "done") this.#later(entry);
       // Ready again, after those not tried yet.
-      else entry.due = this.#clock.now();
+      else entry.due = this.#now();
     } catch (error) {
       this.#say("no answer", `${entry.address}: ${plain(error)}`);
-      this.#later(entry);
+      this.#retry(entry);
     }
   }
 
   // ------------------------------------------------------------------- tools
 
   /**
-   * Waits longer after each failure, `longest` at most, and never past the date:
-   * from then on the money can be refunded.
+   * The time, in milliseconds, by the ledgers: they decide of dates, and a local
+   * clock that is wrong would give a new budget.
    */
+  #now(): number {
+    return this.#clock.now() - this.#ahead;
+  }
+
+  /** Waits longer after each failure, `longest` at most. */
   #later(entry: Paid, longest = HOUR): void {
-    const now = this.#clock.now();
     entry.tried = true;
-    entry.due = now + Math.min(longest, FIRST_DELAY * 2 ** Math.min(entry.failures++, 20));
+    entry.due = this.#beforeDate(entry, this.#now() + Math.min(longest, FIRST_DELAY * 2 ** Math.min(entry.failures++, 20)));
+  }
+
+  /** The same after an error that may pass: the work is not done. */
+  #retry(entry: Paid, longest = TROUBLE_DELAY): void {
+    this.#later(entry, longest);
+    entry.undone = "retry";
+  }
+
+  /** Never waits past the date: from then on the money can be refunded. */
+  #beforeDate(entry: Paid, due: number): number {
     const date = dateOf(entry);
-    if (date > now) entry.due = Math.min(entry.due, date);
+    return date > this.#now() ? Math.min(due, date) : due;
   }
 
   #waitForDate(entry: Paid): void {
     const date = dateOf(entry);
+    // Only the network does not know yet that the date has passed.
+    if (date <= this.#now()) return this.#retry(entry);
     Object.assign(entry, { tried: true, waiting: true, due: date });
     // Without a date, only a payment can change anything: it will be seen.
     if (date === Infinity && !entry.pinned) this.#queue.remove(entry);
-    if (entry.pinned) entry.due = Math.min(date, this.#clock.now() + HOUR);
+    if (entry.pinned) entry.due = Math.min(date, this.#now() + HOUR);
   }
 
   /** Once all is read, then every hour if there is something new. */
   #summarize(): void {
     const { small, silent } = this.#unknown;
-    const now = this.#clock.now();
+    const now = this.#now();
     if (small + silent === 0 || now < this.#nextSummary) return;
     this.#log(`other paid addresses, mostly unrelated to Sendrun: ${silent} without an announced call, ${small} worth too little. If one is yours, give its call with --call`);
     this.#unknown = { small: 0, silent: 0 };
@@ -574,7 +652,7 @@ export class Watcher {
 
   #report({ limit, subject, until }: Block): void {
     const key = `${limit} ${subject ?? ""}`;
-    const now = this.#clock.now();
+    const now = this.#now();
     for (const [name, end] of this.#reported) if (end <= now) this.#reported.delete(name);
     if (this.#reported.has(key)) return;
     this.#reported.set(key, until);
@@ -603,7 +681,7 @@ export class Watcher {
 const blockOf = (ledger: number): number => Math.floor(ledger / LOOKUP_LEDGERS);
 const byDue = <T extends Paid>(entries: readonly T[]): T[] => entries.toSorted((a, b) => a.due - b.due);
 const byWorth = <T extends Paid>(entries: readonly T[]): T[] => entries.toSorted((a, b) => b.worth - a.worth);
-const distinct = (payments: readonly Payment[]): Payment[] => [...new Map(payments.map((payment) => [`${payment.address}:${payment.token}`, payment])).values()];
+const distinct = (payments: readonly Received[]): Received[] => [...new Map(payments.map((payment) => [`${payment.address}:${payment.token}`, payment])).values()];
 
 /** Just after the last second of the call, in milliseconds. */
 function dateOf({ call }: Paid): number {
@@ -612,4 +690,5 @@ function dateOf({ call }: Paid): number {
   return date > 8.64e15 ? Infinity : date;
 }
 
-const spendsAll = (call: Call): boolean => call.steps.some(({ args }) => args.some(({ kind }) => kind === "all"));
+const usesAll = (arg: Arg): boolean => arg.kind === "all" || (arg.kind === "list" && arg.items.some(usesAll));
+const spendsAll = (call: Call): boolean => call.steps.some(({ args }) => args.some(usesAll));

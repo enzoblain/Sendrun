@@ -6,9 +6,14 @@ export interface Payment {
   readonly token: string;
 }
 
+export interface Received extends Payment {
+  /** Ledger of the payment. */
+  readonly ledger: number;
+}
+
 /** The payments of some ledgers. */
 export interface PaymentPage {
-  readonly payments: readonly Payment[];
+  readonly payments: readonly Received[];
   /** Last ledger read entirely: where to resume is the next one. */
   readonly through: number;
 }
@@ -29,8 +34,8 @@ export interface PastFee {
   readonly time: number;
   /** In stroops. */
   readonly fee: bigint;
-  /** What it paid for, if it was a `run`. */
-  readonly run?: { readonly address: string; readonly target: string; readonly outcome: Outcome };
+  /** What it paid for, if it was a `run`. A failed one does not tell its outcome. */
+  readonly run?: { readonly address: string; readonly target: string; readonly outcome?: Outcome };
 }
 
 /** What became of a transaction. */
@@ -57,8 +62,11 @@ export interface Attempt {
  * `SendrunError`, with `NETWORK` when the server is at fault.
  */
 export interface Chain {
-  /** The ledgers whose events the server still has. */
-  range(): Promise<{ readonly oldest: number; readonly latest: number }>;
+  /**
+   * The ledgers whose events the server still has, and when the latest one was
+   * closed, in milliseconds.
+   */
+  range(): Promise<{ readonly oldest: number; readonly latest: number; readonly time: number }>;
   /**
    * Payments received by contract addresses, between two ledgers included. It
    * can stop earlier, but always reads one ledger at least.

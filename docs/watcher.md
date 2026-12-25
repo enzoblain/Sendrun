@@ -15,9 +15,13 @@ npm start                # runs until Ctrl+C
 npm start -- --once --since 10m --calls calls.txt
 ```
 
-`--once` does all there is to do now, then exits: code 0, or 1 if the server cannot be reached. `--since` limits how far back payments are read; without it, seven days of testnet take about six minutes, the newest first. `npm start -- --help` lists every option.
+`--once` does all there is to do now, then exits. After an error that may pass, it tries again, waiting five minutes in all at most. The code is 0 when nothing payable is left, or 1 when the server could not be reached, when a payable address was left undone (error or spent budget; each one is named), or when memory was too full to read every payment. An address whose call fails in simulation does not count.
+
+`--since` limits how far back payments are read; without it, seven days of testnet take 6 to 10 minutes, the newest first. `npm start -- --help` lists every option.
 
 It asks the server which network it serves, and refuses to start on any other than testnet.
+
+**One key per running watcher.** Two watchers with the same key each count their own budget while they run, so together they can spend twice as much, and they compete for the sequence numbers of the account. Ctrl+C waits for the end of the transaction in progress; a second one stops at once.
 
 ## What it does
 
@@ -38,6 +42,8 @@ Nothing is written to disk. At each start it reads again, from the chain:
 | paid addresses | the transfers the server still has |
 | their calls | the announcements the server still has, the relays already deployed, and the calls given with `--call` or `--calls` |
 | fees already spent in the last 24 hours, by address and target | the fee events of its own account: restarting does not give a new budget, and nothing is spent before they are known |
+
+Dates and budgets follow the time of the ledgers, not the local clock.
 
 Public servers keep events for about **seven days**. A file of known calls (`--calls`, one payment link or encoded call per line, `#` for comments) covers what is older: the balance of these addresses is read directly, at start and every hour.
 
@@ -64,21 +70,23 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 
 - A usual trigger costs 0.02 to 0.03 XLM. When a budget is spent, the watcher says so once, keeps watching, and spends again when the oldest fees are 24 hours old.
 - To compare a fee with a payment, 1 USDC counts as 2 XLM: a cautious constant, not a price. Another asset gets its own with `--token <contract>=<XLM per unit>`.
+- A transaction that failed on the chain does not tell whether it was a run or a refund: after a restart it counts as both.
 - Several targets in one call have a budget of their own, so that a mixed call cannot use up that of a shop.
-- An address that was never tried is never dropped. When memory is full, the watcher drops those already tried in vain, the least paid first, and reads them again once there is room; if there is none to drop, it stops reading payments, which wait on the chain.
+- When memory is full, only addresses already tried in vain leave it: first those without an announced call, and one with a call only when memory holds nearly nothing else. If none can leave, the watcher stops reading payments, which wait on the chain.
+- An address without a call also leaves after five more searches in vain, about five minutes. Whatever left is read again with the past payments, every six hours, so an address announced or refundable later is still handled, up to about six hours late. If an address leaves with a payment too old to be read again, the log gives its call, to use with `--call`.
 - In each round, the best paid addresses, the oldest ones and the retries each get a share of the 12 tries. A round makes a bounded number of requests.
-- `--target <contract>` only triggers calls to chosen contracts: the best protection for someone who runs a watcher for one shop.
+- `--target <contract>` only triggers calls to chosen contracts, and refuses a given call to another one: the best protection for someone who runs a watcher for one shop.
 
 ## What it does not protect from
 
 - **Paying customers can be numerous.** One account sends one transaction per ledger at most, so about ten triggers a minute.
-- **An attacker with money can use up the budget**, by moving at least ten times the fee through targets of their own, or by paying real invoices of a shop. The daily total is the most that can be lost. During that time addresses wait, and anyone else can trigger them.
+- **An attacker with money can use up the budget**, by moving at least ten times the fee through targets of their own, or by paying real invoices of a shop. A call can also pass the simulation and fail on the chain: it moves nothing, so the money only has to be there, not to be spent. The daily total is the most that can be lost. During that time addresses wait, and anyone else can trigger them.
 - **Thousands of addresses really paid** at least 1 XLM each delay new ones by the time needed to simulate them, a few minutes per thousand. The best paid go first.
 - **Payments worth less than 1 XLM**, or whose fee is out of proportion, are left to others, refunds included.
-- **Announcing after paying** works, but the address can take up to an hour to be found.
+- **Announcing after paying** works, but once the watcher has stopped looking for the call, after about five minutes, it can take six hours to be found.
 - **Only classic assets**: the balance of any other token is not read.
 - After a crash between sending and landing, the same address can be tried twice. Only the fee is lost: the contract runs a one-time call once.
 
 ## Tests
 
-`npm test` uses a chain and a clock kept in memory: floods, restarts, expired events, drains, server failures. `npm run testnet` plays payments, a killed watcher and a refund on testnet, with keys that are never written; build the contracts first with `stellar contract build` in `soroban/`.
+`npm test` uses a chain and a clock kept in memory: floods, restarts, expired events, drains, server failures. `npm run testnet` plays payments, a killed watcher, one round with a file of calls and a refund on testnet, with keys that are never written; build the contracts first with `stellar contract build` in `soroban/`.
