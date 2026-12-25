@@ -1,0 +1,29 @@
+{
+  "name": "sendrun-watcher",
+  "version": "0.1.0",
+  "description": "Triggers paid Sendrun addresses. Anyone can run one: it has no special right",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "setup": "npm --prefix ../sdk ci --ignore-scripts && npm --prefix ../sdk run build && npm ci --ignore-scripts",
+    "start": "node --env-file-if-exists=../.env src/main.ts",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\"",
+    "testnet": "node scripts/testnet.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "sendrun": "file:../sdk"
+  },
+  "overrides": {
+    "axios": "1.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

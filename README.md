@@ -38,18 +38,21 @@ The address is a hash of the whole call: token, amount, steps in order (target, 
 
 Interface, rules and limits of the contracts: [docs/api.md](docs/api.md). They run on testnet and have not been audited.
 
-The [TypeScript SDK](docs/sdk.md) builds the call from the target's own interface, simulates it, and refuses targets that would fail, take another amount or keep the money in the name of the paid address. It works in Node and in browsers, with XLM and USDC. The watcher and web app are not built yet.
+The [TypeScript SDK](docs/sdk.md) builds the call from the target's own interface, simulates it, and refuses targets that would fail, take another amount or keep the money in the name of the paid address. It works in Node and in browsers, with XLM and USDC.
+
+The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right: anyone else can do the same. It starts from the money received, keeps no database, and spends at most a daily budget in fees. The web app is not built yet.
 
 ## Built with Stellar
 
 - **Soroban contracts**: the [factory](soroban/factory/src/lib.rs) derives an address with the deployer API before anything is deployed there; the [relay](soroban/relay/src/lib.rs) authorizes the target's nested token transfer as the paying contract.
 - **Simulation**: the [SDK](sdk/src/inspect.ts) reads the authorizations, token events and state changes of a simulated call to learn what a target needs and what it leaves behind, without any signature.
+- **RPC events and ledger entries**: the [watcher](watcher/src/stellar.ts) finds paid addresses from token transfers, reads their balances 100 at a time, and rebuilds its fee budget from the fee events of its own account.
 
 ## Getting started
 
 ### Prerequisites
 
-Node 22.18+ for the SDK. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+Node 22.18+ for the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
 
 ### Build and test the contracts
 
@@ -70,14 +73,27 @@ npm test
 
 The tests replay recorded testnet answers and need no network. `npm run testnet` plays real payments on testnet with throwaway accounts; build the contracts first.
 
+### Run the watcher
+
+Put the secret key of a funded testnet account in `WATCHER_SECRET_KEY` (see [`.env.example`](.env.example)), then:
+
+```bash
+cd watcher
+npm run setup
+npm start
+```
+
+`npm start -- --once --since 10m` does one round, then exits. `npm test` needs no network. Options, limits and what is lost when events expire: [docs/watcher.md](docs/watcher.md).
+
 ## Project structure
 
 | Folder | Content |
 |---|---|
 | `soroban/` | the `factory` and `relay` contracts, the `call` types they share, `rehearsal`, which the SDK simulates to try a call before anyone pays, and `shop`, sample targets for tests |
 | `sdk/` | TypeScript SDK: build, check and verify calls |
+| `watcher/` | triggers paid addresses, with a bounded fee budget and no database |
 | `contracts/` | example data tested by both the contracts and the SDK |
-| `docs/` | contract interface, SDK guide, roadmap, contributor rules |
+| `docs/` | contract interface, SDK and watcher guides, roadmap, contributor rules |
 
 ## Roadmap
 
