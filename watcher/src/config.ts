@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { callFromLink, decodeCall, parseAmount, TESTNET, type Call, type Network } from "sendrun";
 import { addressOf, MAX_HOLDINGS } from "./chain.ts";
-import type { Policy } from "./watcher.ts";
+import type { Policy } from "./policy.ts";
 
 export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone can run one.
 
