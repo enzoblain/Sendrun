@@ -47,6 +47,8 @@ coverage/
 .pytest_cache/
 test-results/
 playwright-report/
+# Browser of the end-to-end tests of web/
+.browsers/
 
 # Logs
 *.log
