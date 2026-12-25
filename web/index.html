@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it." />
+    <title>Sendrun: turn a contract call into a Stellar address</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <button type="button" class="skip" id="skip">Skip to main content</button>
+    <header class="top">
+      <div class="top-inner">
+        <a class="brand" href="./#">Sendrun</a>
+        <span class="network">Stellar testnet</span>
+        <nav aria-label="Main">
+          <a href="https://github.com/enzoblain/Sendrun" rel="noopener">View source</a>
+          <span id="account"></span>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <h1>Turn a contract call into a Stellar address</h1>
+      <p class="lead">Loading the page…</p>
+      <noscript><p>This page needs JavaScript: it checks calls in your browser, without a server of its own.</p></noscript>
+    </main>
+    <footer class="bottom">
+      <p>Testnet only, with test money. The contracts have not been audited. This page has no server and no tracker: it only talks to the public testnet server and its faucet.</p>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

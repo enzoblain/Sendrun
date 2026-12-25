@@ -1,0 +1,53 @@
+import { copyButton, fill, h, outside } from "./dom.ts";
+import { transactionUrl } from "./network.ts";
+import { explain, plain } from "./text.ts";
+
+export type Tone = "info" | "good" | "warn" | "bad";
+
+const MARKS: Record<Tone, string> = { info: "Note", good: "Checked", warn: "Attention", bad: "Problem" };
+
+/** A framed message. The tone is written too, never given by the color alone. */
+export function notice(tone: Tone, title: string, ...content: (Node | string | false | undefined)[]): HTMLElement {
+  return h(
+    "div",
+    { class: `notice ${tone}` },
+    h("p", { class: "notice-title" }, h("span", { class: "visually-hidden" }, `${MARKS[tone]}: `), title),
+    ...content.map((item) => (typeof item === "string" ? h("p", {}, item) : item)),
+  );
+}
+
+/** Reasons and warnings of the SDK, as it gives them. */
+export function findings(list: readonly { readonly code: string; readonly message: string }[]): HTMLElement {
+  return h("ul", { class: "findings" }, ...list.map(({ code, message }) => h("li", {}, plain(message), " ", h("code", { class: "code" }, code))));
+}
+
+/** Shows an error in `region`, which is a live region, with a way out. */
+export function showError(region: HTMLElement, error: unknown, retry?: HTMLElement): void {
+  const { title, advice, detail, hash } = explain(error);
+  const report = JSON.stringify({ title, detail, hash, at: new Date().toISOString() });
+  fill(
+    region,
+    notice(
+      "bad",
+      title,
+      advice,
+      detail !== undefined && h("details", {}, h("summary", {}, "Show details"), h("p", { class: "detail" }, detail), copyButton("Copy error details", report)),
+      hash !== undefined && h("p", {}, outside(transactionUrl(hash), "View the transaction")),
+      retry && h("div", { class: "actions" }, retry),
+    ),
+  );
+}
+
+/** Grey shapes where content will come, with words for screen readers. */
+export const skeleton = (text: string, lines: number): HTMLElement =>
+  h("div", { class: "skeleton", "aria-busy": "true" }, h("p", {}, text), ...Array.from({ length: lines }, () => h("div", { class: "bone", "aria-hidden": "true" })));
+
+/** Tells that a wait is longer than usual. Stop it when the wait ends. */
+export function slowNotice(region: HTMLElement, after = 8_000): () => void {
+  const text = h("p", { class: "slow" }, "The public testnet server is slow. Still trying…");
+  const timer = setTimeout(() => region.append(text), after);
+  return () => {
+    clearTimeout(timer);
+    text.remove();
+  };
+}

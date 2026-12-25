@@ -1,0 +1,86 @@
+import { callFromLink, type Call } from "sendrun";
+
+/** What this browser remembers of a call: enough to use the address again. */
+export interface SavedCall {
+  readonly link: string;
+  readonly address: string;
+  readonly title: string;
+  /** Milliseconds. */
+  readonly savedAt: number;
+  /** Transaction that published the call, once done from here. */
+  readonly announced?: string;
+}
+
+const CALLS = "sendrun.calls";
+const DRAFT = "sendrun.draft";
+const TEST_KEY = "sendrun.test-key";
+const ACCOUNT = "sendrun.account";
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** False when the browser refuses, as in some private windows. */
+function write(key: string, value: string | null): boolean {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readJson(key: string): unknown {
+  try {
+    return JSON.parse(read(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+const isSaved = (item: unknown): item is SavedCall =>
+  typeof item === "object" && item !== null && ["link", "address", "title"].every((key) => typeof (item as Record<string, unknown>)[key] === "string");
+
+/** Newest first. */
+export const savedCalls = (): SavedCall[] => {
+  const list = readJson(CALLS);
+  return Array.isArray(list) ? list.filter(isSaved) : [];
+};
+
+export const savedCall = (address: string): SavedCall | undefined => savedCalls().find((item) => item.address === address);
+
+/** @returns false if this browser cannot keep it: the link must be kept elsewhere. */
+export function saveCall(call: SavedCall): boolean {
+  return write(CALLS, JSON.stringify([call, ...savedCalls().filter(({ address }) => address !== call.address)]));
+}
+
+/** The call of a saved link, or nothing if it is damaged. */
+export function openSaved({ link }: SavedCall): Call | undefined {
+  try {
+    return callFromLink(link);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The form being filled in: field values by name. */
+export type Draft = Record<string, string>;
+
+export const readDraft = (): Draft | null => {
+  const draft = readJson(DRAFT);
+  return typeof draft === "object" && draft !== null && !Array.isArray(draft) ? (draft as Draft) : null;
+};
+export const saveDraft = (draft: Draft | null): boolean => write(DRAFT, draft && JSON.stringify(draft));
+
+/** Key of the throwaway testnet account. It never holds real money. */
+export const readTestKey = (): string | null => read(TEST_KEY);
+export const saveTestKey = (key: string | null): boolean => write(TEST_KEY, key);
+
+/** Which account was in use, to find it again after a reload. */
+export const readChoice = (): string | null => read(ACCOUNT);
+export const saveChoice = (kind: "wallet" | "test" | null): boolean => write(ACCOUNT, kind);
