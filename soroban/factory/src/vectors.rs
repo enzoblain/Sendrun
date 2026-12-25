@@ -22,6 +22,8 @@ fn addresses_match_the_shared_vectors() {
         .crypto()
         .sha256(&Bytes::from_slice(&env, passphrase.as_bytes()));
     env.ledger().set_network_id(network.to_array());
+    // A few days before the date of the vectors, 2027-01-01.
+    env.ledger().set_timestamp(1_798_200_000);
     let factory = Address::from_str(&env, &text(&file["factory"]));
     let no_code = BytesN::from_array(&env, &[0; 32]);
     Factory.register(&env, Some(&factory), (no_code,));
@@ -41,12 +43,12 @@ fn addresses_match_the_shared_vectors() {
             text(&vector["address"]),
             "{name}"
         );
-        let salt = env.as_contract(&factory, || crate::derive(&env, &call).0);
-        let salt: std::string::String = salt
+        let hash = env.as_contract(&factory, || crate::derive(&env, &call).0);
+        let hash: std::string::String = hash
             .to_array()
             .iter()
             .map(|byte| std::format!("{byte:02x}"))
             .collect();
-        assert_eq!(salt, text(&vector["salt"]), "{name}");
+        assert_eq!(hash, text(&vector["call_hash"]), "{name}");
     }
 }

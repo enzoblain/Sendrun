@@ -96,7 +96,9 @@ impl Relay {
 
         // Best effort: a refund address that cannot receive the token must not
         // let a stranger block a paid call by overpaying it by one stroop.
-        // What could not be sent waits here for a later `run`.
+        // What could not be sent waits here for a later `run`. This does not
+        // cover an overpayment landing after the simulation: the refund is then
+        // outside the transaction's footprint, and `run` must be simulated again.
         if call.once
             && left > 0
             && matches!(token.try_transfer(&me, &call.refund, &left), Ok(Ok(())))

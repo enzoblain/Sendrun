@@ -5,10 +5,11 @@ extern crate std;
 use crate::{Factory, FactoryClient, Opened, State, Status};
 use sendrun_call::{Arg, Call, Error, Outcome, RelayClient, Step, Sub};
 use soroban_sdk::{
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractimpl, symbol_short,
     testutils::{Address as _, Events as _, Ledger as _},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, Bytes, Env, Event as _, IntoVal, InvokeError, String, Symbol, Val, Vec,
+    vec, Address, Bytes, BytesN, Env, Event as _, IntoVal, InvokeError, String, Symbol, Val, Vec,
 };
 
 const NOW: u64 = 1_000;
@@ -87,6 +88,47 @@ fn collect(env: &Env, from: &Address, token: &Address, amount: i128) {
     TokenClient::new(env, token).transfer(from, env.current_contract_address(), &amount);
 }
 
+/// Pays a till in the name of its caller, like a swap router.
+#[contract]
+pub struct Router;
+
+#[contractimpl]
+impl Router {
+    pub fn pay(env: Env, till: Address, from: Address, token: Address, id: u64, amount: i128) {
+        from.require_auth();
+        TillClient::new(&env, &till).pay(&from, &token, &id, &amount);
+    }
+}
+
+/// A contract that receives refunds.
+#[contract]
+pub struct Treasury;
+
+#[contractimpl]
+impl Treasury {
+    pub fn take_back(
+        env: Env,
+        factory: Address,
+        call: Call,
+        at: Address,
+        token: Address,
+        authorize: bool,
+    ) {
+        if authorize {
+            let take = SubContractInvocation {
+                context: ContractContext {
+                    contract: at,
+                    fn_name: symbol_short!("take"),
+                    args: vec![&env, token.to_val()],
+                },
+                sub_invocations: vec![&env],
+            };
+            env.authorize_as_current_contract(vec![&env, InvokerContractAuthEntry::Contract(take)]);
+        }
+        FactoryClient::new(&env, &factory).take(&call, &token);
+    }
+}
+
 struct World {
     env: Env,
     factory: FactoryClient<'static>,
@@ -157,6 +199,7 @@ impl World {
             once: true,
             until: UNTIL,
             refund: self.payer.clone(),
+            salt: BytesN::from_array(&self.env, &[0; 32]),
         }
     }
 
@@ -270,6 +313,36 @@ fn shares_obtained_by_a_step_are_handed_to_the_beneficiary() {
     assert_eq!((shares.balance(&ana), shares.balance(&at)), (9, 0));
 }
 
+#[test]
+fn nested_calls_of_any_depth_are_authorized_flat() {
+    let w = world();
+    let env = &w.env;
+    // The router calls the till, which calls the token.
+    let router = env.register(Router, ());
+    let mut step = w.pay_step(42, w.is(25i128));
+    let inner = Sub {
+        to: step.to.clone(),
+        func: step.func.clone(),
+        args: step.args.clone(),
+    };
+    step.args.push_front(w.is(w.till.clone()));
+    step.to = router;
+    step.auth.push_front(inner);
+    let call = w.once(vec![env, step.clone()]);
+    w.send(&w.factory.address(&call), 25);
+    assert_eq!(w.factory.run(&call), Outcome::Ran);
+    assert_eq!(w.till().paid(&42), 25);
+
+    // Each level is needed.
+    for missing in 0..2 {
+        let mut step = step.clone();
+        step.auth.remove(missing);
+        let call = w.once(vec![env, step]);
+        w.send(&w.factory.address(&call), 25);
+        assert!(w.factory.try_run(&call).is_err());
+    }
+}
+
 // --- Partial ---
 
 #[test]
@@ -297,6 +370,52 @@ fn a_partial_payment_can_be_taken_back_by_the_refund_address() {
     assert_eq!(w.take(&call, &w.token), Err(Ok(Error::NothingReceived)));
 }
 
+#[test]
+fn the_refund_address_can_take_back_what_can_no_longer_run() {
+    let w = world();
+    // More of another token than the amount of the call.
+    let call = w.invoice(42);
+    let at = w.factory.address(&call);
+    let other = w
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&w.env))
+        .address();
+    w.mint(&other, &at, 30);
+    assert_eq!(w.take(&call, &other), Ok(30));
+    // A second full payment, once the call was made.
+    w.send(&at, 25);
+    w.factory.run(&call);
+    w.send(&at, 25);
+    assert_eq!(w.take(&call, &w.token), Ok(25));
+    // A full payment after the date.
+    let late = w.invoice(43);
+    w.send(&w.factory.address(&late), 25);
+    w.env.ledger().set_timestamp(UNTIL);
+    assert_eq!(w.take(&late, &w.token), Err(Ok(Error::ReadyToRun)));
+    w.env.ledger().set_timestamp(UNTIL + 1);
+    assert_eq!(w.take(&late, &w.token), Ok(25));
+    assert_eq!(w.balance(&w.payer), 975);
+}
+
+/// The relay sees the factory as its caller, so being the factory's caller is
+/// not enough.
+#[test]
+fn a_contract_used_as_refund_address_must_authorize_the_relay() {
+    let w = world();
+    let treasury = w.env.register(Treasury, ());
+    let mut call = w.invoice(42);
+    call.refund = treasury.clone();
+    let at = w.factory.address(&call);
+    w.send(&at, 10);
+    let client = TreasuryClient::new(&w.env, &treasury);
+    let factory = &w.factory.address;
+    assert!(client
+        .try_take_back(factory, &call, &at, &w.token, &false)
+        .is_err());
+    client.take_back(factory, &call, &at, &w.token, &true);
+    assert_eq!((w.balance(&treasury), w.balance(&at)), (10, 0));
+}
+
 // --- Thief ---
 
 #[test]
@@ -322,6 +441,7 @@ fn every_detail_of_the_call_is_in_the_address() {
     change(&|c| c.until += 1);
     change(&|c| c.amount -= 1);
     change(&|c| c.once = false);
+    change(&|c| c.salt = BytesN::from_array(env, &[1; 32]));
     edit_step(&|s| s.to = Address::generate(env));
     edit_step(&|s| s.func = symbol_short!("named"));
     edit_step(&|s| s.auth = vec![env]);
@@ -445,6 +565,21 @@ fn a_call_made_is_remembered_after_the_relay_is_archived() {
     assert_eq!(w.status(&call), Status::Done);
     assert_eq!(w.factory.run(&call), Outcome::Refunded);
     assert_eq!(w.till().paid(&42), 25);
+}
+
+#[test]
+fn identical_orders_with_different_salts_are_both_paid() {
+    let w = world();
+    let first = w.invoice(42);
+    let mut second = first.clone();
+    second.salt = BytesN::from_array(&w.env, &[1; 32]);
+    for call in [&first, &second] {
+        w.send(&w.factory.address(call), 25);
+    }
+    for call in [&first, &second] {
+        assert_eq!(w.factory.run(call), Outcome::Ran);
+    }
+    assert_eq!(w.till().paid(&42), 50);
 }
 
 // --- Overpaid ---
@@ -672,14 +807,21 @@ fn malformed_calls_get_no_address() {
 #[test]
 fn money_sent_to_a_malformed_call_is_refunded_after_the_date() {
     let w = world();
-    let call = w.once(vec![&w.env]);
-    let at = w
-        .env
-        .as_contract(&w.factory.address, || crate::derive(&w.env, &call).1);
-    w.send(&at, 25);
-    assert_eq!(w.refused(&call), Ok(Error::WrongSpend));
+    let mut call = w.once(vec![&w.env]);
+    // With nothing announced and nothing spent, the amounts do match.
+    for amount in [25, 0] {
+        call.amount = amount;
+        let at = w
+            .env
+            .as_contract(&w.factory.address, || crate::derive(&w.env, &call).1);
+        w.send(&at, 25);
+        assert_eq!(w.refused(&call), Ok(Error::WrongSpend));
+    }
     w.env.ledger().set_timestamp(UNTIL + 1);
-    assert_eq!(w.factory.run(&call), Outcome::Refunded);
+    for amount in [25, 0] {
+        call.amount = amount;
+        assert_eq!(w.factory.run(&call), Outcome::Refunded);
+    }
     assert_eq!(w.balance(&w.payer), 1_000);
 }
 
@@ -689,14 +831,48 @@ fn only_calls_with_a_sensible_date_are_announced() {
     let mut call = w.invoice(42);
     call.until = NOW;
     assert_eq!(w.factory.try_announce(&call), Err(Ok(Error::Expired)));
-    call.until = NOW + crate::MAX_LIFE + 1;
-    assert_eq!(w.factory.try_announce(&call), Err(Ok(Error::TooFar)));
-    call.until -= 1;
+    // The address is still given, to find a late refund.
+    w.factory.address(&call);
+    call.until = NOW + 1;
     assert_eq!(w.factory.announce(&call), w.factory.address(&call));
-    // The refund address can empty a permanent address at any time.
+}
+
+/// Otherwise a full payment whose call always fails could never come back:
+/// `run` fails, and `take` answers `ReadyToRun`.
+#[test]
+fn a_one_time_call_too_far_away_gets_no_address() {
+    let w = world();
+    let mut call = w.invoice(42);
+    for until in [u64::MAX, NOW + crate::MAX_LIFE + 1] {
+        call.until = until;
+        assert_eq!(rejected(&w, &call), Error::TooFar);
+    }
+
+    // The furthest date accepted: the money does come back.
+    call.until = NOW + crate::MAX_LIFE;
+    let at = w.factory.announce(&call);
+    w.till().cancel(&42);
+    w.send(&at, 25);
+    assert!(w.factory.try_run(&call).is_err());
+    assert_eq!(w.take(&call, &w.token), Err(Ok(Error::ReadyToRun)));
+    w.env.ledger().set_timestamp(call.until + 1);
+    assert_eq!(w.factory.address(&call), at);
+    assert_eq!(w.factory.run(&call), Outcome::Refunded);
+    assert_eq!(w.balance(&w.payer), 1_000);
+}
+
+#[test]
+fn a_permanent_address_without_end_can_always_be_emptied() {
+    let w = world();
+    let mut call = w.once(vec![&w.env, w.pay_step(7, Arg::All)]);
     call.once = false;
     call.until = u64::MAX;
-    assert_eq!(w.factory.announce(&call), w.factory.address(&call));
+    let at = w.factory.announce(&call);
+    w.till().cancel(&7);
+    w.send(&at, 100);
+    assert!(w.factory.try_run(&call).is_err());
+    assert_eq!(w.status(&call), Status::Ready);
+    assert_eq!(w.take(&call, &w.token), Ok(100));
 }
 
 // --- Reading ---

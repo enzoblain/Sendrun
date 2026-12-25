@@ -1,6 +1,8 @@
 #![no_std]
 //! The contract call written into an address, shared by the factory and the relay.
-use soroban_sdk::{contractclient, contracterror, contracttype, Address, Env, Symbol, Val, Vec};
+use soroban_sdk::{
+    contractclient, contracterror, contracttype, Address, BytesN, Env, Symbol, Val, Vec,
+};
 
 /// One argument of a call.
 ///
@@ -58,6 +60,8 @@ pub struct Call {
     pub until: u64,
     /// Receives every refund. It is not necessarily whoever paid.
     pub refund: Address,
+    /// Chosen freely, so that two otherwise identical calls get two addresses.
+    pub salt: BytesN<32>,
 }
 
 /// What a successful `run` did.

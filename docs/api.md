@@ -6,14 +6,14 @@ Two contracts:
 - **factory**: one per network. Turns a call into an address. No administrator, no upgrade.
 - **relay**: one per paid address, deployed there by the factory at the first `run` or `take`. Before that, the address has no contract and can already receive tokens.
 
-Testnet factory: `CDNOKQ7VMU3LZ46MKU3E6X7VB32ORQQEMXQ5QRSZOCX7Y4EBCKPEFCD3`.
+Testnet factory: `CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ`.
 
 Deployed WASM, built on macOS (arm64). The hash depends on the build machine: the Linux CI builds the same source into other bytes, so compare hashes only with a build made on the same system.
 
 | WASM | SHA-256 |
 |---|---|
-| factory | `acf82e3f5306b65495ae7c8080c76adeabbf133067c016ec27aad5959ad02943` |
-| relay | `70b9f4d52625a7452115a9741513bd587b142775ae7a218d3fb422585a080052` |
+| factory | `3a6e5b8a25cbc693fbffdcfd814a16bcf8e1029220403384021577c797a8fb77` |
+| relay | `b826e138d23cc2426813003bcd977bb14019d181a9ee236e60ec46af090a1d8e` |
 
 ## The call
 
@@ -22,9 +22,10 @@ Deployed WASM, built on macOS (arm64). The hash depends on the build machine: th
 | `token` | `Address` | token to pay with |
 | `amount` | `i128` | one-time call: exactly what the steps spend. Permanent address: the least it must have received, and the least each run spends |
 | `steps` | `Vec<Step>` | calls made in order; if one fails, none happened |
-| `once` | `bool` | true: runs once. False: permanent address, runs again for each payment |
-| `until` | `u64` | last second (Unix time) at which the call can run |
+| `once` | `bool` | true: runs once. False: permanent address, can run again as long as its balance reaches `amount`. Runs follow the balance, not the payments: one large payment can allow several runs, and two payments can end in one. Do not count payments by `ran` events |
+| `until` | `u64` | last second (Unix time) at which the call can run; for a one-time call, at most 366 days (31,622,400 s) away |
 | `refund` | `Address` | receives every refund; not necessarily whoever paid |
+| `salt` | `BytesN<32>` | chosen freely; no effect on the call. Two calls equal in every field, salt included, share one address, and a one-time address is paid only once: give each order its own salt, such as random bytes |
 
 `Step { to: Address, func: Symbol, args: Vec<Arg>, auth: Vec<Sub> }`. `auth` lists the nested calls that need the payer's authorization, typically the token's `transfer`. `Sub { to, func, args }` has the same fields without `auth`: every nested call is listed flat, whatever its depth. A step that calls the token directly needs no `auth`.
 
@@ -38,10 +39,13 @@ Deployed WASM, built on macOS (arm64). The hash depends on the build machine: th
 
 ## Address derivation
 
-1. `salt` = SHA-256 of the XDR encoding of the call as an `ScVal`. Structures are maps whose keys are symbols in alphabetical order (`amount`, `once`, `refund`, `steps`, `token`, `until`; `args`, `auth`, `func`, `to`). `Arg` is a vector: the variant name as a symbol, then its content.
-2. The address is the standard contract address for `(network, factory, salt)`: SHA-256 of `HashIdPreimage::ContractId`, with the factory as deployer.
+1. `call_hash` = SHA-256 of the XDR encoding of the call as an `ScVal`. Structures are maps whose keys are symbols in alphabetical order (`amount`, `once`, `refund`, `salt`, `steps`, `token`, `until`; `args`, `auth`, `func`, `to`). `Arg` is a vector: the variant name as a symbol, then its content.
+2. The address is the standard contract address for `(network, factory, call_hash)`: SHA-256 of `HashIdPreimage::ContractId`, with the factory as deployer and `call_hash` as the deployment salt (not to be confused with the `salt` field, which is part of the call).
 
-Types count: `42` as a `u64` and `"42"` as a string give two addresses. [`contracts/addresses.json`](../contracts/addresses.json) holds vectors tested against the contract; `call` and `call_xdr` are the same value, as XDR-JSON and base64. An address computed off-chain skips the checks of `address`: make them too, or ask the contract.
+Types count: `42` as a `u64` and `"42"` as a string give two addresses. [`contracts/addresses.json`](../contracts/addresses.json) holds vectors tested against the contract; `call` and `call_xdr` are the same value, as XDR-JSON and base64. 
+An address computed off-chain skips the checks of `address` (errors 10 to 14, and 16): **make them too, or ask the contract, before showing it to a payer**. Two of them protect the money itself:
+- `TooFar`: the full payment of a one-time call that always fails is stuck until `until`, whoever signs.
+- `TooLarge`: the network cannot store a call beyond its entry size limit (65,536 bytes on testnet), so the relay could never be deployed and the money would be lost.
 
 ## Factory functions
 
@@ -50,8 +54,8 @@ Nobody signs anything except for `take`. Every function takes the full `Call`.
 | Function | Returns | Role |
 |---|---|---|
 | `__constructor(code: BytesN<32>)` | | hash of the relay's WASM, already uploaded; fixed forever |
-| `address(call)` | `Address` | the address to pay. Read only. Refuses malformed calls |
-| `announce(call)` | `Address` | same, and publishes the call in an `opened` event. Also refuses a past `until`, or one more than 366 days away for a one-time call |
+| `address(call)` | `Address` | the address to pay. Read only. Refuses malformed calls, and one-time calls more than 366 days away. Still answers after `until` |
+| `announce(call)` | `Address` | same, and publishes the call in an `opened` event. Also refuses a past `until` |
 | `state(call)` | `State { at, status, balance }` | where the call stands. Read only |
 | `run(call)` | `Outcome` | makes the call or refunds. Anyone can trigger it |
 | `take(call, token)` | `i128` | sends all of `token` to `refund`, which signs |
@@ -73,7 +77,11 @@ Nobody signs anything except for `take`. Every function takes the full `Call`.
 
 If the excess cannot be delivered (no trustline), the call still goes through and the excess waits for a later `run`.
 
+**When `run` fails, simulate it again; never resubmit the same transaction.** If someone overpays between the simulation and the execution, the refund touches entries that were not simulated and the whole transaction fails. Nothing moves, and a new simulation includes the refund.
+
 `take` serves for a partial payment before the date and for other tokens sent by mistake. It refuses (`ReadyToRun`) the full payment of a one-time call that can still run. On a permanent address the refund address can take everything at any time.
+
+The signature of `refund` covers two levels: the factory's `take(call, token)` and, inside it, the relay's `take(token)`. The simulation returns that tree for an account. A contract used as refund address must call `authorize_as_current_contract` for the relay's `take(token)` before it calls the factory; being the caller is not enough. A contract that cannot do this only gets its money through `run`.
 
 The relay exposes `run()`, `take(token)` and `done() -> bool` with the same rules; prefer the factory, which deploys the relay when needed.
 
@@ -103,9 +111,9 @@ The relay's errors reach the caller through the factory with the same code. A ta
 | 13 | `BadValue`: an `Is` without exactly one value | same |
 | 14 | `TooLarge`: over 4,096 bytes of XDR | same |
 | 15 | `Expired` | `announce` |
-| 16 | `TooFar` | `announce` |
+| 16 | `TooFar`: one-time call more than 366 days away | `address`, `announce`, `state` |
 
-`run` and `take` do not apply checks 10 to 16: money sent to the address of a malformed call must remain refundable.
+`run` and `take` do not apply checks 10 to 16: money sent to the address of a malformed call must remain refundable. The exception is a call too large to be stored, see above.
 
 ## What the contracts cannot check
 
@@ -115,7 +123,7 @@ Whoever builds or displays a call must handle these.
 - **The call needs someone else's signature.** `run` always fails and the money waits for the date.
 - **What the call means.** Wrong types, an unknown target, a useless authorization, an `approve` left behind or a refund address that is not the payer's all give a valid address.
 - **What the target does later.** If what is behind an invoice number changes before `run`, the money follows. Swaps can be sandwiched, since anyone picks the moment.
-- **One invoice, two addresses.** Two refund addresses give two addresses: only the target can refuse the second payment.
+- **One invoice, two addresses.** Two refund addresses give two addresses: only the target can refuse the second payment. The same holds for two salts.
 - **A lost call.** Without the exact call, the money can be neither used nor refunded.
 - **A refund address that cannot receive the token** blocks the refund until it can.
 - **Fees.** Whoever triggers pays them, including to refund a tiny amount. `run` can be simulated first.
