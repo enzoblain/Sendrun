@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_END, type Call, type CallState } from "sendrun";
+import { NO_END, TESTNET, type Call, type CallState } from "sendrun";
 import { isSettled, standing } from "../src/standing.ts";
 
-const XLM = { symbol: "XLM", decimals: 7 };
+const { XLM } = TESTNET.tokens;
 const refund = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const call: Call = { token: "C", amount: 50_000_000n, steps: [], once: true, until: 1_798_000_000n, refund, salt: new Uint8Array(32) };
 const state = (status: CallState["status"], balance: bigint): CallState => ({ address: "C", status, balance });

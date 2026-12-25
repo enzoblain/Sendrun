@@ -8,13 +8,15 @@
  * they only ever hold test money.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { TransactionBuilder } from "@stellar/stellar-sdk";
+import { TESTNET } from "sendrun";
 import { expect, type Page, type Route } from "@playwright/test";
 import { hashOf, requestKey, toBinary, toText } from "../../sdk/test/codec.ts";
 
 export const RECORDING = process.env.SENDRUN_RECORD === "1";
 const FOLDER = new URL("./recordings/", import.meta.url);
 
-type Answer = Record<string, unknown>;
+export type Answer = Record<string, unknown>;
 interface Recording {
   /** Unix time at which it was made, taken as the current time. */
   readonly now: number;
@@ -35,7 +37,13 @@ export class World {
   /** What each transaction does, since its hash changes from run to run. */
   readonly #sent = new Map<string, string>();
   readonly #landed = new Set<string>();
+  #answers = true;
   readonly #missing: string[] = [];
+  /**
+   * Changes an answer on its way to the page, or loses it when it returns
+   * nothing. The network itself has done its work by then.
+   */
+  intercept: ((method: string, answer: Answer, func?: string) => Answer | undefined | Promise<Answer | undefined>) | undefined;
 
   constructor(name: string) {
     this.#name = name;
@@ -49,7 +57,9 @@ export class World {
     return this.#recording.now;
   }
 
-  async attach(page: Page): Promise<void> {
+  /** @param options `answers: false` leaves every answer to `intercept` */
+  async attach(page: Page, options: { answers: boolean } = { answers: true }): Promise<void> {
+    this.#answers = options.answers;
     await page.clock.install({ time: this.now * 1_000 });
     await page.addInitScript(seedRandom, `${this.#name} ${this.now}`);
     await page.route("https://soroban-testnet.stellar.org/**", (route) => this.#rpc(route));
@@ -112,11 +122,13 @@ export class World {
       if (!("error" in body)) this.#keep(key, withoutLedgerChanges(toText(key, body)) as Answer);
       await route.fulfill({ response, json: { ...body, id: request.id } });
     } else {
-      const found = this.#find(key);
+      const found = this.#answers ? this.#find(key) : {};
       if (!found) return route.abort();
-      answer = toBinary(key, found) as Answer;
+      answer = !this.#answers ? {} : toBinary(key, found) as Answer;
       if (request.method === "sendTransaction") this.#sent.set(hashOf(String(request.params?.transaction)), key);
-      await route.fulfill({ json: { ...answer, id: request.id }, headers: { "access-control-allow-origin": "*" } });
+      const changed = this.intercept ? await this.intercept(request.method, answer, calledBy(request)) : answer;
+      if (changed) await route.fulfill({ json: { ...changed, id: request.id }, headers: { "access-control-allow-origin": "*" } });
+      else await route.abort();
     }
     if (hash !== undefined && (answer.result as { status?: string } | undefined)?.status === "SUCCESS" && !this.#landed.has(hash)) {
       this.#landed.add(hash);
@@ -141,6 +153,14 @@ export class World {
 function withoutLedgerChanges(answer: unknown): unknown {
   const text = JSON.stringify(answer, (name, value: unknown) => (["changes", "tx_changes_before", "tx_changes_after"].includes(name) ? [] : value));
   return JSON.parse(text);
+}
+
+/** Name of the contract function that a request simulates or sends. */
+function calledBy({ params }: RpcRequest): string | undefined {
+  if (typeof params?.transaction !== "string") return undefined;
+  const parsed = TransactionBuilder.fromXdr(params.transaction, TESTNET.passphrase);
+  const [operation] = parsed.operations;
+  return operation?.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract" ? operation.func.invokeContract.functionName.toString() : undefined;
 }
 
 function keyOf(request: RpcRequest): string {

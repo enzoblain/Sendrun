@@ -105,9 +105,12 @@ test("no wallet, a refusal, then a wallet on another network", async ({ page }) 
   await panel.getByRole("button", { name: "Connect wallet" }).click();
   await expect(panel.getByText("Your wallet is on PUBLIC")).toBeVisible();
   await checkPage(page);
+  await page.evaluate("wallet.passphrase = ''");
+  await panel.getByRole("button", { name: "Check the network again" }).click();
+  await expect(panel.getByText("The network of your wallet could not be read")).toBeVisible();
   await page.evaluate("wallet.passphrase = 'Test SDF Network ; September 2015'");
   await panel.getByRole("button", { name: "Check the network again" }).click();
-  await expect(panel.getByText("Your wallet is on PUBLIC")).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Check the network again" })).toBeHidden();
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(page.getByLabel("Refund address")).toHaveValue(/^GBRPY/);
   await page.getByRole("button", { name: /^Wallet GBRP/ }).click();

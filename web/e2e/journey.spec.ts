@@ -40,6 +40,7 @@ for (const { symbol, invoice, amount } of [
 
     // The link comes first: the address is not on the page yet.
     await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeFocused();
+    await expect(page.getByRole("link", { name: "Open the payment page" })).toBeInViewport({ ratio: 1 });
     const link = await page.getByLabel("Payment link").inputValue();
     expect(link).toMatch(/\/Sendrun\/#call=/);
     await expect(page.locator("#paid-address")).toHaveCount(0);
@@ -52,8 +53,10 @@ for (const { symbol, invoice, amount } of [
 
     await page.getByRole("link", { name: "Open the payment page" }).click();
     await expect(page.getByRole("heading", { level: 1, name: `Pay ${amount} ${symbol}` })).toBeVisible();
-    await expect(page.getByRole("main").getByText("The call works as described below")).toBeVisible();
+    await expect(page.getByRole("main").getByText("The call works, simulated just now")).toBeVisible();
     await expect(page.getByRole("main").getByText("UNKNOWN_TARGET")).toBeVisible();
+    await expect(page.getByText(`to pay invoice ${invoice} on the sample contract`)).toBeVisible();
+    await page.getByText("Show details of the call").click();
     await expect(page.getByRole("row", { name: `id u64 ${invoice}` })).toBeVisible();
     const address = await page.locator("#paid-address").textContent();
     expect(address).toMatch(/^C[A-Z2-7]{55}$/);
@@ -79,6 +82,18 @@ for (const { symbol, invoice, amount } of [
     await world.finish(page);
   });
 }
+
+test("a visitor without a wallet gets an address in one click", async ({ page }) => {
+  const world = await open(page, "trial");
+  await page.getByLabel("Invoice number").fill("42004");
+  await setDate(page, minute(world.now + 7 * DAY));
+  await page.getByRole("button", { name: "Try it with a test account" }).click();
+  await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeFocused();
+  await expect(page.locator(".notice.bad")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open the payment page" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Try it with a test account" })).toBeHidden();
+  await world.finish(page);
+});
 
 test("a payment left alone is refunded after the date", async ({ page }) => {
   const world = await open(page, "refund");
@@ -142,6 +157,7 @@ test("own contract, then a payer with another refund address", async ({ page }) 
   await submit(page);
   await page.getByRole("link", { name: "Open the payment page" }).click();
   await expect(page.getByRole("main").getByText("REFUND_NOT_CONFIRMED")).toBeVisible();
+  await page.getByText("Show details of the call").click();
   await expect(page.getByRole("row", { name: 'reference String "INV-42"' })).toBeVisible();
   await expect(page.locator("#paid-address")).toHaveCount(0);
   await page.getByRole("button", { name: "Compare and show the address" }).click();

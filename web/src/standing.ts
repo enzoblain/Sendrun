@@ -1,10 +1,12 @@
 import { formatAmount, type Call, type CallState, type Outcome } from "sendrun";
-import { dateText, money } from "./text.ts";
+import { dateText, money, type Unit } from "./text.ts";
 
 /** What can be done with the money of an address right now. */
 export interface Move {
   /** `run` is open to anyone, `take` to the refund account alone. */
   readonly kind: "run" | "take";
+  /** For `take`, when it is not the token of the call. */
+  readonly token?: string;
   readonly label: string;
   /** What `run` must do: anything else means that the address changed meanwhile. */
   readonly outcome?: Outcome;
@@ -20,11 +22,6 @@ export interface Standing {
   readonly toPay?: bigint;
 }
 
-interface Unit {
-  readonly symbol: string;
-  readonly decimals: number;
-}
-
 /**
  * @param me the account in use, which may be the refund account
  */
@@ -36,10 +33,11 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
   switch (status) {
     case "open": {
       const missing = call.amount - balance;
-      const rule = `If the call has not been made by ${dateText(call.until)}, anyone can trigger the refund.`;
-      if (balance === 0n) {
-        return { tone: "waiting", title: "Waiting for payment", text: call.until > LAST ? "This address has no end date." : rule, moves: [], toPay: call.amount };
-      }
+      const rule =
+        call.until > LAST
+          ? "This address has no end date: only its refund address can take the money back."
+          : `If the call has not been made by ${dateText(call.until)}, anyone can trigger the refund.`;
+      if (balance === 0n) return { tone: "waiting", title: "Waiting for payment", text: rule, moves: [], toPay: call.amount };
       return {
         tone: "waiting",
         title: `Partly paid: ${formatAmount(balance, token.decimals)} of ${money(call.amount, token)}`,

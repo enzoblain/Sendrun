@@ -2,6 +2,7 @@ import { Asset, Keypair, Operation, TransactionBuilder, type Transaction } from 
 import { getAddress, getNetworkDetails, isAllowed, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { SendrunError, TESTNET } from "sendrun";
 import { sendrun, server, USDC, USDC_ISSUER, XLM } from "./network.ts";
+import { send } from "./send.ts";
 import { readChoice, readTestKey, saveChoice, saveTestKey } from "./store.ts";
 import { AccountError } from "./text.ts";
 
@@ -11,6 +12,8 @@ export interface Account {
   readonly address: string;
   /** Name of the network the wallet is on, when it is not testnet. */
   readonly wrongNetwork?: string;
+  /** The wallet did not say which network it is on. */
+  readonly networkUnread?: true;
 }
 
 /** What an account holds. Undefined for USDC it cannot receive yet. */
@@ -46,11 +49,15 @@ function walletError(error: { code: number; message: string }): AccountError {
     : new AccountError("The wallet could not answer", `Unlock it, then try again. It says: ${error.message}`);
 }
 
-/** Reads the network of the wallet: undefined when it is testnet. */
-async function wrongNetwork(): Promise<string | undefined> {
-  const { network, networkPassphrase, error } = await getNetworkDetails();
-  if (error) throw walletError(error);
-  return networkPassphrase === TESTNET.passphrase ? undefined : network || "another network";
+/** Reads the network of the wallet. No answer is not taken for testnet. */
+async function readNetwork(): Promise<Pick<Account, "wrongNetwork" | "networkUnread">> {
+  try {
+    const { network, networkPassphrase, error } = await getNetworkDetails();
+    if (error || !networkPassphrase) return { networkUnread: true };
+    return networkPassphrase === TESTNET.passphrase ? {} : { wrongNetwork: network || "another network" };
+  } catch {
+    return { networkUnread: true };
+  }
 }
 
 /**
@@ -65,15 +72,14 @@ export async function connectWallet(): Promise<void> {
   const { address, error } = await requestAccess();
   if (error) throw walletError(error);
   if (!address) throw new AccountError("The wallet gave no address", "Unlock it, then try again.");
-  const wrong = await wrongNetwork();
-  use({ kind: "wallet", address, ...(wrong && { wrongNetwork: wrong }) });
+  use({ kind: "wallet", address, ...(await readNetwork()) });
 }
 
 /** Follows an account or a network changed inside the wallet, without a prompt. */
 export async function refreshWallet(): Promise<void> {
   if (current?.kind !== "wallet") return;
-  const [{ address }, wrong] = await Promise.all([getAddress(), wrongNetwork().catch(() => undefined)]);
-  if (current?.kind === "wallet" && address) use({ kind: "wallet", address, ...(wrong && { wrongNetwork: wrong }) });
+  const [{ address }, network] = await Promise.all([getAddress(), readNetwork()]);
+  if (current?.kind === "wallet" && address) use({ kind: "wallet", address, ...network });
 }
 
 /** Makes a throwaway account and asks the public faucet for test XLM. */
@@ -117,8 +123,8 @@ export async function restoreAccount(): Promise<void> {
   if (choice !== "wallet") return;
   if (!(await isConnected()).isConnected || !(await isAllowed()).isAllowed) return;
   const { address } = await getAddress();
-  const wrong = await wrongNetwork().catch(() => undefined);
-  if (address && !current) use({ kind: "wallet", address, ...(wrong && { wrongNetwork: wrong }) });
+  const network = await readNetwork();
+  if (address && !current) use({ kind: "wallet", address, ...network });
 }
 
 /** Asks the public faucet for test XLM. */
@@ -168,6 +174,7 @@ export async function sign(transaction: Transaction, signer: string): Promise<Tr
     return transaction;
   }
   if (current.wrongNetwork) throw new AccountError("The wallet is on another network", "Switch it to Test Net, then try again. Nothing was sent.");
+  if (current.networkUnread) throw new AccountError("The wallet does not say which network it is on", "Unlock it and set it to Test Net, then try again. Nothing was sent.");
   const { signedTxXdr, error } = await signTransaction(transaction.toXdr(), { networkPassphrase: TESTNET.passphrase, address: signer });
   if (error) throw walletError(error);
   const signed = TransactionBuilder.fromXdr(signedTxXdr, TESTNET.passphrase);
@@ -191,7 +198,7 @@ export async function buyTestUsdc(): Promise<void> {
     .setTimeout(120)
     .build();
   try {
-    await sendrun.submit(await sign(transaction, address));
+    await send(await sign(transaction, address));
   } catch (error) {
     if (!(error instanceof SendrunError) || error.code !== "TRANSACTION_FAILED") throw error;
     throw new AccountError("No test USDC could be bought", "The testnet exchange may have none for sale now. Try again later, or pay in XLM.");

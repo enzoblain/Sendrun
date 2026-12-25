@@ -15,7 +15,7 @@ import { actionButton, copyButton, fill, h, outside } from "./dom.ts";
 import { USDC, XLM } from "./network.ts";
 import { notice, showError } from "./notice.ts";
 import { readTestKey } from "./store.ts";
-import { money, shorten } from "./text.ts";
+import { money, shorten, strangerName } from "./text.ts";
 
 const heading = h("h2", { id: "account-title" });
 const body = h("div", { class: "stack" });
@@ -83,7 +83,8 @@ function choices(): HTMLElement[] {
       h("p", {}, "Varial (formerly Freighter), set to Test Net. ", outside("https://varialwallet.com/", "Get the extension")),
       attempt("Connect wallet", "Waiting for the wallet…", async () => {
         await connectWallet();
-        if (!account()?.wrongNetwork) dialog.close();
+        const me = account();
+        if (!me?.wrongNetwork && !me?.networkUnread) dialog.close();
       }),
     ),
     h(
@@ -150,15 +151,16 @@ function connected(address: string): (HTMLElement | false)[] {
       showError(holdings, error, attempt("Try again", "Reading…", readAgain, "secondary"));
     }
   };
-  if (!me.wrongNetwork) void readAgain();
+  const elsewhere = me.wrongNetwork !== undefined || me.networkUnread === true;
+  if (!elsewhere) void readAgain();
 
   return [
     h("p", { class: "address" }, address),
     h("div", { class: "actions" }, copyButton("Copy address", address)),
-    me.wrongNetwork !== undefined
+    elsewhere
       ? notice(
           "warn",
-          `Your wallet is on ${me.wrongNetwork}`,
+          me.networkUnread ? "The network of your wallet could not be read" : `Your wallet is on ${strangerName(me.wrongNetwork!)}`,
           "This page only works on testnet. Open the extension, choose Test Net in its network menu, then check again.",
           h("div", { class: "actions" }, attempt("Check the network again", "Checking…", refreshWallet, "secondary")),
         )

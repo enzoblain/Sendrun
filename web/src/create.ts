@@ -1,11 +1,12 @@
 import { callToLink, parseAmount, SendrunError, type Call, type CallRequest, type ContractFunction, type ContractInterface, type PreparedCall, type Preparation } from "sendrun";
-import { account, onAccount, sign } from "./account.ts";
+import { account, createTestAccount, onAccount, sign, useTestAccount } from "./account.ts";
 import { openAccount } from "./account-view.ts";
 import { actionButton, busy, copyButton, fill, focusOn, h, outside } from "./dom.ts";
 import { field, input, select, type Field } from "./field.ts";
 import { argField, isAddress, PERIODS, readArg, readUntil, readValue, typeHint, type ArgField, type Source } from "./form.ts";
 import { sendrun, TOKENS, transactionUrl, XLM } from "./network.ts";
 import { findings, notice, showError, slowNotice } from "./notice.ts";
+import { send } from "./send.ts";
 import { SAMPLE_CONTRACT, SAMPLES } from "./samples.ts";
 import { readDraft, saveCall, savedCall, savedCalls, saveDraft, type Draft } from "./store.ts";
 import { dateText, money, plain } from "./text.ts";
@@ -21,6 +22,11 @@ const SOURCES: Record<Source, string> = {
 const nowSeconds = (): bigint => BigInt(Math.floor(Date.now() / 1_000));
 /** The address of the page, without any call. */
 const pageUrl = (): string => location.href.split("#")[0]!;
+
+interface Known {
+  readonly target: string;
+  readonly contract: ContractInterface;
+}
 
 interface ArgInputs {
   readonly field: ArgField;
@@ -52,7 +58,7 @@ export function createPage(): HTMLElement[] {
   const functionPart = h("div", { class: "stack", role: "status" });
   const ownPart = h("div", { class: "stack" }, target.root, h("div", { class: "actions" }, actionButton("Read its functions", () => readTarget(true), "secondary")), functionPart);
 
-  let known: { target: string; contract: ContractInterface } | undefined;
+  let known: Known | undefined;
   let func: Field | undefined;
   let args: ArgInputs[] = [];
 
@@ -132,7 +138,9 @@ export function createPage(): HTMLElement[] {
     fill(functionPart, h("p", {}, "Reading the contract…"));
     try {
       const contract = await sendrun.readInterface(id);
-      if (target.control.value.trim() !== id) return;
+      // Leaving the field and the button both ask: the second answer would erase a choice.
+      const shown = known as Known | undefined;
+      if (target.control.value.trim() !== id || shown?.target === id) return;
       known = { target: id, contract };
       showFunctions(contract.functions);
     } catch (error) {
@@ -244,7 +252,7 @@ export function createPage(): HTMLElement[] {
     return { target: call.target, func: call.func, args: own.checked ? values : call.args(order), token: order.token, amount: order.amount, until, refund: back };
   }
 
-  async function send(): Promise<void> {
+  async function check(): Promise<void> {
     const request = collect();
     if (!request) return;
     await busy(submit, async (say) => {
@@ -285,13 +293,47 @@ export function createPage(): HTMLElement[] {
             : network
               ? "The testnet server did not give the answers needed. This says nothing about the contract."
               : "This does not mean that the contract is dangerous. It means that no simulation could confirm the call, so no address is given.",
-          network && h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: () => void send() }, "Check again")),
+          network && h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: () => void check() }, "Check again")),
         ),
         answer.warnings.length > 0 && notice("info", "Also noticed", findings(answer.warnings)),
       );
     }
-    focusOn(result.querySelector("h2")!);
+    focusOn(result.querySelector("h2")!, "start");
   }
+
+  /** For a visitor without a wallet: from nothing to an address in one click. */
+  const trialError = h("div", { role: "status" });
+  const trial = h(
+    "div",
+    { class: "stack" },
+    h(
+      "div",
+      { class: "actions" },
+      actionButton(
+        "Try it with a test account",
+        async (say) => {
+          fill(trialError);
+          say("Asking the faucet…");
+          try {
+            if (!useTestAccount()) await createTestAccount();
+          } catch (error) {
+            showError(trialError, error);
+            return;
+          }
+          if (own.checked) target.control.focus();
+          else await check();
+          setTimeout(refreshTrial);
+        },
+        "secondary",
+      ),
+    ),
+    h("p", { class: "hint" }, "No wallet needed: a throwaway key kept in this browser, with free test money. It fills in the refund address, then creates the address."),
+    trialError,
+  );
+  const refreshTrial = (): void => {
+    // Not while it runs: its button says what is going on.
+    trial.hidden = account() !== undefined && trial.querySelector("[aria-busy=true]") === null;
+  };
 
   const discard = notice(
     "info",
@@ -322,21 +364,27 @@ export function createPage(): HTMLElement[] {
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    void send();
+    void check();
   });
   form.addEventListener("input", keepDraft);
   form.addEventListener("change", refresh);
   refund.control.addEventListener("input", refreshRefund);
   target.control.addEventListener("change", () => void readTarget(false));
-  onAccount(() => form.isConnected && refreshRefund());
+  onAccount(() => {
+    if (!form.isConnected) return;
+    refreshRefund();
+    refreshTrial();
+  });
   refresh();
   refreshRefund();
+  refreshTrial();
   if (own.checked) void readTarget(false);
 
   const list = h("div", { class: "stack" }, ...savedList());
   return [
     h("h1", {}, "Turn a contract call into a Stellar address"),
-    h("p", { class: "lead" }, "Whoever sends money to the address pays for the call. Then anyone can trigger it, and the contract gets the money. If the call cannot be made, the money goes back."),
+    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it, so a payment cannot say which invoice it is for. Sendrun gives each call its own address: any wallet can pay it, then anyone can trigger the call or, after the date, the refund."),
+    trial,
     h(
       "div",
       { class: "columns" },
@@ -391,19 +439,23 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
 
   return [
     h("h2", {}, "Accepted: keep the payment link"),
-    notice("good", "The contract does what this call announces", "It was simulated with the payment, just now."),
+    h(
+      "div",
+      { class: "panel stack" },
+      h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link to the payer."),
+      h("div", { class: "actions" }, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page"), copyButton("Copy payment link", link), downloadButton(link, address)),
+      h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
+      !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),
+      saved && h("p", { class: "hint" }, "A copy was saved in this browser."),
+    ),
     warnings.length > 0 && notice("warn", "Before you share it", findings(warnings)),
     h(
       "div",
       { class: "panel stack" },
-      h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
-      h("div", { class: "actions" }, copyButton("Copy payment link", link), downloadButton(link, address)),
-      !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),
-      saved && h("p", { class: "hint" }, "A copy was saved in this browser."),
-      h("h3", {}, "Let others find it"),
-      h("p", {}, "Announcing publishes the call on testnet, so that a watcher can trigger it once it is paid. It costs a small network fee."),
+      h("h3", {}, "Optional: let others trigger it"),
+      h("p", {}, "Announcing publishes the call on testnet, so that anyone who watches the network can trigger it once it is paid. It costs a small network fee."),
       announcing,
-      h("div", { class: "actions" }, announceButton, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page")),
+      h("div", { class: "actions" }, announceButton),
     ),
   ];
 }
@@ -423,7 +475,7 @@ export async function announceCall(call: Call, address: string, say: (text: stri
   say(me.kind === "wallet" ? "Waiting for the wallet…" : "Sending…");
   const signed = await sign(transaction, me.address);
   say("Sending…");
-  const { hash } = await sendrun.submit(signed);
+  const hash = await send(signed);
   const known = savedCall(address);
   if (known) saveCall({ ...known, announced: hash });
   return hash;

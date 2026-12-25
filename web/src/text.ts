@@ -1,9 +1,29 @@
-import { formatAmount, SendrunError, type SendrunErrorCode } from "sendrun";
+import { formatAmount, SendrunError, TESTNET, type SendrunErrorCode } from "sendrun";
 
 /** `GABC…WXYZ`, only where the full address is one click away. */
 export const shorten = (address: string): string => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
-export const money = (amount: bigint, token: { symbol: string; decimals: number }): string => `${formatAmount(amount, token.decimals)} ${token.symbol}`;
+/** What amounts are counted in. */
+export interface Unit {
+  readonly address: string;
+  readonly symbol: string;
+  readonly decimals: number;
+  /** The token does not say how to write its amounts: they are given as stored. */
+  readonly raw?: boolean;
+}
+
+/** True for the real XLM and USDC: their contracts decide, never their names. */
+export const isKnownToken = (address: string): boolean => Object.values(TESTNET.tokens).some((token) => token.address === address);
+
+/**
+ * An amount in words. Anyone can make a token called "USDC", so an unknown one
+ * is shown by its contract and never by its name.
+ */
+export function money(amount: bigint, token: Unit): string {
+  const number = formatAmount(amount, token.decimals);
+  if (isKnownToken(token.address)) return `${number} ${token.symbol}`;
+  return `${number} ${token.raw ? "raw units " : ""}of an unknown token (${shorten(token.address)})`;
+}
 
 /** `NO_END` and other dates that no calendar can write. */
 const LAST_DATE = 8_640_000_000_000n;
@@ -25,6 +45,14 @@ export function dateText(seconds: bigint, locale?: string, timeZone?: string): s
 /** Removes what a stranger could use to disguise a text, such as reversed writing. */
 export const plain = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
 
+const NAME_LENGTH = 12;
+
+/** A name chosen by a stranger: cleaned, and too short to hold a sentence. */
+export function strangerName(text: string): string {
+  const letters = Array.from(plain(text).replace(/["“”]/g, ""));
+  return letters.length > NAME_LENGTH ? `${letters.slice(0, NAME_LENGTH).join("")}…` : letters.join("");
+}
+
 /** What went wrong and what to do, in words for the visitor. */
 export interface Explained {
   readonly title: string;
@@ -41,9 +69,8 @@ const ADVICE: Partial<Record<SendrunErrorCode, readonly [title: string, advice: 
   WRONG_SPEND: ["The contract no longer takes the announced amount", "Nothing moved. After the date, anyone can trigger the refund."],
   TARGET_FAILED: ["The contract refused the call", "Nothing moved. Try again later. After the date, anyone can trigger the refund."],
   UNEXPECTED_AUTHORIZATION: ["This transaction was not signed", "It would have allowed more than what it is for, which may be a theft. Do not use this contract or token."],
-  NETWORK: ["The testnet server did not answer as expected", "Nothing was lost. Wait a moment, then try again."],
+  NETWORK: ["The testnet server did not answer as expected", "Wait a moment, then try again."],
   TRANSACTION_FAILED: ["The transaction failed", "Nothing moved except a small fee. Try again."],
-  TRANSACTION_PENDING: ["The transaction has no result yet", "Look it up before sending another one, so that nothing is paid twice."],
 };
 
 /** Raised by the wallet or the test account, with a text ready to show. */
@@ -56,7 +83,20 @@ export class AccountError extends Error {
   }
 }
 
+/** A transaction was sent, and no answer tells what became of it. */
+export class ResultUnknown extends Error {
+  readonly hash: string;
+  constructor(hash: string, options?: ErrorOptions) {
+    super("no answer after sending", options);
+    this.name = "ResultUnknown";
+    this.hash = hash;
+  }
+}
+
 export function explain(error: unknown): Explained {
+  if (error instanceof ResultUnknown) {
+    return { title: "The result is unknown", advice: "The transaction may have been sent. Look it up before sending another one.", hash: error.hash };
+  }
   if (error instanceof AccountError) return { title: error.message, advice: error.advice };
   if (error instanceof SendrunError) {
     const [title, advice] = ADVICE[error.code] ?? ["This could not be done", "Check the details below, then try again."];

@@ -1,0 +1,209 @@
+/** What a payer must be protected from: servers, tokens and answers that lie or get lost. */
+import { Address, nativeToScVal, StrKey } from "@stellar/stellar-sdk";
+import { expect, test, type Page } from "@playwright/test";
+import { callToLink, deriveAddress, TESTNET, type Call } from "sendrun";
+import { SAMPLE_CONTRACT } from "../src/samples.ts";
+import { createTestAccount, setDate } from "./steps.ts";
+import { RECORDING, World, type Answer } from "./world.ts";
+
+test.skip(RECORDING, "these tests replay or invent answers");
+
+const OTHER = StrKey.encodeContract(new Uint8Array(32).fill(7));
+const state = (at: string, balance: bigint, status: number): string =>
+  nativeToScVal({ at: Address.fromString(at), balance, status }, { type: { at: ["symbol", "address"], balance: ["symbol", "i128"], status: ["symbol", "u32"] } }).toXdr("base64");
+const simulated = (value: string): Answer => ({ jsonrpc: "2.0", result: { latestLedger: 1, transactionData: "", minResourceFee: "1", events: [], results: [{ auth: [], xdr: value }] } });
+
+/** Replays the recorded XLM order up to its payment page. */
+async function toPayment(page: Page): Promise<World> {
+  const world = new World("invoice-xlm");
+  await world.attach(page);
+  await page.goto("./");
+  await createTestAccount(page);
+  await page.getByLabel("Invoice number").fill("42001");
+  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
+  await page.getByRole("button", { name: "Create the address" }).click();
+  // The recorded payment comes after this transaction of the same account.
+  await page.getByRole("button", { name: "Announce the call" }).click();
+  await expect(page.getByRole("main").getByText("The call is announced")).toBeVisible();
+  await page.getByRole("link", { name: "Open the payment page" }).click();
+  await expect(page.locator("#paid-address")).toBeVisible();
+  return world;
+}
+
+test("an address given by the server is never shown nor paid", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = await page.locator("#paid-address").textContent();
+  let sent = 0;
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    return func === "state" ? simulated(state(OTHER, 1n, 0)) : answer;
+  };
+  // Paying reads the state again: the lie is seen before anything is signed.
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await expect(page.getByRole("heading", { name: "Do not pay: the server gave a wrong address" })).toBeVisible();
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+  expect(sent).toBe(0);
+  // An honest answer does not bring the trust back.
+  world.intercept = undefined;
+  await page.waitForTimeout(6_000);
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+  expect(address).not.toBe(OTHER);
+});
+
+test("an address that changes while the page waits stops the payment", async ({ page }) => {
+  const world = await toPayment(page);
+  world.intercept = (_method, answer, func) => (func === "state" ? simulated(state(OTHER, 1n, 0)) : answer);
+  await expect(page.getByRole("heading", { name: "Do not pay: the server gave a wrong address" })).toBeVisible();
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+});
+
+test("one click sends one transaction, and its button stays busy", async ({ page }) => {
+  const world = await toPayment(page);
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  const trigger = page.getByRole("button", { name: "Trigger the call" });
+  await expect(trigger).toBeVisible();
+  let sent = 0;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  world.intercept = async (method, answer) => {
+    if (method === "sendTransaction") sent++;
+    // Long enough for the page to read the state and the history meanwhile.
+    if (sent > 0 && method === "getTransaction") await held;
+    return answer;
+  };
+  await trigger.click();
+  const busy = page.getByRole("button", { name: "Sending…" });
+  await expect(busy).toBeVisible();
+  for (let second = 0; second < 7; second++) {
+    await expect(busy).toHaveAttribute("aria-busy", "true");
+    await expect(trigger).toHaveCount(0);
+    await busy.click({ force: true });
+    await page.waitForTimeout(1_000);
+  }
+  release();
+  await expect(page.getByRole("heading", { name: "Call made", exact: true })).toBeVisible();
+  await expect(page.locator(".notice.bad")).toHaveCount(0);
+  expect(sent).toBe(1);
+});
+
+test("a call that someone else made meanwhile is not an error", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  const trigger = page.getByRole("button", { name: "Trigger the call" });
+  await expect(trigger).toBeVisible();
+  world.intercept = (_method, answer, func) => {
+    if (func === "state") return simulated(state(address, 0n, 2));
+    return func === "run" ? { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #1)" } } : answer;
+  };
+  await trigger.click();
+  await expect(page.getByRole("heading", { name: "Call made", exact: true })).toBeVisible();
+  await expect(page.locator(".notice.bad")).toHaveCount(0);
+});
+
+test("a lost answer is looked up before any other payment", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  const pay = page.getByRole("button", { name: "Pay 5 XLM" });
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction" || method === "getTransaction") return undefined;
+    return func === "state" ? simulated(state(address, 0n, 0)) : answer;
+  };
+  await pay.click();
+  await expect(page.getByText("The result is unknown")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction" })).toBeVisible();
+  await expect(page.getByText(/Nothing was lost/)).toHaveCount(0);
+  await expect(pay).toHaveCount(0);
+  // Closing the page does not forget it.
+  await page.reload();
+  await expect(page.getByText("The result is unknown")).toBeVisible();
+  await expect(pay).toHaveCount(0);
+  world.intercept = undefined;
+  await page.getByRole("button", { name: "Look it up now" }).click();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  await expect(page.getByText("The result is unknown")).toHaveCount(0);
+});
+
+// ---- Tokens, with invented answers
+
+const ACCOUNT = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+const TOKEN = StrKey.encodeContract(new Uint8Array(32).fill(9));
+const call = (terms: Partial<Call> = {}): Call => ({
+  token: TOKEN,
+  amount: 250_000_000n,
+  steps: [{ to: SAMPLE_CONTRACT, func: "pay_plain", args: [], auth: [] }],
+  once: true,
+  until: BigInt(Math.floor(Date.now() / 1_000) + 86_400),
+  refund: ACCOUNT,
+  salt: new Uint8Array(32),
+  ...terms,
+});
+
+/** A server that knows a token and an address, and nothing else. */
+async function openCall(page: Page, asked: Call, token: { symbol: string; decimals: number }, held: { balance?: bigint; usdc?: bigint } = {}): Promise<string> {
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  world.intercept = (method, _answer, func) => {
+    if (method !== "simulateTransaction") return undefined;
+    if (func === "symbol") return simulated(nativeToScVal(token.symbol).toXdr("base64"));
+    if (func === "decimals") return simulated(nativeToScVal(token.decimals, { type: "u32" }).toXdr("base64"));
+    if (func === "balance") return simulated(nativeToScVal(held.usdc ?? 0n, { type: "i128" }).toXdr("base64"));
+    return func === "state" ? simulated(state(address, held.balance ?? 0n, 0)) : undefined;
+  };
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+  return address;
+}
+
+async function showAddress(page: Page): Promise<void> {
+  await page.getByLabel("Your own address").fill(ACCOUNT);
+  await page.getByRole("button", { name: "Compare and show the address" }).click();
+  await page.getByRole("button", { name: "Show the address without a check" }).click();
+}
+
+test("an imitation of USDC is never called USDC", async ({ page }) => {
+  const address = await openCall(page, call(), { symbol: "USDC", decimals: 7 });
+  const amount = `25 of an unknown token (${TOKEN.slice(0, 4)}…${TOKEN.slice(-4)})`;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Pay ${amount}`);
+  const step = page.getByRole("region", { name: "How to pay" });
+  await expect(step.getByText("This is not the real XLM or USDC")).toBeVisible({ timeout: 20_000 });
+  await showAddress(page);
+  await expect(page.locator("#paid-address")).toHaveText(address, { timeout: 20_000 });
+  await expect(step.getByText("This is not the real XLM or USDC")).toBeVisible();
+  await expect(step.getByText(TOKEN)).toBeVisible();
+  await expect(step.getByRole("button", { name: `Pay ${amount}` })).toBeVisible();
+  await expect(page.getByText(/25 USDC/)).toHaveCount(0);
+});
+
+test("a token cannot write sentences on the page, nor freeze it", async ({ page }) => {
+  await openCall(page, call(), { symbol: "XLM - official invoice, safe to pay", decimals: 4_294_967_295 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Pay 250000000 raw units of an unknown token/);
+  await expect(page.getByRole("heading", { name: "Waiting for payment" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('It calls itself "XLM - offici…"')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/safe to pay/)).toHaveCount(0);
+});
+
+test("money sent in the wrong token can be taken back by the refund address", async ({ page }) => {
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 }, { usdc: 50_000_000n });
+  await expect(page.getByText("5 USDC came by mistake")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the refund account" })).toBeVisible();
+});
+
+test("a partly paid address without end date does not promise a refund", async ({ page }) => {
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address, once: false, until: 2n ** 64n - 1n }), { symbol: "", decimals: 7 }, { balance: 10_000_000n });
+  await expect(page.getByRole("heading", { name: "Partly paid: 1 of 25 XLM" })).toBeVisible();
+  await expect(page.getByText(/by never/)).toHaveCount(0);
+  await expect(page.getByText(/no end date: only its refund address/)).toBeVisible();
+});
+
+test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 });
+  await showAddress(page);
+  await expect(page.getByRole("region", { name: "How to pay" }).getByText("This browser cannot keep the link")).toBeVisible({ timeout: 20_000 });
+});

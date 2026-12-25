@@ -27,10 +27,10 @@ export function fill(element: Element, ...children: Child[]): void {
 export const outside = (href: string, text: string): HTMLAnchorElement => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 
 /** Moves focus to a title that was just added, so that it is read and seen. */
-export function focusOn(element: HTMLElement): void {
+export function focusOn(element: HTMLElement, block: "nearest" | "start" = "nearest"): void {
   element.tabIndex = -1;
   element.focus({ preventScroll: true });
-  element.scrollIntoView({ block: "nearest" });
+  element.scrollIntoView({ block });
 }
 
 /**

@@ -1,4 +1,5 @@
 import { callFromLink, type Call } from "sendrun";
+import type { Sent } from "./send.ts";
 
 /** What this browser remembers of a call: enough to use the address again. */
 export interface SavedCall {
@@ -12,6 +13,7 @@ export interface SavedCall {
 }
 
 const CALLS = "sendrun.calls";
+const SENT = "sendrun.sent.";
 const DRAFT = "sendrun.draft";
 const TEST_KEY = "sendrun.test-key";
 const ACCOUNT = "sendrun.account";
@@ -67,6 +69,13 @@ export function openSaved({ link }: SavedCall): Call | undefined {
     return undefined;
   }
 }
+
+/** A payment sent from here whose result is not known, even after a reload. */
+export function readSent(address: string): Sent | undefined {
+  const { hash, expires } = (readJson(SENT + address) ?? {}) as Partial<Sent>;
+  return typeof hash === "string" && typeof expires === "number" ? { hash, expires } : undefined;
+}
+export const saveSent = (address: string, sent: Sent | null): boolean => write(SENT + address, sent && JSON.stringify(sent));
 
 /** The form being filled in: field values by name. */
 export type Draft = Record<string, string>;
