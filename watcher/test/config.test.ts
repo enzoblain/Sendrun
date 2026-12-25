@@ -52,6 +52,9 @@ describe("configuration", () => {
     } finally {
       rmSync(folder, { recursive: true });
     }
+    // A clock 2 days late must not refuse a call that ends in 365 days.
+    const far = { ...call(), until: call().until + 367n * 86_400n };
+    assert.equal(readConfig(["--call", encodeCall(far)], env)!.calls.length, 1);
     refused(["--call", "not-a-call"], /call number 1/);
     refused(["--call", encodeCall(call(contractId()))], /not followed/);
     const mine = call();

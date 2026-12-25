@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import { callFromLink, decodeCall, deriveAddress, parseAmount, TESTNET, type Call, type Network } from "sendrun";
-import { MAX_HOLDINGS } from "./chain.ts";
+import { callFromLink, decodeCall, parseAmount, TESTNET, type Call, type Network } from "sendrun";
+import { addressOf, MAX_HOLDINGS } from "./chain.ts";
 import type { Policy } from "./watcher.ts";
 
 export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone can run one.
@@ -158,7 +158,7 @@ function readCalls(sources: readonly string[], network: Network, policy: Policy)
       const other = call.steps.find(({ to }) => policy.targets && !policy.targets.has(to));
       if (other) throw new Error(`it calls ${other.to}, which is not a chosen --target`);
       if (!policy.tokens.has(call.token)) throw new Error(`its token ${call.token} is not followed, see --token`);
-      const address = deriveAddress(call, network);
+      const address = addressOf(call, network);
       calls.set(address, { address, call });
     } catch (error) {
       throw new ConfigError(`call number ${index + 1}: ${(error as Error).message}`);

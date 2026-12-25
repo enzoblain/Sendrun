@@ -1,6 +1,7 @@
 import { Address, Asset, Contract, rpc, scValToNative, StrKey, TransactionBuilder, xdr, type Keypair, type Transaction } from "@stellar/stellar-sdk";
-import { callFromScVal, deriveAddress, Sendrun, SendrunError, type Call, type CallState, type Network, type Outcome } from "sendrun";
+import { callFromScVal, Sendrun, SendrunError, type Call, type CallState, type Network, type Outcome } from "sendrun";
 import {
+  addressOf,
   targetOf,
   type Attempt,
   type Chain,
@@ -260,7 +261,7 @@ export class StellarChain implements Chain {
       if (functionName.toString() !== "run" || !args[0]) return undefined;
       const call = callFromScVal(args[0]);
       const outcome = result.status === rpc.Api.GetTransactionStatus.SUCCESS ? readOutcome(result.returnValue) : undefined;
-      return { address: deriveAddress(call, this.#network), target: targetOf(call), ...(outcome && { outcome }) };
+      return { address: addressOf(call, this.#network), target: targetOf(call), ...(outcome && { outcome }) };
     } catch {
       // Not a trigger: its fee only counts in the total.
       return undefined;
@@ -282,7 +283,7 @@ export class StellarChain implements Chain {
     if (!value) return undefined;
     try {
       const call = callFromScVal(value);
-      return deriveAddress(call, this.#network) === address ? call : undefined;
+      return addressOf(call, this.#network) === address ? call : undefined;
     } catch {
       return undefined;
     }
