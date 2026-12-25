@@ -9,7 +9,7 @@ import { checkResult, isDanger } from "./pay/check.ts";
 import { Reading } from "./pay/reading.ts";
 import { isMade, isShared, knownRefund, myRefund, refundStep } from "./pay/refund.ts";
 import { announceOffer, historyList, moveButton, strayNotice, WAIT_ID } from "./pay/status.ts";
-import { paymentStep, repeatStep, tokenWarning } from "./pay/steps.ts";
+import { paymentStep, repeatStep, tokenWarning } from "./pay/payment.ts";
 import { Transactions } from "./pay/transactions.ts";
 import { isSettled, standing, type Move } from "./standing.ts";
 import { readSent, savedCall } from "./store.ts";
