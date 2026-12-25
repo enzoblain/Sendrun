@@ -40,6 +40,9 @@ export interface Search {
   block?: number;
 }
 
+/** Only the newest ledgers were searched: its call may be in older ones. */
+export const isUnfinished = ({ tried, search }: Paid): boolean => tried && search?.floor === 0;
+
 const keyOf = ({ address, token }: Payment): string => `${address}:${token}`;
 
 /**
@@ -48,7 +51,8 @@ const keyOf = ({ address, token }: Payment): string => `${address}:${token}`;
  * An address that was never tried is never dropped: when there is no room, the
  * watcher stops reading payments, which wait on the chain. Only addresses that
  * were tried in vain make room: first those without an announced call, then those
- * whose payment can be read again, the least paid first.
+ * whose search only began, the least advanced first, then those whose payment can
+ * be read again; among equals, the least paid.
  */
 export class Queue {
   readonly #entries = new Map<string, Paid>();
@@ -81,10 +85,12 @@ export class Queue {
    * Those without an announced call always give their place. Those with one only
    * do when memory holds nearly nothing else: anything else leaves soon by
    * itself, and new payments can wait for that on the chain.
+   *
+   * @param patient waits for the searches that began to end
    */
-  room(): number {
+  room(patient = false): number {
     const others = this.values().filter(({ pinned }) => !pinned);
-    const untried = others.filter(({ tried }) => !tried).length;
+    const untried = others.filter((entry) => !entry.tried || (patient && isUnfinished(entry))).length;
     const known = others.filter(({ tried, call }) => tried && call).length;
     const free = Math.max(0, this.#capacity - untried - known);
     return untried === 0 && free < this.#capacity / 20 ? free + known : free;
@@ -99,8 +105,9 @@ export class Queue {
   add(entries: readonly Paid[], readable = 0): Paid[] {
     const others = this.values().filter(({ pinned }) => !pinned);
     const excess = others.length + entries.filter(({ pinned }) => !pinned).length - this.#capacity;
-    const rank = ({ call, ledger }: Paid) => (!call ? 0 : ledger >= readable ? 1 : 2);
-    const leaving = excess > 0 ? others.filter(({ tried }) => tried).sort((a, b) => rank(a) - rank(b) || a.worth - b.worth).slice(0, excess) : [];
+    const rank = (entry: Paid) => (entry.call ? (entry.ledger >= readable ? 2 : 3) : isUnfinished(entry) ? 1 : 0);
+    const reached = ({ search }: Paid) => search?.block ?? 0;
+    const leaving = excess > 0 ? others.filter(({ tried }) => tried).sort((a, b) => rank(a) - rank(b) || reached(b) - reached(a) || a.worth - b.worth).slice(0, excess) : [];
     for (const entry of leaving) this.remove(entry);
     for (const entry of entries) this.#entries.set(keyOf(entry), entry);
     return leaving;

@@ -2,7 +2,7 @@ import { encodeCall, SendrunError, type Arg, type Call, type Outcome } from "sen
 import { Budget, type Block, type Limits } from "./budget.ts";
 import { LOOKUP_LEDGERS, MAX_HOLDINGS, MAX_LOOKUP, targetOf, type Attempt, type Chain, type Clock, type Received } from "./chain.ts";
 import { plain, txLink, units, type Log } from "./log.ts";
-import { pick, Queue, type Paid, type Search } from "./queue.ts";
+import { isUnfinished, pick, Queue, type Paid, type Search } from "./queue.ts";
 
 /** What the watcher accepts to do. Amounts are in stroops. */
 export interface Policy {
@@ -50,6 +50,8 @@ interface Live extends Stream {
 interface Past extends Stream {
   /** Blocks left to read, in reading order. */
   readonly blocks: { from: number; readonly to: number }[];
+  /** Read again: its addresses wait for room, so that each search can end. */
+  readonly again?: boolean;
 }
 
 /** Between two rounds with nothing to do. */
@@ -95,6 +97,8 @@ export class Watcher {
   readonly #queue: Queue;
   readonly #budget: Budget;
   readonly #since: number | undefined;
+  /** The operator said which calls matter: others do not decide how it ends. */
+  readonly #given: boolean;
   readonly #foreign = new Set<string>();
   /** Limits already reported, until they free up. */
   readonly #reported = new Map<string, number>();
@@ -125,6 +129,7 @@ export class Watcher {
     this.#log = options.log;
     this.#policy = options.policy;
     this.#since = options.since;
+    this.#given = (options.calls ?? []).length > 0;
     this.#queue = new Queue(options.policy.capacity);
     this.#budget = new Budget(options.policy.limits, () => this.#now());
     this.#queue.add(
@@ -181,7 +186,7 @@ export class Watcher {
         await this.#clock.sleep(INTERVAL);
         continue;
       }
-      const retries = this.#queue.values().filter(({ undone }) => undone === "retry");
+      const retries = this.#undone().filter(({ undone }) => undone === "retry");
       if (retries.length === 0 || waited >= PATIENCE) return this.#conclude();
       const next = retries.reduce((least, { due }) => Math.min(least, due), Infinity);
       const wait = Math.min(PATIENCE - waited, Math.max(INTERVAL, next - this.#now()));
@@ -191,8 +196,13 @@ export class Watcher {
     }
   }
 
+  /** What was given by the operator, if anything was, else all that is payable. */
+  #undone(): Paid[] {
+    return this.#queue.values().filter(({ undone, pinned }) => undone && (pinned || !this.#given));
+  }
+
   #listUndone(): number {
-    const left = this.#queue.values().filter(({ undone }) => undone);
+    const left = this.#undone();
     for (const { address, undone } of left) this.#log(`left undone: ${address}, ${undone === "budget" ? "the budget is spent" : "errors did not stop in time"}`);
     return left.length;
   }
@@ -200,7 +210,7 @@ export class Watcher {
   /** @throws Error naming what could have been triggered and was not */
   #conclude(): void {
     const left = this.#listUndone();
-    const unread = this.#past.inbox.length + this.#past.blocks.length + this.#live!.inbox.length > 0;
+    const unread = !this.#given && this.#past.inbox.length + this.#past.blocks.length + this.#live!.inbox.length > 0;
     if (unread) this.#log("some payments were not read, for lack of room in memory");
     if (left > 0 || unread) throw new Error(`${left} payable addresses were left undone${unread ? ", and some payments unread" : ""}: see above`);
   }
@@ -238,6 +248,7 @@ export class Watcher {
     // Without room, payments wait: reading on would only repeat requests.
     if (this.#queue.room() === 0) return false;
     const { inbox, blocks } = this.#past;
+    if (this.#missed && now >= this.#nextReplay) return true;
     return inbox.length + blocks.length + this.#live!.inbox.length > 0 || this.#live!.through < this.#latest;
   }
 
@@ -280,7 +291,7 @@ export class Watcher {
       }
       if (past.blocks.length === 0) this.#log("past payments read, up to date");
     }
-    await this.#sort(past);
+    await this.#sort(past, past.again);
   }
 
   #start(): Live {
@@ -309,14 +320,14 @@ export class Watcher {
     if (!this.#missed || inbox.length + blocks.length > 0 || now < this.#nextReplay) return;
     this.#missed = false;
     this.#nextReplay = now + REPLAY;
-    this.#past = this.#history(Math.max(this.#oldest, this.#first), this.#latest);
+    this.#past = { ...this.#history(Math.max(this.#oldest, this.#first), this.#latest), again: true };
     this.#log("reading past payments again, for the addresses that left memory");
   }
 
   /** Keeps the addresses that hold enough and can be ours. */
-  async #sort({ inbox }: Stream): Promise<void> {
+  async #sort({ inbox }: Stream, patient = false): Promise<void> {
     for (let sorted = 0; inbox.length > 0 && sorted < SORTED; sorted += MAX_HOLDINGS) {
-      const batch = inbox.slice(0, Math.min(MAX_HOLDINGS, this.#queue.room()));
+      const batch = inbox.slice(0, Math.min(MAX_HOLDINGS, this.#queue.room(patient)));
       if (batch.length === 0) return;
       const fresh = batch.filter((payment) => {
         const known = this.#queue.get(payment);
@@ -342,6 +353,8 @@ export class Watcher {
       const readable = this.#oldest + (2 * REPLAY) / LEDGER_MS;
       const leaving = this.#queue.add(entries, readable);
       if (leaving.length > 0) this.#missed = true;
+      // Not known to be silent: they are not left for hours.
+      if (leaving.some(isUnfinished)) this.#nextReplay = 0;
       for (const { address, call, ledger } of leaving) {
         if (call && ledger < readable) this.#log(`no room left for ${address}, too old to be read again. To keep it: --call ${encodeCall(call)}`);
         else this.#say("set aside to make room", `${address}: read again within hours, anyone can trigger it meanwhile`);
@@ -411,6 +424,8 @@ export class Watcher {
     const search = entry.search as Required<Search>;
     if (from > Math.max(this.#oldest, search.floor)) {
       search.block--;
+      // It had its chance where most announcements are: it can give its place.
+      entry.tried = true;
       return;
     }
     if (search.floor === 0) this.#unknown.silent++;

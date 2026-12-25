@@ -292,6 +292,22 @@ describe("floods", () => {
     }
   });
 
+  it("does not let thousands of unannounced payments delay an announced one", async () => {
+    const world = new World();
+    const { watcher } = watch(world, { policy: { capacity: 500 } });
+    await watcher.round();
+    for (let index = 0; index < 5_000; index++) world.pay(world.call());
+    await world.sleep(5_000);
+    await watcher.round();
+    await world.sleep(5_000);
+    const honest = world.paid();
+    let rounds = 0;
+    for (; !world.done(honest); rounds++) {
+      assert.ok(rounds < 50, "handled as fast as the newest ledgers are searched");
+      if (!(await watcher.round())) await world.sleep(5_000);
+    }
+  });
+
   it("reads again the addresses set aside, once there is room", async () => {
     const world = new World();
     const broken = contractId();
@@ -460,6 +476,18 @@ describe("one round then exit", () => {
     await assert.rejects(watcher.run({ once: true }), /1 payable addresses were left undone/);
     assert.ok(world.time - start <= 6 * MINUTE);
     assert.ok(lines.some((line) => line.startsWith("left undone") && line.includes(paid.address)));
+  });
+
+  it("is not held back by the failing call of a stranger when calls are given", async () => {
+    const world = new World();
+    const broken = contractId();
+    world.behaviours.set(broken, "breaks the server");
+    world.paid({}, broken);
+    const mine = world.paid();
+    const start = world.time;
+    await watch(world, { calls: [mine] }).watcher.run({ once: true });
+    assert.ok(world.done(mine) && world.time - start < MINUTE);
+    await assert.rejects(watch(world).watcher.run({ once: true }), /left undone/);
   });
 
   it("fails when the budget did not allow a paid call, not when the call itself cannot run", async () => {

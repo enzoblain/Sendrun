@@ -37,6 +37,8 @@ const addressText = (value: string): string => new Address(value).toScVal().toXd
 const POLL = 3_000;
 /** Times a transaction is handed to a server that is busy or silent. */
 const SENDS = 5;
+/** Seconds a transaction has to land, by the time of the ledgers. */
+const LIFETIME = 120;
 /**
  * Not the watcher's clock, whose waits end at once when it is asked to stop: the
  * transaction in progress must still be followed without hammering the server.
@@ -53,6 +55,8 @@ export class StellarChain implements Chain {
   readonly #clock: Clock;
   #relay: string | undefined;
   #span = 1_000;
+  /** How far the local clock is ahead of the ledgers, in milliseconds. */
+  #ahead = 0;
 
   /**
    * @param keys the account that pays the fees
@@ -74,6 +78,7 @@ export class StellarChain implements Chain {
     const { latestLedgerCloseTime } = health as { latestLedgerCloseTime?: string };
     const time = Number(latestLedgerCloseTime) * 1_000;
     if (!Number.isFinite(time)) throw new SendrunError("NETWORK", "The RPC server does not give the time of its latest ledger");
+    this.#ahead = this.#clock.now() - time;
     return { oldest: Math.min(oldestLedger + EDGE, latestLedger), latest: latestLedger, time };
   }
 
@@ -192,7 +197,14 @@ export class StellarChain implements Chain {
   }
 
   /** Sends once: the engine simulates again before any other try. */
-  async #send(transaction: Transaction): Promise<Receipt> {
+  async #send(built: Transaction): Promise<Receipt> {
+    // The SDK's time limit follows the local clock: a wrong one would make
+    // every transaction expired, or block the watcher until a far limit.
+    const maxTime = Math.ceil(this.#now() / 1_000) + LIFETIME;
+    const { ext } = built.tx;
+    // The library's copy leaves out the resources found by the simulation.
+    const sorobanData = ext.type === "sorobanData" ? { sorobanData: ext.value } : {};
+    const transaction = TransactionBuilder.cloneFrom(built, { ...sorobanData, timebounds: { minTime: 0, maxTime } }).build();
     transaction.sign(this.#keys);
     const hash = Buffer.from(transaction.hash()).toString("hex");
     let reason = "it was not included in time";
@@ -216,7 +228,7 @@ export class StellarChain implements Chain {
     }
     // Until its time limit it can still land, and sending another one for the
     // same account would only make them exclude each other.
-    const deadline = Number(transaction.timeBounds?.maxTime ?? 0) * 1_000;
+    const deadline = maxTime * 1_000;
     for (;;) {
       try {
         const result = await ask(() => this.#server.getTransaction(hash));
@@ -226,10 +238,14 @@ export class StellarChain implements Chain {
         if (result.status === rpc.Api.GetTransactionStatus.FAILED) return { status: "failed", hash, fee: BigInt(result.resultXdr.feeCharged) };
         if (result.latestLedgerCloseTime * 1_000 > deadline) return { status: "dropped", hash, reason };
       } catch {
-        if (this.#clock.now() > deadline + 60_000) return { status: "unknown", hash };
+        if (this.#now() > deadline + 60_000) return { status: "unknown", hash };
       }
       await this.#clock.sleep(POLL);
     }
+  }
+
+  #now(): number {
+    return this.#clock.now() - this.#ahead;
   }
 
   /** What a past transaction of the account triggered, if anything. */

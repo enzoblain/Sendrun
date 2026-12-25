@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, xdr, type rpc, type Transaction } from "@stellar/stellar-sdk";
 import { callToScVal, deriveAddress, TESTNET, type Call } from "sendrun";
 import type { Clock } from "../src/chain.ts";
 import { StellarChain } from "../src/stellar.ts";
@@ -181,6 +181,27 @@ describe("sending", () => {
     const done = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1), ...result(5_500n) };
     assert.deepEqual(await attempt(server([pending, pending, done])), { status: "done", fee: 5_500n, outcome: "ran" });
     assert.equal((await attempt(server([pending, pending, later]))).status, "dropped");
+  });
+
+  it("gives a transaction its time by the ledgers, whatever the local clock says", async () => {
+    const time = 1_800_000_000;
+    for (const ahead of [3 * 3_600, -3_600]) {
+      const sent: unknown[] = [];
+      const clock = { now: () => (time + ahead) * 1_000, sleep: async () => {} };
+      const stub = {
+        ...server([{ status: "NOT_FOUND", latestLedgerCloseTime: time + 121 }]),
+        getHealth: async () => ({ oldestLedger: 1, latestLedger: 100, latestLedgerCloseTime: String(time) }),
+        sendTransaction: async ({ fee, timeBounds, sequence, tx }: Transaction) => {
+          sent.push({ fee, sequence, resources: tx.ext.type, maxTime: Number(timeBounds!.maxTime) });
+          return { status: "PENDING" };
+        },
+      };
+      const chain = chainWith(stub, clock);
+      await chain.range();
+      const { send } = await chain.prepare(newCall().call);
+      assert.equal((await send()).status, "dropped", "it does not wait for the local clock");
+      assert.deepEqual(sent, [{ fee: "6000", sequence: "2", resources: "sorobanData", maxTime: time + 120 }]);
+    }
   });
 
   const refusal = (type: string) => ({ status: "ERROR", errorResult: { result: { type } } });

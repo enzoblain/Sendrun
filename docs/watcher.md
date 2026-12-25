@@ -15,7 +15,14 @@ npm start                # runs until Ctrl+C
 npm start -- --once --since 10m --calls calls.txt
 ```
 
-`--once` does all there is to do now, then exits. After an error that may pass, it tries again, waiting five minutes in all at most. The code is 0 when nothing payable is left, or 1 when the server could not be reached, when a payable address was left undone (error or spent budget; each one is named), or when memory was too full to read every payment. An address whose call fails in simulation does not count.
+`--once` does all there is to do now, then exits. After an error that may pass, it tries again, waiting five minutes in all at most. The code is 0 when nothing payable is left, or 1 when the server could not be reached, when a payable address was left undone (error or spent budget; each one is named), or when memory was too full to read every payment. When calls are given, only they count: the failing call of a stranger changes neither the wait nor the code. Without `--call` or `--calls`, even with `--target`, it can make `--once` wait the five minutes and exit with code 1.
+
+Code 0 does not prove that every paid address was triggered. These are only in the log:
+
+- a call that fails in simulation;
+- a payment worth less than `--min`, even to a given call;
+- a fee above `--max-fee` or `--max-share`;
+- an address left for lack of budget, then dropped from a full memory.
 
 `--since` limits how far back payments are read; without it, seven days of testnet take 6 to 10 minutes, the newest first. `npm start -- --help` lists every option.
 
@@ -43,7 +50,7 @@ Nothing is written to disk. At each start it reads again, from the chain:
 | their calls | the announcements the server still has, the relays already deployed, and the calls given with `--call` or `--calls` |
 | fees already spent in the last 24 hours, by address and target | the fee events of its own account: restarting does not give a new budget, and nothing is spent before they are known |
 
-Dates and budgets follow the time of the ledgers, not the local clock.
+Dates, budgets and the time limit of transactions follow the time of the ledgers, not the local clock.
 
 Public servers keep events for about **seven days**. A file of known calls (`--calls`, one payment link or encoded call per line, `#` for comments) covers what is older: the balance of these addresses is read directly, at start and every hour.
 
@@ -72,8 +79,8 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 - To compare a fee with a payment, 1 USDC counts as 2 XLM: a cautious constant, not a price. Another asset gets its own with `--token <contract>=<XLM per unit>`.
 - A transaction that failed on the chain does not tell whether it was a run or a refund: after a restart it counts as both.
 - Several targets in one call have a budget of their own, so that a mixed call cannot use up that of a shop.
-- When memory is full, only addresses already tried in vain leave it: first those without an announced call, and one with a call only when memory holds nearly nothing else. If none can leave, the watcher stops reading payments, which wait on the chain.
-- An address without a call also leaves after five more searches in vain, about five minutes. Whatever left is read again with the past payments, every six hours, so an address announced or refundable later is still handled, up to about six hours late. If an address leaves with a payment too old to be read again, the log gives its call, to use with `--call`.
+- When memory is full, only addresses already tried in vain leave it: first those without an announced call, starting with those whose whole history was searched, and one with a call only when memory holds nearly nothing else. If none can leave, the watcher stops reading payments, which wait on the chain.
+- An address without a call also leaves after five more searches in vain, about five minutes. Whatever left is read again with the past payments, every six hours, so an address announced or refundable later is still handled, up to about six hours late. If the search for its call was cut short, it is read again as soon as the past payments have been read. If an address leaves with a payment too old to be read again, the log gives its call, to use with `--call`.
 - In each round, the best paid addresses, the oldest ones and the retries each get a share of the 12 tries. A round makes a bounded number of requests.
 - `--target <contract>` only triggers calls to chosen contracts, and refuses a given call to another one: the best protection for someone who runs a watcher for one shop.
 
@@ -84,6 +91,7 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 - **Thousands of addresses really paid** at least 1 XLM each delay new ones by the time needed to simulate them, a few minutes per thousand. The best paid go first.
 - **Payments worth less than 1 XLM**, or whose fee is out of proportion, are left to others, refunds included.
 - **Announcing after paying** works, but once the watcher has stopped looking for the call, after about five minutes, it can take six hours to be found.
+- **A server that is behind.** Events are read again when the server does not have the last ledger yet, but balances are not checked that way: a payment it does not see yet looks empty, and the address is only looked at again after a new payment, a restart, or an hour later if its call was given.
 - **Only classic assets**: the balance of any other token is not read.
 - After a crash between sending and landing, the same address can be tried twice. Only the fee is lost: the contract runs a one-time call once.
 
