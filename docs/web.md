@@ -12,21 +12,25 @@ npm run setup      # builds the SDK, then installs; again after a change in sdk/
 npm run dev
 ```
 
-`npm run build` writes `web/dist/`, which works under any path. [`pages.yml`](../.github/workflows/pages.yml) publishes it on GitHub Pages from `main`.
+`npm run build` writes `web/dist/`, which works under any path. [`pages.yml`](../.github/workflows/pages.yml) publishes it on GitHub Pages, at <https://enzoblain.github.io/Sendrun/>, after each merge to `main` that changes `web/` or `sdk/`.
 
 ## What it does
 
-1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
-2. **Pay.** The link shows every argument with its type, the amount, the date, the refund address and the warnings. The address only appears once the payer's own refund address matches the call. If it does not, the page can make the same call with another refund address, which is another address: pay only one of the two.
+1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. "Try it with a test account" does it in one click, without a wallet. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
+2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. Every argument with its type is under "Show details", open when the call could not be checked. The address only appears once the payer's own refund address matches the call. If it does not, the page can make the same call with another refund address, which is another address: pay only one of the two.
 3. **Follow.** Balance, state and transactions. Anyone can trigger the call or, after the date, the refund, from this page and with any account.
 
 The call is in the link after `#`, which browsers do not send to the server. The state comes from the factory, so a link works for as long as the contracts do. Only the list of transactions depends on events: it covers about the last 14 hours, then the explorer link remains.
+
+**One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
+
+**Unknown result.** When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. A payment in that state is remembered across a reload.
 
 ## Wallets
 
 [Varial](https://varialwallet.com/), formerly Freighter, through `@stellar/varial-sdk` 7.0.0. [Its documentation](https://docs.varialwallet.com/) presents it as the same SDK as `@stellar/freighter-api` under a new name, and both use the same messages: older Freighter extensions answer it. Only `disconnect()` needs extension 5.50.0, and this app does not call it: "Disconnect wallet" makes the page forget the wallet, whose own permission stays until it is removed there. This was read in the documentation and the package, not tried with an old extension.
 
-A wallet on another network is detected, and the page explains how to switch.
+A wallet on another network is detected, and the page explains how to switch. If the wallet does not say which network it is on, the page says so and asks for no signature.
 
 **Test account.** Without a wallet, the page can make a key in the browser and fund it with friendbot. It is kept unencrypted in the browser's storage and never sent anywhere. It is for test money only.
 
@@ -35,6 +39,9 @@ A wallet on another network is detected, and the page explains how to switch.
 - The build has a content security policy: scripts and styles of the page only, and connections to the RPC server and friendbot only. There is no tracker, remote font or remote script.
 - GitHub Pages cannot send headers, so the policy is in a `meta` tag, which cannot forbid framing. The page refuses to work inside a frame instead.
 - Before sending, the page checks that a signed transaction is the one it asked for.
+- The address shown and paid is computed in the browser from the link. If the server gives another one, the page hides the payment and says not to pay.
+- Only the contracts of the real XLM and USDC are shown by name. Any other token is "an unknown token" with its contract ID, next to every amount, and with a warning in the payment step. The name it gives itself is quoted once, cleaned and cut to 12 characters. If it declares an absurd number of decimals, amounts are in raw units.
+- XLM or USDC sent by mistake to an address that expects another token is detected, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
 - An accepted call says nothing about who made the link, and `UNKNOWN_TARGET` is always shown.
 
 ## Limits
@@ -42,13 +49,14 @@ A wallet on another network is detected, and the page explains how to switch.
 - The form makes one-time calls of one step. Permanent addresses and calls of several steps are shown and can be paid from a link, but not created here.
 - The form uses a random salt: if the link is lost, the call cannot be rebuilt.
 - XLM and USDC only in the form.
+- Money sent by mistake is only looked for in XLM and USDC. Another token can be taken back with the [SDK](sdk.md).
 - The sample contract keeps one total per invoice number, and anyone can pay any number.
 - The public RPC server is the only one used. When it is down, the page says so, and only what is in the link can be read.
 - Testnet only. The contracts have not been audited.
 
 ## Tests
 
-`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, refusals, a payer with another refund address, a server that is down or slow, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
+`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
 
 The network is replayed from `web/e2e/recordings/`; a request that was not recorded fails. `npm run e2e:record` plays the same tests on testnet, prints the transactions and rewrites the recordings. The test keys follow the name and time of each recording, so they are public.
 
