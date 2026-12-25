@@ -33,7 +33,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Problem**
 
-> On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So a key has to tell the contract what was paid. We read the code of sixteen entries of this hackathon that credit plain transfers: each requires one particular key to do it.
+> On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So someone has to tell the contract what was paid. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it.
 
 **Solution**
 
@@ -68,7 +68,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Signing with the real wallet extension has not been tested with this version.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Signing with the real wallet extension has not been tested with this version.
 
 ## Video script, two minutes
 
@@ -81,7 +81,7 @@ Record the browser at 1280 x 720, with a new private window so that no personal 
 | 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, until when, and who gets a refund." |
 | 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
 | 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
-| 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These belong to two other teams. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
+| 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and we opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
 | 1:30 | back to the form: **Deposit into a vault (gets refused)**, **Create the address** | "Some contracts would lose the money. When the simulation shows it, no address is given." |
 | 1:45 | the "Limits" section of the README | "It runs on testnet and is not audited. Someone has to trigger each call. Everything is in the README, with a proof for each claim." |
 
