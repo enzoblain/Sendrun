@@ -1,4 +1,4 @@
-import type { Call, CallState, Outcome } from "sendrun";
+import { deriveAddress, type Call, type CallState, type Network, type Outcome } from "sendrun";
 
 /** A payment seen in the events: some address received some token. */
 export interface Payment {
@@ -95,6 +95,15 @@ export const LOOKUP_LEDGERS = 10_000;
 
 /** Contracts that a call uses, as one name: the unit of the budget per target. */
 export const targetOf = (call: Call): string => [...new Set(call.steps.map(({ to }) => to))].sort().join("+");
+
+/**
+ * The address of a call that exists already. Its date is not compared with a
+ * clock: the local one can be wrong, and the wait only shrinks, so an address
+ * given once stays valid.
+ *
+ * @throws SendrunError if the call is malformed
+ */
+export const addressOf = (call: Call, network: Network): string => deriveAddress(call, network, call.until);
 
 /** Time, replaced in tests. */
 export interface Clock {

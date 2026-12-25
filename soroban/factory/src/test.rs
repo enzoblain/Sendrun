@@ -568,6 +568,26 @@ fn a_call_made_is_remembered_after_the_relay_is_archived() {
 }
 
 #[test]
+fn a_payment_left_until_everything_is_archived_still_runs_or_is_refunded() {
+    for (time, outcome, paid) in [(NOW, Outcome::Ran, 25), (UNTIL + 1, Outcome::Refunded, 0)] {
+        let w = world();
+        let call = w.invoice(42);
+        w.send(&w.factory.address(&call), 25);
+        // Past the lifetime of the relay's code, of the factory and of the
+        // balance: the relay itself was never deployed.
+        let mut ledger = w.env.ledger().get();
+        ledger.sequence_number += ledger.max_entry_ttl + 1;
+        ledger.timestamp = time;
+        w.env.ledger().set(ledger);
+        assert_eq!(w.factory.run(&call), outcome);
+        assert_eq!(
+            (w.till().paid(&42), w.balance(&w.payer)),
+            (paid, 1_000 - paid)
+        );
+    }
+}
+
+#[test]
 fn identical_orders_with_different_salts_are_both_paid() {
     let w = world();
     let first = w.invoice(42);

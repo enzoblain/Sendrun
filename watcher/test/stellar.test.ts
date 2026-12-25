@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, xdr, type rpc, type Transaction } from "@stellar/stellar-sdk";
-import { callToScVal, deriveAddress, TESTNET, type Call } from "sendrun";
-import type { Clock } from "../src/chain.ts";
+import { callToScVal, TESTNET, type Call } from "sendrun";
+import { addressOf, type Clock } from "../src/chain.ts";
 import { StellarChain } from "../src/stellar.ts";
 import { contractId, UNIT, USDC, XLM } from "./world.ts";
 
@@ -18,7 +18,7 @@ function newCall(changes: Partial<Call> = {}): { call: Call; at: string } {
   const salt = crypto.getRandomValues(new Uint8Array(32));
   const step = { to: contractId(), func: "pay", args: [{ kind: "payer" }, { kind: "is", value: xdr.ScVal.scvString("order 42") }] as const, auth: [] };
   const call: Call = { token: XLM, amount: UNIT, steps: [step], once: true, until: now() + 3_600n, refund: keys.publicKey(), salt, ...changes };
-  return { call, at: deriveAddress(call, TESTNET) };
+  return { call, at: addressOf(call, TESTNET) };
 }
 
 /** Only the requests a test needs; any other one fails. */
@@ -96,6 +96,16 @@ describe("announcements", () => {
     assert.deepEqual(found.get(popular.at), popular.call);
     assert.deepEqual([found.get(forged.at), found.get(broken.at), found.size], [null, null, 4]);
     assert.equal(requests, 2);
+  });
+});
+
+describe("a local clock that is behind", () => {
+  it("does not make an announced call unreadable", async () => {
+    // One year after the ledgers' time is 367 days after a clock 2 days late.
+    const { call, at } = newCall({ until: now() + 367n * 86_400n });
+    const event = { topic: [symbol("opened"), address(at), address(XLM), address(XLM)], value: b64(callToScVal(call)) };
+    const chain = chainWith({ _getEvents: async () => ({ events: [event], cursor: "0-0", latestLedger: 99_999 }) });
+    assert.deepEqual((await chain.announced([at], 1, 10_000)).get(at), call);
   });
 });
 

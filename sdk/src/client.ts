@@ -420,7 +420,7 @@ export class Sendrun {
     return { hash, ...(outcome && { outcome }) };
   }
 
-  /** Checks made without the network, the N8 rule on lost refunds included. */
+  /** Checks made without the network, `REFUND_LOCKED` included. */
   #checkTerms(call: Call): Finding<RefusalCode> | undefined {
     const now = this.#now();
     const invalid = findInvalid(call, now);
