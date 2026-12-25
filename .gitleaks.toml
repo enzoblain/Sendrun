@@ -1,0 +1,11 @@
+# Secret scan configuration for the CI (gitleaks). It extends the default
+# rules; lines ending with the secret-scan:allow marker, used by
+# .githooks/pre-commit for false positives approved by the user, are
+# ignored here too.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "False positives approved with the secret-scan:allow marker"
+regexTarget = "line"
+regexes = ['''secret-scan:allow''']
