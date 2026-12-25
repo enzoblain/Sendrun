@@ -2,7 +2,11 @@
 
 > Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
-For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the "Send" screen of a wallet, not the merchant's app. Sendrun turns the call that pays the invoice, or any other call open to anyone, into an address: the target contract is not modified, anyone can trigger the call once the money is there, and otherwise the money can be refunded.
+An example: a small shop takes payments through an invoice contract that is already deployed. A client sends it 25 XLM from the Send screen of their wallet. The money arrives, but the invoice stays open until the shop's server reports the payment with its key. **If that server is down, the client has paid and the contract does not know.**
+
+With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with any call open to anyone, and the target contract is not modified.
+
+Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen.
 
 **Try it: <https://enzoblain.github.io/Sendrun/>** (Stellar testnet, no wallet needed)
 
@@ -33,11 +37,11 @@ Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
 npm run demo
 ```
 
-It pays contracts of two other teams, in invoices we open there: overpaid, paid twice, late, in USDC. [Details](docs/demo.md)
+It pays contracts of two other teams, overpaid, twice, late and in USDC. The merchant is ours: the demo opens its Inlet vault through Inlet's factory, and its OrbitPay link. [Details](docs/demo.md)
 
 ## The problem
 
-On Stellar, sending tokens to a contract does not run it. A transfer can carry a number since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), but only in its event, which contracts cannot read. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it: until one of them acts, the payment is not credited.
+Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but contracts cannot read it. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it.
 
 ## How it works
 
@@ -54,7 +58,7 @@ flowchart LR
 2. **Pay.** Nothing is deployed yet; nothing runs by itself.
 3. **Trigger.** Anyone can ask the [factory](docs/api.md) to deploy a relay at the address. The relay can only make the call or refund.
 
-The refund address is part of the call, so a merchant shares a request, not a final address: each payer says where a refund should go, and gets their own address for the same call.
+A merchant shares a request, not a final address: each payer says where a refund should go, and gets their own address for the same call. The page of one does not show the payment of another.
 
 The [SDK](docs/sdk.md) simulates a call with a payment before giving an address. The [web app](docs/web.md) has no server. The [watcher](docs/watcher.md) triggers paid addresses, with no special right.
 
@@ -71,7 +75,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 
 | Claim | Proof |
 |---|---|
-| A plain transfer ends up paying an invoice in another team's unmodified contract | in invoices we opened there. Inlet: [transfer](https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d), [call](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189). OrbitPay: [transfer](https://stellar.expert/explorer/testnet/tx/6cb2e8159dca54a49949aa35acd90bcce984145cff764a2c9d2c8cba4a2c3b63), [call](https://stellar.expert/explorer/testnet/tx/4a2cf33ed43f6b65de95eaa8da5dead3609c18e2244bef52fd888266672bf811) |
+| A plain transfer ends up paying an invoice in another team's unmodified contract | our own merchant opened both invoices, the first in a vault made by Inlet's factory. Inlet: [transfer](https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d), [call](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189). OrbitPay: [transfer](https://stellar.expert/explorer/testnet/tx/6cb2e8159dca54a49949aa35acd90bcce984145cff764a2c9d2c8cba4a2c3b63), [call](https://stellar.expert/explorer/testnet/tx/4a2cf33ed43f6b65de95eaa8da5dead3609c18e2244bef52fd888266672bf811) |
 | Anyone can trigger the call | those transfers and calls come from different accounts; `run` [asks for no signature](soroban/factory/src/lib.rs#L131) |
 | The address depends on every detail of the call | [test](soroban/factory/src/test.rs#L422) |
 | An excess goes to the refund address in the same transaction | [27 XLM received, 25 paid, 2 returned](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189) |
@@ -94,7 +98,6 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 - A permanent address can run again whenever its balance reaches the amount, so two payments can end in one run. Its refund address can take everything at any time, other people's payments included. The form of the web app creates none.
 
 **It may not fit**
-- If the payer is already in your app, a "Pay" button is enough.
 - The wallet must be able to send to a contract address (`C…`). A classic payment [cannot](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). We tested no exchange.
 - The wallet shows an address nobody can read: the payer relies on the payment page.
 - The target's function must be open to anyone.
