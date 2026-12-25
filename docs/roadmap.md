@@ -28,8 +28,8 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/core-sdk` | sdk/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ⬜ |
-| T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/core-watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ⬜ |
+| T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/core-sdk` | sdk/, soroban/shop/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ✅ |
+| T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/core-watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ✅ |
 | T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/app-web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land; UI skills from docs/agents/ui.md applied, ux-audit clean | ⬜ |
 | T5 | Sample targets and one-command end-to-end demo (hard) | Dec 28 | T3, T4 | `feat/app-e2e` | examples/, scripts/ | `npm run demo` pays unmodified third-party contracts on testnet (licence checked, credited) and prints transaction links | ⬜ |
 
