@@ -1,133 +1,118 @@
 # Sendrun
 
-> Turn any contract call into a Stellar address: send money to it from your wallet, and the call runs.
+> Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
-Built for **Stellar Hacks: Full Orbit**.
+**Try it: <https://enzoblain.github.io/Sendrun/>** (Stellar testnet, no wallet needed)
 
-## Demo
+![Creating an address, paying it and triggering the call in the web app](docs/images/web-app.gif)
 
-- **End-to-end on testnet, one command**: `npm run demo` pays unmodified contracts of two other teams with ordinary transfers, refunds an overpayment, a second payment and a late one, and prints every transaction ([what it does, credits, examples already played](docs/demo.md))
-- Live app: _coming soon_
-- Demo video: _coming soon_
-
-## The problem
-
-Sending tokens to a Stellar contract does not run it: the contract does not learn that an invoice was paid until someone calls it. Teams work around this with a trusted server key that watches payments and tells the contract about them.
-
-## The solution
-
-A factory derives an address from a complete contract call. Money sent there can only run that call or be refunded. Anyone can trigger it, and the target contract is not modified.
-
-In the [web app](docs/web.md), a merchant picks a sample contract or enters their own, and gets a payment link. The payer reads what will be called, pays from a wallet, and anyone can trigger the call or, after the date, the refund. Without a wallet, a throwaway testnet account made in the browser does the same.
-
-## How it works
-
-```mermaid
-sequenceDiagram
-    participant Payer
-    participant Address as Paid address
-    participant Anyone
-    participant Factory
-    participant Target as Target contract
-    Factory-->>Payer: address derived from the full call
-    Payer->>Address: plain transfer
-    Anyone->>Factory: run(call)
-    Factory->>Address: deploys the relay
-    Address->>Target: makes the call with the money received
-    Address-->>Payer: excess, second or late payment, to the refund address
-```
-
-The address is a hash of the whole call: token, amount, steps in order (target, function, arguments, authorizations), one-time or permanent, deadline, refund address, and a salt that sets apart two otherwise identical orders. Changing any of them gives another address. The relay deployed there can only make that call or refund. If the call fails, the money waits, and anyone can trigger the refund after the deadline.
-
-Interface, rules and limits of the contracts: [docs/api.md](docs/api.md). They run on testnet and have not been audited.
-
-The [TypeScript SDK](docs/sdk.md) builds the call from the target's own interface, simulates it, and refuses targets that would fail, take another amount or keep the money in the name of the paid address. It works in Node and in browsers, with XLM and USDC.
-
-The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right: anyone else can do the same. It starts from the money received, keeps no database, and spends at most a daily budget in fees. It only finds calls that were announced or given to it.
-
-The [web app](docs/web.md) is a static page with no server: the whole call is in the payment link, after the `#`. No watcher is hosted, so the page itself offers to trigger the call or the refund.
-
-## Built with Stellar
-
-- **Soroban contracts**: the [factory](soroban/factory/src/lib.rs) derives an address with the deployer API before anything is deployed there; the [relay](soroban/relay/src/lib.rs) authorizes the target's nested token transfer as the paying contract.
-- **Simulation**: the [SDK](sdk/src/inspect.ts) reads the authorizations, token events and state changes of a simulated call to learn what a target needs and what it leaves behind, without any signature.
-- **RPC events and ledger entries**: the [watcher](watcher/src/stellar.ts) finds paid addresses from token transfers, reads their balances 100 at a time, and rebuilds its fee budget from the fee events of its own account.
-- **Wallet**: the [web app](web/src/account.ts) pays and triggers through `@stellar/varial-sdk`, for Varial, formerly Freighter.
-
-## Getting started
-
-### Run the demo
+Or, from a clean clone, with Node 22.18+ and nothing else:
 
 ```bash
 npm run demo
 ```
 
-From the root of a clean clone, with Node 22.18+ and nothing else: no key, wallet, Rust or Stellar CLI. It installs what it needs inside the repository, makes throwaway testnet accounts, and takes about a minute, plus the first installation. The last line is `PASS` or `FAIL`. If a contract of another team is gone, it says so and uses our own sample. Details: [docs/demo.md](docs/demo.md).
+Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
 
-### Prerequisites
+## Try it in two minutes
 
-Node 22.18+ for the demo, the web app, the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+**In the browser**, on the [web app](https://enzoblain.github.io/Sendrun/):
 
-### Run the web app
+1. **Try it with a test account** makes a throwaway key with test money, simulates the call, and shows "Accepted: keep the payment link".
+2. **Open the payment page**, then **Pay 5 XLM**: an ordinary transfer to an address where no contract exists yet.
+3. **Trigger the call**: the page shows "Invoice … is paid", with both transactions.
 
-```bash
-cd web
-npm run setup
-npm run dev
+**In a terminal**, `npm run demo` pays contracts that two other teams deployed, in invoices we open there. It plays an overpaid invoice, a second payment, a late one and one in USDC, prints every transaction, and ends with `PASS` or `FAIL`. It took 64 seconds from a clean clone. [Details](docs/demo.md)
+
+## The problem
+
+On Stellar, sending tokens to a contract does not run it: the contract does not learn which invoice was paid. A transfer can carry a number since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), but only in its event, which contracts cannot read. We read sixteen entries of this hackathon that credit such transfers: in each, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) by the project or the merchant can do it. Until one of them acts, the payment is not credited.
+
+This matters to whoever wants a contract to be paid from the "Send" screen of a wallet, above all when that contract is already deployed and cannot change.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Call["Full call:<br/>contract, function, arguments,<br/>amount, date, refund address"] -->|hash| Address["Stellar address"]
+    Payer -->|plain transfer| Address
+    Anyone -->|trigger| Address
+    Address -->|"in time: makes the call"| Target["Target contract"]
+    Address -->|"excess, second or late payment"| Refund["Refund address"]
 ```
 
-It uses contracts already deployed on testnet. Tests, wallets and limits: [docs/web.md](docs/web.md).
+1. **Create.** The address is a hash of the whole call: changing anything gives another address.
+2. **Pay.** Nothing is deployed yet, and nothing runs by itself.
+3. **Trigger.** Anyone can ask the [factory](docs/api.md) to deploy a relay at the address. The relay can only make the call or refund.
 
-### Build and test the contracts
+The [SDK](docs/sdk.md) builds a call and simulates it with a payment before giving an address. The [web app](docs/web.md) has no server: the call is in the payment link. The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right.
 
-```bash
-cd soroban
-stellar contract build
-cargo test
-```
+### Built with Stellar
 
-### Build and test the SDK
+- **Derived contract addresses**: the factory [knows the address](soroban/factory/src/lib.rs#L153) before deploying anything there.
+- **Stellar Asset Contracts**: they hold [XLM and USDC](sdk/src/network.ts#L31) for an address that has no contract yet.
+- **Authorization trees**: the relay [authorizes the target's nested transfer](soroban/relay/src/lib.rs#L82) as the payer, so the target needs no change.
+- **Simulation**: the SDK [plays the call](sdk/src/client.ts#L558) without a signature, and reads what the target would take, need and write.
 
-```bash
-cd sdk
-npm ci
-npm run build
-npm test
-```
+## Claims and proofs
 
-The tests replay recorded testnet answers and need no network. `npm run testnet` plays real payments on testnet with throwaway accounts; build the contracts first.
+Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ`](https://stellar.expert/explorer/testnet/contract/CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ). Other contracts and code hashes: [docs/api.md](docs/api.md#contracts-on-testnet).
 
-### Run the watcher
-
-Put the secret key of a funded testnet account in `WATCHER_SECRET_KEY` (see [`.env.example`](.env.example)), then:
-
-```bash
-cd watcher
-npm run setup
-npm start
-```
-
-`npm start -- --once --since 10m` does one round, then exits. `npm test` needs no network. Options, limits and what is lost when events expire: [docs/watcher.md](docs/watcher.md).
-
-## Project structure
-
-| Folder | Content |
+| Claim | Proof |
 |---|---|
-| `soroban/` | the `factory` and `relay` contracts, the `call` types they share, `rehearsal`, which the SDK simulates to try a call before anyone pays, and `shop`, sample targets for tests |
-| `sdk/` | TypeScript SDK: build, check and verify calls |
-| `watcher/` | triggers paid addresses, with a bounded fee budget and no database |
-| `web/` | web app: create an address, pay it, trigger it, follow it |
-| `examples/` | the demo, the contracts of other teams that it pays, and examples already played |
-| `scripts/` | starts the commands of the root from a clean clone |
-| `contracts/` | example data tested by both the contracts and the SDK |
-| `docs/` | contract interface, SDK, watcher, web app, demo and [testnet](docs/testnet.md) guides, roadmap, contributor rules |
+| A plain transfer ends up paying an invoice in another team's unmodified contract | in invoices we opened there. Inlet: [transfer](https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d), [call](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189). OrbitPay: [transfer](https://stellar.expert/explorer/testnet/tx/6cb2e8159dca54a49949aa35acd90bcce984145cff764a2c9d2c8cba4a2c3b63), [call](https://stellar.expert/explorer/testnet/tx/4a2cf33ed43f6b65de95eaa8da5dead3609c18e2244bef52fd888266672bf811) |
+| Anyone can trigger the call | those transfers and calls come from different accounts; `run` [asks for no signature](soroban/factory/src/lib.rs#L131) |
+| The address depends on every detail of the call | [test](soroban/factory/src/test.rs#L422) |
+| An excess goes to the refund address in the same transaction | [27 XLM received, 25 paid, 2 returned](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189) |
+| So do a second and a late payment, once someone triggers it | second: [transfer](https://stellar.expert/explorer/testnet/tx/cde179f36c484b949006adbfef04426dd943af64902790da767332a039f27ded), [refund](https://stellar.expert/explorer/testnet/tx/eee1888bce49cd80ee6524fe2c8efa157cd0d4ef980909c53116901b81fdd8e0). Late: [transfer](https://stellar.expert/explorer/testnet/tx/b8a73f7c4159b10dba203c6a225dbf81db0c37c2f3b8ec0945c666df6a53681a), [refund](https://stellar.expert/explorer/testnet/tx/6093518acc8ae1dd8060814f88408ad84d854a49b8a0703fee57f1d0e1001494) |
+| The money of a one-time address cannot be diverted: another call, another amount or a direct withdrawal fails | tests: [call](soroban/factory/src/test.rs#L455), [amount](soroban/factory/src/test.rs#L740), [withdrawal](soroban/factory/src/test.rs#L474) |
+| Nobody administers the contracts | [factory](soroban/factory/src/lib.rs) and [relay](soroban/relay/src/lib.rs): no administrator, no upgrade |
+| It works with USDC | Circle's test USDC: [transfer](https://stellar.expert/explorer/testnet/tx/bdf06d41be4d19060744b5a45dcb75f165a76b6cb73fe8f3b917090f107a5fae), [call by the watcher](https://stellar.expert/explorer/testnet/tx/98292e100739ac2624e70ef3f38c3018064ebe6cd46bf76f43f235f223e77b43) |
+| Targets seen to fail or lose the money are refused | [tests](sdk/test/client.test.ts#L188) |
+| The web app computes the address itself | [test with a lying server](web/e2e/trust.spec.ts#L35); from the live page: [transfer](https://stellar.expert/explorer/testnet/tx/231deb0baebc622078eb04255ecdf42764969867765f66f2f85669e89fb41e6b), [call](https://stellar.expert/explorer/testnet/tx/c798e3730644476442d06267f50f967c4e682f517f81bd766cd3e4d977a1b7e1) |
 
-## Roadmap
+## Limits
 
-## Team
+**You can lose money**
+- The contracts are not audited.
+- **If the payment link is lost, the money is stuck.** The address does not give the call back.
+- Refunds go to the address written in the call, which may not be the payer's. If it cannot receive the token, the money waits.
+- A target that credits its payer would give the deposit to an address nobody controls. The SDK refuses [those it detects](docs/sdk.md#limits); the contracts [do not](soroban/factory/src/test.rs#L728).
+- A simulation shows the present. A hostile target can recognize it, and if the target changes before the trigger, the money follows. Whoever triggers also picks the moment, so a swap can be [sandwiched](docs/api.md#what-the-contracts-cannot-check).
+- Two links for one invoice are two addresses: only the target can refuse the second payment.
+- A permanent address can run again whenever its balance reaches the amount, so two payments can end in one run. Its refund address can take everything at any time, other people's payments included. The form of the web app does not make any.
 
-[enzoblain](https://github.com/enzoblain)
+**It may not fit**
+- If the payer is already in your app, a "Pay" button is enough.
+- The wallet must be able to send to a contract address (`C…`). A classic payment [cannot](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). We tested no exchange.
+- The wallet shows an address nobody can read: the payer relies on the payment page.
+- The target's function must be open to anyone.
+- Connecting and signing with the real Varial (formerly Freighter) extension have not been tested with this version, only [connecting with a simulated one](docs/web.md#tests).
 
-## License
+**Someone has to act**
+- Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.
+- An incomplete payment does not run the call. It waits for the rest, for the refund address to take it back, or for the date.
+- If the call fails, the money waits for a later try, or for the date. A permanent address may have no date: then only its refund address can take the money back.
+- After about 7 days, public servers forget events: a watcher no longer finds a call by itself. The payment link [still works](docs/testnet.md#what-happens-to-an-archived-entry).
+- Testnet is wiped a few times a year, [with everything above](docs/testnet.md#when-testnet-is-reset).
 
-[Apache License 2.0](LICENSE)
+## Similar projects
+
+Read in their code on 2026-12-25.
+
+| Project | Better | Different |
+|---|---|---|
+| [Memoless](https://github.com/Eras256/memoless): invoice address derived from its terms, collected by anyone | used on mainnet, detects an edited invoice | only pays a payee: no contract call, no refund |
+| [Kite](https://github.com/Kite-01/stellar-contracts): payment address derived from its terms, with refunds | swaps, payouts on other chains | an operator settles, an administrator can upgrade |
+| [Hindsight](https://github.com/codeswithroh/hindsight): proves to a contract that a payment happened | works with classic payments | the contract has to be written for its proofs |
+| [Daimo Pay](https://github.com/daimo-eth/sdk): the same mechanism on EVM chains | pays from other chains and tokens | not on Stellar |
+
+So an address that stands for a call is not a new idea. We found no Stellar repository that combines an arbitrary call, an unmodified target, a trigger open to anyone and a refund ([how we searched](docs/comparison.md#how-we-searched)). [Gloam, Stello, Doorbell, Inlet, Waypoint and the code of all of them](docs/comparison.md)
+
+## Layout and credits
+
+`soroban/` contracts, `sdk/`, `watcher/`, `web/`, `examples/` the demo, `docs/` guides. [Build and test](docs/development.md)
+
+Everything here was written during the hackathon; the contracts started from trials made on 23 December 2026. The demo pays [Inlet](https://github.com/nurettebayosa/inlet) (Apache-2.0) and [OrbitPay](https://github.com/GPOLNFT/orbitpay) (MIT), two other entries. Thanks to both teams, who did not take part and do not endorse Sendrun.
+
+Made by [enzoblain](https://github.com/enzoblain). [Apache License 2.0](LICENSE).

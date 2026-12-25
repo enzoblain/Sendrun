@@ -44,7 +44,7 @@ Whoever triggers pays the restoration. The transaction above cost 0.53 XLM, beca
 
 Testnet is wiped a few times a year. Stellar announces the date at least two weeks ahead on its [network page](https://developers.stellar.org/docs/networks); on 2026-12-25, no date for 2027 was published. Everything on chain disappears: Sendrun's contracts, those of the other teams, the examples and the explorer links. `npm run demo` then fails and says that Sendrun's factory is missing. What remains is the code, the offline tests and the calls kept in the repository.
 
-To deploy again, with the Rust tools of the [README](../README.md#prerequisites):
+To deploy again, with the Rust tools of the [development guide](development.md#prerequisites):
 
 1. Make an account: `stellar keys generate deployer --network testnet --fund`.
 2. In `soroban/`, run `stellar contract build`, then, in `target/wasm32v1-none/release/`:

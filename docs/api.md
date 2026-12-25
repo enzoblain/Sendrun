@@ -6,7 +6,15 @@ Two contracts:
 - **factory**: one per network. Turns a call into an address. No administrator, no upgrade.
 - **relay**: one per paid address, deployed there by the factory at the first `run` or `take`. Before that, the address has no contract and can already receive tokens.
 
-Testnet factory: `CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ`.
+## Contracts on testnet
+
+| Contract | ID | Use |
+|---|---|---|
+| factory | [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ`](https://stellar.expert/explorer/testnet/contract/CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ) | derives the addresses, deploys the relays |
+| rehearsal | [`CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q`](https://stellar.expert/explorer/testnet/contract/CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q) | simulations only |
+| sample shop | [`CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V`](https://stellar.expert/explorer/testnet/contract/CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V) | a target for trials |
+
+The contracts of other teams that the demo pays are in its [guide](demo.md#the-contracts-it-pays).
 
 Deployed WASM, built on macOS (arm64). The hash depends on the build machine: the Linux CI builds the same source into other bytes, so compare hashes only with a build made on the same system.
 

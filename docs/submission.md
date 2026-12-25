@@ -1,0 +1,88 @@
+# Submission
+
+Texts to paste in the DoraHacks form, and the script of the video. Facts are the ones of the [README](../README.md), checked on 2026-12-25.
+
+## To fill in by hand
+
+- [ ] **DoraHacks account**: one account for all entries of the owner.
+- [ ] **Video link**: optional for this hackathon. Leave the field empty if there is none.
+- [ ] **Contact fields** of the form: not written here on purpose.
+- [ ] **Real wallet extension**: play [these steps](web.md#by-hand-with-the-real-extension). If it works, remove the matching limit here and in the README; if not, leave it.
+- [ ] Optional, on GitHub: set the website of the repository to the live link, and replace its description with the pitch below. The current one, "and the call runs", sounds automatic.
+
+## Texts to paste
+
+**Name**
+
+> Sendrun
+
+**One-line pitch**
+
+> Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
+
+**Track**
+
+> Open
+
+**Description**
+
+> Sendrun gives a contract call its own Stellar address. A merchant picks a contract, a function and an amount, and gets a payment link. The payer sends money to the address like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment goes back to the refund address once someone triggers it. The target contract is not modified.
+>
+> Try it without a wallet: https://enzoblain.github.io/Sendrun/
+> Or run it from a clean clone, with Node 22.18+ only: npm run demo
+
+**Problem**
+
+> On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So someone has to tell the contract what was paid. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it.
+
+**Solution**
+
+> The address is a hash of the whole call: contract, function, arguments, amount, date and refund address. The money can only make that call or be refunded, so whoever triggers it needs no trust. The SDK simulates the call with a payment first, and refuses the targets it sees would fail or lose the money.
+
+**What to look at**
+
+> 1. An invoice of another team's contract, overpaid by a plain transfer: https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d
+> 2. A stranger's account triggers the call; 25 XLM pay the invoice and 2 XLM come back: https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189
+> 3. The table of claims and proofs in the README: https://github.com/enzoblain/Sendrun#claims-and-proofs
+
+**Technology**
+
+> Rust and soroban-sdk 28 for the contracts (deployer API, contract authorizations), TypeScript for the SDK and the watcher (RPC simulation, events and ledger entries), a static Vite page for the web app, Varial (formerly Freighter) for wallets, XLM and Circle's test USDC. Stellar testnet.
+
+**Links**
+
+> Repository: https://github.com/enzoblain/Sendrun
+> Live app: https://enzoblain.github.io/Sendrun/
+> Demo guide: https://github.com/enzoblain/Sendrun/blob/main/docs/demo.md
+> Comparison with similar projects: https://github.com/enzoblain/Sendrun/blob/main/docs/comparison.md
+
+**Contracts on testnet**
+
+> Factory: CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
+> Rehearsal (simulations only): CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q
+> Sample shop: CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V
+
+**Built during the hackathon**
+
+> All of it: the contracts, the SDK, the watcher, the web app and the demo. The first commit is from 25 December 2026. The contracts started from trials made on 23 December, inside the period too.
+
+**Limits**
+
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Signing with the real wallet extension has not been tested with this version.
+
+## Video script, two minutes
+
+Record the browser at 1280 x 720, with a new private window so that no personal account or bookmark shows. Have a terminal ready in a clean clone where `npm run demo` was already run once. Say the words slowly; they take about 1 min 45.
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | the live page | "On Stellar, if you send money to a contract, the contract does not run. It does not know that your invoice was paid. Sendrun gives each contract call its own address." |
+| 0:15 | click **Try it with a test account**; wait for "Accepted" | "I choose a call: pay this invoice, five XLM. The page simulates it with a payment, and accepts it. The address is a hash of the whole call." |
+| 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, until when, and who gets a refund." |
+| 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
+| 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
+| 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and we opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
+| 1:30 | back to the form: **Deposit into a vault (gets refused)**, **Create the address** | "Some contracts would lose the money. When the simulation shows it, no address is given." |
+| 1:45 | the "Limits" section of the README | "It runs on testnet and is not audited. Someone has to trigger each call. Everything is in the README, with a proof for each claim." |
+
+If a server is slow, cut the wait; do not replace a result with another one.

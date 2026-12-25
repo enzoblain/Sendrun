@@ -21,7 +21,7 @@ Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: 
 ## Shared groundwork (blocks everything else)
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the open findings of ronde29/r2 and r3 | ✅ |
+| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the findings left open by the reviews of the trials | ✅ |
 
 ## Track A — build · enzoblain, single account
 Features, each merged into `main` when finished: `feature/core` (T2, T3); `feature/app` (T4, T5). T1 and T6 go straight to `main`.
@@ -30,13 +30,13 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 |---|------|------|------------|--------|-------|-----------|--------|
 | T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/core-sdk` | sdk/, soroban/shop/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ✅ |
 | T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/core-watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ✅ |
-| T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/app-web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land; UI skills from docs/agents/ui.md applied, ux-audit clean. **Unfinished:** signing in the real Varial (Freighter) extension, by hand ([steps](web.md#by-hand-with-the-real-extension)) | ✅ except the extension test |
+| T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/app-web` | web/ | A visitor creates an address for a sample contract, pays with a wallet and sees the call land; UI skills from docs/agents/ui.md applied, ux-audit clean. **Unfinished:** signing in the real Varial extension, by hand ([steps](web.md#by-hand-with-the-real-extension)) | ✅ except the extension test |
 | T5 | Sample targets and one-command end-to-end demo (hard) | Dec 28 | T3, T4 | `feat/app-e2e` | examples/, scripts/ | `npm run demo` pays unmodified third-party contracts on testnet (licence checked, credited) and prints transaction links ([guide](demo.md)) | ✅ |
 
 ## Assembly and submission
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T6 | README, limits, comparison checked in rivals' code, live link | Dec 28 | T5 | `docs/submission` | README.md, docs/ | Every claim links to a file or a transaction; a clean clone runs with one command; a final `vectorlab-ux-skills:ux-audit` of every screen has no open finding | ⬜ |
+| T6 | README, limits, comparison checked in rivals' code, live link | Dec 28 | T5 | `docs/submission` | README.md, docs/ | Every claim links to a file or a transaction; a clean clone runs with one command; a final `vectorlab-ux-skills:ux-audit` of every screen has no open finding ([README](../README.md), [comparison](comparison.md), [submission texts](submission.md)) | ✅ except what the owner fills in: DoraHacks form, optional video |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.

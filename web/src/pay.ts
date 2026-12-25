@@ -67,7 +67,7 @@ const pageUrl = (): string => location.href.split("#")[0]!;
 
 /** The page of one address: read the call, pay it, trigger it, follow it. */
 export function payPage(link: string, signal: AbortSignal): HTMLElement[] {
-  const back = h("p", {}, h("a", { href: "#" }, "Create another address"));
+  const back = h("p", { class: "solo" }, h("a", { href: "#" }, "Create another address"));
   let call: Call;
   try {
     call = callFromLink(link);
@@ -375,14 +375,14 @@ class PaymentPage {
       this.#status,
       heading,
       // The sentence at the top already says what happens without a payment.
-      h("div", { class: `standing ${view.tone}` }, heading, proof && h("p", {}, outside(transactionUrl(proof.hash), "View the transaction that made the call")), (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
+      h("div", { class: `standing ${view.tone}` }, heading, proof && h("p", { class: "solo" }, outside(transactionUrl(proof.hash), "View the transaction that made the call")), (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       this.#statusMessage,
       ...(waiting ? [] : this.#strays.map((stray) => this.#strayNotice(stray))),
       this.#strayMessage,
       this.#history.length > 0 && this.#historyList(),
-      (this.#history.length > 0 || this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, outside(contractUrl(this.#address!), "View the address in the explorer")),
+      (this.#history.length > 0 || this.#state.status !== "open" || this.#state.balance > 0n) && h("p", { class: "solo" }, outside(contractUrl(this.#address!), "View the address in the explorer")),
       this.#stale,
     );
     const useful = this.#state.status === "open" || this.#state.status === "ready";
