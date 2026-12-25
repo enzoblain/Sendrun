@@ -25,7 +25,7 @@ Deployed WASM, built on macOS (arm64). The hash depends on the build machine: th
 | `once` | `bool` | true: runs once. False: permanent address, can run again as long as its balance reaches `amount`. Runs follow the balance, not the payments: one large payment can allow several runs, and two payments can end in one. Do not count payments by `ran` events |
 | `until` | `u64` | last second (Unix time) at which the call can run; for a one-time call, at most 366 days (31,622,400 s) away |
 | `refund` | `Address` | receives every refund; not necessarily whoever paid |
-| `salt` | `BytesN<32>` | chosen freely; no effect on the call. Two calls equal in every field, salt included, share one address, and a one-time address is paid only once: give each order its own salt, such as random bytes |
+| `salt` | `BytesN<32>` | chosen freely; no effect on the call. Two calls equal in every field, salt included, share one address, and a one-time address is paid only once: give each order its own salt, derived from its order number or random. Either way, save or share the full call **before** showing the address: see "A lost call" below |
 
 `Step { to: Address, func: Symbol, args: Vec<Arg>, auth: Vec<Sub> }`. `auth` lists the nested calls that need the payer's authorization, typically the token's `transfer`. `Sub { to, func, args }` has the same fields without `auth`: every nested call is listed flat, whatever its depth. A step that calls the token directly needs no `auth`.
 
@@ -81,7 +81,7 @@ If the excess cannot be delivered (no trustline), the call still goes through an
 
 `take` serves for a partial payment before the date and for other tokens sent by mistake. It refuses (`ReadyToRun`) the full payment of a one-time call that can still run. On a permanent address the refund address can take everything at any time.
 
-The signature of `refund` covers two levels: the factory's `take(call, token)` and, inside it, the relay's `take(token)`. The simulation returns that tree for an account. A contract used as refund address must call `authorize_as_current_contract` for the relay's `take(token)` before it calls the factory; being the caller is not enough. A contract that cannot do this only gets its money through `run`.
+The signature of `refund` covers two levels: the factory's `take(call, token)` and, inside it, the relay's `take(token)`. The simulation returns that tree for an account. A contract used as refund address must call `authorize_as_current_contract` for the relay's `take(token)` before it calls the factory; being the caller is not enough. A contract that cannot do this only gets its money through `run`: after the date, or never if the address is permanent, has no end date (`until` at its maximum) and its call keeps failing. **Give such an address an end date, or refund to an account.** The contracts accept it; the SDK refuses it (`REFUND_LOCKED`) when the date is more than 366 days away.
 
 The relay exposes `run()`, `take(token)` and `done() -> bool` with the same rules; prefer the factory, which deploys the relay when needed.
 
@@ -117,14 +117,14 @@ The relay's errors reach the caller through the factory with the same code. A ta
 
 ## What the contracts cannot check
 
-Whoever builds or displays a call must handle these.
+Whoever builds or displays a call must handle these. The [SDK](sdk.md) refuses the first two, and says what it cannot tell.
 
 - **The target credits its payer.** The paid address becomes the owner of the deposit, and nobody controls it: the money is lost although `run` succeeds. Refuse such targets.
 - **The call needs someone else's signature.** `run` always fails and the money waits for the date.
 - **What the call means.** Wrong types, an unknown target, a useless authorization, an `approve` left behind or a refund address that is not the payer's all give a valid address.
 - **What the target does later.** If what is behind an invoice number changes before `run`, the money follows. Swaps can be sandwiched, since anyone picks the moment.
 - **One invoice, two addresses.** Two refund addresses give two addresses: only the target can refuse the second payment. The same holds for two salts.
-- **A lost call.** Without the exact call, the money can be neither used nor refunded.
+- **A lost call.** Without the exact call, the money can be neither used nor refunded, and a random salt cannot be guessed back. Save the full call, or put it in the payment link, before showing the address. A salt derived from the order number allows a lost call to be rebuilt, but only if every other field is known too, `until` included.
 - **A refund address that cannot receive the token** blocks the refund until it can.
 - **Fees.** Whoever triggers pays them, including to refund a tiny amount. `run` can be simulated first.
 
