@@ -18,7 +18,8 @@ const CODE: Symbol = symbol_short!("code");
 const MAX_CALL_BYTES: u32 = 4_096;
 /// Longest wait before the date of a one-time call, in seconds (366 days). A
 /// full payment whose call keeps failing is stuck until then, so a date without
-/// limit could lock it forever. Permanent addresses can be emptied at any time.
+/// limit could lock it forever. Permanent addresses can be emptied at any time
+/// by a refund address able to sign.
 const MAX_LIFE: u64 = 366 * 86_400;
 
 /// The full call, published so that anyone can find, check and trigger it: the
