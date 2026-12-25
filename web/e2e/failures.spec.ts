@@ -22,6 +22,9 @@ test("a server that is down is neither a danger nor a green light", async ({ pag
   await expect(page.getByRole("heading", { name: "Could not be checked: no address was made" })).toBeFocused({ timeout: 20_000 });
   await expect(page.getByText("This says nothing about the contract.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  // The answer was about the call as it was.
+  await page.getByLabel("Amount").fill("6");
+  await expect(page.getByRole("button", { name: "Check again" })).toHaveCount(0);
 
   await page.goto(paymentLink());
   await expect(page.getByRole("main").getByText("This call could not be checked")).toBeVisible({ timeout: 20_000 });

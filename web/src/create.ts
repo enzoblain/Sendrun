@@ -279,7 +279,7 @@ export function createPage(): HTMLElement[] {
       fill(list, ...savedList());
     } else {
       const refused = answer.verdict === "refused";
-      const heading = h("h2", { class: "refusal" }, refused ? "Refused: no address was made" : "Could not be checked: no address was made");
+      const heading = h("h2", {}, refused ? "Refused: no address was made" : "Could not be checked: no address was made");
       const network = answer.problems.some(({ code }) => code === "NETWORK");
       fill(
         result,
@@ -378,8 +378,11 @@ export function createPage(): HTMLElement[] {
     void check();
   });
   form.addEventListener("input", keepDraft);
-  // A refusal is about the call that was checked, not the one being written.
-  form.addEventListener("input", () => result.querySelector(".refusal") !== null && fill(result));
+  // A refusal or an error is about the call that was checked, not the one being
+  // written. A payment link stays: its call is still valid.
+  form.addEventListener("input", () => {
+    if (submit.getAttribute("aria-busy") !== "true" && result.querySelector("#payment-link") === null) fill(result);
+  });
   form.addEventListener("change", refresh);
   refund.control.addEventListener("input", refreshRefund);
   target.control.addEventListener("change", () => void readTarget(false));
@@ -418,7 +421,7 @@ export function createPage(): HTMLElement[] {
         h(
           "ul",
           { class: "plain-list" },
-          h("li", {}, "The wallet must be able to send to a contract address (C…). One that only makes classic payments cannot, exchanges included."),
+          h("li", {}, "The wallet must be able to send to a contract address (C…). One that only makes classic payments cannot. We tested no exchange."),
           h("li", {}, "If the full call is lost, the money of its address is stuck: keep the payment link."),
           h("li", {}, "A contract can change its behavior after the check."),
         ),
