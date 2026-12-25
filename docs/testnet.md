@@ -32,7 +32,7 @@ Nothing is lost. Since protocol 23 the network restores the archived entries tha
 
 How this was checked:
 - on testnet: a paid address whose call uses a contract archived for lack of use was triggered by the SDK without any special step, and [this transaction](https://stellar.expert/explorer/testnet/tx/25452ec84d482762a01f46e2ba542fb4c1977bf76731a3ac76d5a392fae387df) restored that contract and its code;
-- in the [tests of the factory](../soroban/factory/src/test.rs), whose host restores entries as the network does: a payment left until the relay's code, the factory and the balance are all archived runs before the date and is refunded after it, and a relay archived after its call remembers it.
+- in the [tests of the factory](../soroban/factory/src/test/once.rs), whose host restores entries as the network does: a payment left until the relay's code, the factory and the balance are all archived runs before the date and is refunded after it, and a relay archived after its call remembers it.
 
 An address of ours that was really archived on testnet could not be tried: they are all less than seven days old.
 
