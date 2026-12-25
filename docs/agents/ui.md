@@ -4,17 +4,18 @@ Read when your task builds or changes anything a user sees: pages, components, f
 
 ## Skills to use
 
-If these Claude Code plugins are installed, load the matching skill before writing UI code, and follow it:
+**Mandatory, by default, for every UI task.** Load the matching skills with the Skill tool before writing UI code, and follow them. Names are prefixed by their plugin: `vectorlab-ux-skills:<skill>` and `ui-ux-behaves:<skill>`.
 
 | Plugin | Skill | When |
 |---|---|---|
 | VectorLab UI/UX Skills | `defaults`, `anti-slop` | every UI task, first |
 | VectorLab UI/UX Skills | `page-patterns`, `spacing`, `typography`, `surfaces`, `colour-palette` | new pages, layout or visual changes |
 | VectorLab UI/UX Skills | `forms`, `errors`, `empty-states`, `loaders`, `labels`, `verbs` | forms, states and copy |
-| VectorLab UI/UX Skills | `keyboard`, `icon-buttons`, `motion`, `reduced-motion`, `viewports` | interaction, animation, responsiveness |
-| UI/UX Behaves | `ui-ux` plus the one for the component (`ui-ux-form`, `ui-ux-table`, `ui-ux-dialog`, `ui-ux-tabs`, `ui-ux-date`, `ui-ux-chart`) | every screen state the task adds |
+| VectorLab UI/UX Skills | `keyboard`, `icon-buttons`, `motion`, `transitions`, `reduced-motion`, `viewports` | interaction, animation, responsiveness |
+| UI/UX Behaves | `ui-ux` plus the one for the component (`ui-ux-form`, `ui-ux-table`, `ui-ux-dialog`, `ui-ux-tabs`, `ui-ux-date`, `ui-ux-chart`, `ui-ux-active` for user actions, `ui-ux-passive` for system feedback) | every screen state the task adds |
+| VectorLab UI/UX Skills | `ux-audit` | before opening the pull request |
 
-If they are not installed, apply the rules below; they are the minimum either way.
+Only if a plugin is missing from the session's skill list, say so in the PR body and apply the rules below; they are the minimum either way.
 
 ## Rules
 
@@ -29,4 +30,4 @@ If they are not installed, apply the rules below; they are the minimum either wa
 
 ## Before opening the pull request
 
-Open the changed screens in a browser at mobile and desktop widths, go through each state, and say in the PR body what you checked.
+Open the changed screens in a browser at mobile and desktop widths, go through each state, run `vectorlab-ux-skills:ux-audit` and fix what it finds, then say in the PR body which UI skills you used and what you checked.
