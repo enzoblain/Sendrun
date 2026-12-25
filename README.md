@@ -2,11 +2,11 @@
 
 > Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
-An example: a small shop takes payments through an invoice contract that is already deployed. A client sends it 25 XLM from the Send screen of their wallet. The money arrives, but the invoice stays open until the shop's server reports the payment with its key. **If that server is down, the client has paid and the contract does not know.**
+An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract from the Send screen of a wallet. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. **If that server is down, the client has paid and the contract does not know.**
 
-With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with any call open to anyone, and the target contract is not modified.
+With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 
-Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen.
+Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen that accepts contract addresses.
 
 **Try it: <https://enzoblain.github.io/Sendrun/>** (Stellar testnet, no wallet needed)
 
