@@ -63,7 +63,7 @@ The [web app](docs/web.md) is a static page with no server: the whole call is in
 npm run demo
 ```
 
-From the root of a clean clone, with Node 22.18+ and nothing else: no key, wallet, Rust or Stellar CLI. It installs what it needs inside the repository, makes throwaway testnet accounts, and takes about a minute and a half the first time. The last line is `PASS` or `FAIL`. If a contract of another team is gone, it says so and uses our own sample. Details: [docs/demo.md](docs/demo.md).
+From the root of a clean clone, with Node 22.18+ and nothing else: no key, wallet, Rust or Stellar CLI. It installs what it needs inside the repository, makes throwaway testnet accounts, and takes about a minute, plus the first installation. The last line is `PASS` or `FAIL`. If a contract of another team is gone, it says so and uses our own sample. Details: [docs/demo.md](docs/demo.md).
 
 ### Prerequisites
 

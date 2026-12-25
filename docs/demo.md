@@ -21,7 +21,7 @@ It makes nine throwaway accounts whose keys only live in the process, then plays
 
 After each case, the demo asks the paid contract itself whether the bill is paid, and checks that nothing is left at the address.
 
-**Result.** The last line is `PASS` or `FAIL`, and the exit code is 0 only when every case passed. The demo takes about a minute, plus the first installation (about 10 seconds here, up to a minute on a slow connection). It gives up after 5 minutes, and the installation after 5 more.
+**Result.** The last line is `PASS` or `FAIL`, and the exit code is 0 only when every case passed. The demo takes about a minute, plus the first installation (a few seconds on a fast connection). It gives up after 5 minutes, and the installation after 5 more.
 
 **When a server fails**, the request is tried five times, and each failure names the server. A transaction whose result is unknown is looked up on the chain before another is built, so nothing is paid twice. `STELLAR_RPC_URL=https://... npm run demo` uses another testnet RPC server.
 
