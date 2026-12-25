@@ -160,6 +160,9 @@ export async function readHoldings(address: string): Promise<Holdings> {
   return { exists: xlm !== undefined, xlm: xlm ?? 0n, ...(usdc !== undefined && { usdc }) };
 }
 
+/** Stroops. Transactions of this page cost far less than 1 XLM. */
+const MOST_FEE = 50_000_000n;
+
 /**
  * Signs with the account in use, which must be `signer`.
  *
@@ -169,6 +172,8 @@ export async function readHoldings(address: string): Promise<Holdings> {
 export async function sign(transaction: Transaction, signer: string): Promise<Transaction> {
   if (current?.kind === "wallet") await refreshWallet();
   if (current?.address !== signer) throw new AccountError("The account changed", "Nothing was sent. Check the account shown at the top, then try again.");
+  // The server sets most of the fee: a false one must not be signed.
+  if (BigInt(transaction.fee) > MOST_FEE) throw new AccountError("The network fee is far too high", "The server asked for more than 5 XLM. Nothing was sent. Try again later, or use another network connection.");
   if (current.kind === "test") {
     transaction.sign(testKeys!);
     return transaction;

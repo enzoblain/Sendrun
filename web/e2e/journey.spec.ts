@@ -67,7 +67,7 @@ for (const { symbol, invoice, amount } of [
     // Nothing invites a second payment.
     await expect(page.locator("#paid-address")).toHaveCount(0);
     await page.getByRole("button", { name: "Trigger the call" }).click();
-    await expect(page.getByRole("heading", { name: "Call made", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Invoice ${invoice} is paid` })).toBeVisible();
     await expect(page.getByRole("main").getByText(/The sample contract now records .* for this invoice/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Payment received" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Call made" })).toBeVisible();
@@ -75,8 +75,12 @@ for (const { symbol, invoice, amount } of [
 
     // Everything needed is in the link: a reload finds the same address.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Call made", exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByText("Do not pay: this address needs no more money")).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Invoice ${invoice} is paid` })).toBeVisible();
+    await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toBeVisible();
+    // The warnings are kept, folded: the call is over.
+    await expect(page.getByText("UNKNOWN_TARGET")).toBeHidden();
+    await page.getByText("Show the checks of the call").click();
+    await expect(page.getByText("UNKNOWN_TARGET")).toBeVisible();
     await expect(page.locator("#paid-address")).toHaveCount(0);
     await checkPage(page);
     await world.finish(page);
@@ -87,11 +91,14 @@ test("a visitor without a wallet gets an address in one click", async ({ page })
   const world = await open(page, "trial");
   await page.getByLabel("Invoice number").fill("42004");
   await setDate(page, minute(world.now + 7 * DAY));
+  // Left from an earlier visit: the trial must not refund a stranger.
+  await page.getByLabel("Refund address").fill("GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H");
   await page.getByRole("button", { name: "Try it with a test account" }).click();
   await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeFocused();
   await expect(page.locator(".notice.bad")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open the payment page" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Try it with a test account" })).toBeHidden();
+  await expect(page.getByLabel("Refund address")).not.toHaveValue(/^GBRPY/);
   await world.finish(page);
 });
 

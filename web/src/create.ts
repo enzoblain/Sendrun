@@ -5,7 +5,7 @@ import { actionButton, busy, copyButton, fill, focusOn, h, outside } from "./dom
 import { field, input, select, type Field } from "./field.ts";
 import { argField, isAddress, PERIODS, readArg, readUntil, readValue, typeHint, type ArgField, type Source } from "./form.ts";
 import { sendrun, TOKENS, transactionUrl, XLM } from "./network.ts";
-import { findings, notice, showError, slowNotice } from "./notice.ts";
+import { findings, notice, showError, slowNotice, slowSteps, WALLET } from "./notice.ts";
 import { send } from "./send.ts";
 import { SAMPLE_CONTRACT, SAMPLES } from "./samples.ts";
 import { readDraft, saveCall, savedCall, savedCalls, saveDraft, type Draft } from "./store.ts";
@@ -302,7 +302,7 @@ export function createPage(): HTMLElement[] {
   }
 
   /** For a visitor without a wallet: from nothing to an address in one click. */
-  const trialError = h("div", { role: "status" });
+  const trialMessage = h("div", { role: "status" });
   const trial = h(
     "div",
     { class: "stack" },
@@ -312,27 +312,38 @@ export function createPage(): HTMLElement[] {
       actionButton(
         "Try it with a test account",
         async (say) => {
-          fill(trialError);
-          say("Asking the faucet…");
+          fill(trialMessage);
+          const steps = slowSteps(trialMessage, say);
+          steps.say("Asking the faucet…");
+          let kept = true;
           try {
-            if (!useTestAccount()) await createTestAccount();
+            if (!useTestAccount()) ({ kept } = await createTestAccount());
           } catch (error) {
-            showError(trialError, error);
+            showError(trialMessage, error);
             return;
+          } finally {
+            steps.stop();
           }
+          // An address left from an earlier visit would refund someone else.
+          refund.control.value = account()!.address;
+          refund.fail();
+          keepDraft();
+          refreshRefund();
           if (own.checked) target.control.focus();
           else await check();
+          if (!kept) (result.querySelector("h2") ?? trial).after(notice("warn", "This browser does not keep data", "The test account disappears when you close or reload this page."));
           setTimeout(refreshTrial);
         },
-        "secondary",
       ),
     ),
     h("p", { class: "hint" }, "No wallet needed: a throwaway key kept in this browser, with free test money. It fills in the refund address, then creates the address."),
-    trialError,
+    trialMessage,
   );
   const refreshTrial = (): void => {
     // Not while it runs: its button says what is going on.
     trial.hidden = account() !== undefined && trial.querySelector("[aria-busy=true]") === null;
+    // One main button at a time.
+    submit.className = trial.hidden ? "primary" : "secondary";
   };
 
   const discard = notice(
@@ -383,7 +394,7 @@ export function createPage(): HTMLElement[] {
   const list = h("div", { class: "stack" }, ...savedList());
   return [
     h("h1", {}, "Turn a contract call into a Stellar address"),
-    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it, so a payment cannot say which invoice it is for. Sendrun gives each call its own address: any wallet can pay it, then anyone can trigger the call or, after the date, the refund."),
+    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it, so a payment cannot say which invoice it is for. Sendrun gives each call its own address: any wallet that can send to a contract address can pay it, then anyone can trigger the call or, after the date, the refund."),
     trial,
     h(
       "div",
@@ -425,14 +436,7 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
   const announceButton = actionButton(
     "Announce the call",
     async (say) => {
-      try {
-        const hash = await announceCall(call, address, say);
-        if (hash === undefined) return;
-        fill(announcing, notice("good", "The call is announced", outside(transactionUrl(hash), "View the transaction")));
-        announceButton.hidden = true;
-      } catch (error) {
-        showError(announcing, error);
-      }
+      announceButton.hidden = (await announceCall(call, address, say, announcing)) !== undefined;
     },
     "secondary",
   );
@@ -461,24 +465,34 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
 }
 
 /**
- * Publishes a call, for watchers. Undefined if there is no account yet: the
- * panel to choose one is open.
+ * Publishes a call, for watchers, and writes the result in `region`. Undefined
+ * if it failed, or if there is no account yet: the panel to choose one is open.
  */
-export async function announceCall(call: Call, address: string, say: (text: string) => void): Promise<string | undefined> {
+export async function announceCall(call: Call, address: string, say: (text: string) => void, region: HTMLElement): Promise<string | undefined> {
   const me = account();
   if (!me) {
     openAccount("Announcing needs an account to pay the network fee.");
     return undefined;
   }
-  say("Preparing…");
-  const { transaction } = await sendrun.buildAnnounce(call, me.address);
-  say(me.kind === "wallet" ? "Waiting for the wallet…" : "Sending…");
-  const signed = await sign(transaction, me.address);
-  say("Sending…");
-  const hash = await send(signed);
-  const known = savedCall(address);
-  if (known) saveCall({ ...known, announced: hash });
-  return hash;
+  fill(region);
+  const steps = slowSteps(region, say);
+  try {
+    steps.say("Preparing…");
+    const { transaction } = await sendrun.buildAnnounce(call, me.address);
+    steps.say(me.kind === "wallet" ? WALLET : "Signing…");
+    const signed = await sign(transaction, me.address);
+    steps.say("Sending…");
+    const hash = await send(signed);
+    const known = savedCall(address);
+    if (known) saveCall({ ...known, announced: hash });
+    steps.stop();
+    fill(region, notice("good", "The call is announced", outside(transactionUrl(hash), "View the transaction")));
+    return hash;
+  } catch (error) {
+    steps.stop();
+    showError(region, error);
+    return undefined;
+  }
 }
 
 function downloadButton(link: string, address: string): HTMLElement {

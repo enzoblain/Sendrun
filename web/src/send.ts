@@ -32,16 +32,21 @@ export async function send(transaction: Transaction): Promise<string> {
   }
 }
 
+/** Seconds during which a transaction can land, at the very most: they are made for two minutes. */
+const LIFETIME = 600;
+
 /**
  * Asks the chain what became of a transaction. `never` is certain: it is not
- * there, and the time during which it could land has passed.
+ * there, and the time during which it could land has passed. `forgotten` is
+ * not: the server no longer keeps the ledgers of that time.
  */
-export async function lookUp({ hash, expires }: Sent): Promise<"landed" | "failed" | "never" | "unknown"> {
+export async function lookUp({ hash, expires }: Sent): Promise<"landed" | "failed" | "never" | "forgotten" | "unknown"> {
   try {
     const answer = await server.getTransaction(hash);
     if (answer.status === "SUCCESS") return "landed";
     if (answer.status === "FAILED") return "failed";
-    return Number(answer.latestLedgerCloseTime) > expires ? "never" : "unknown";
+    if (Number(answer.latestLedgerCloseTime) <= expires) return "unknown";
+    return Number(answer.oldestLedgerCloseTime) < expires - LIFETIME ? "never" : "forgotten";
   } catch {
     return "unknown";
   }

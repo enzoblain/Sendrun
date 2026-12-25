@@ -13,7 +13,7 @@ import {
 } from "./account.ts";
 import { actionButton, copyButton, fill, h, outside } from "./dom.ts";
 import { USDC, XLM } from "./network.ts";
-import { notice, showError } from "./notice.ts";
+import { notice, showError, slowSteps, WALLET } from "./notice.ts";
 import { readTestKey } from "./store.ts";
 import { money, shorten, strangerName } from "./text.ts";
 
@@ -51,21 +51,28 @@ export function mountAccount(place: HTMLElement): void {
   fill(place, button);
 }
 
-/** Runs an action of the panel and shows its error there. */
-const attempt = (label: string, doing: string, action: () => Promise<void>, kind = "primary") =>
-  actionButton(
+/** A button of the panel, with its error right below. */
+function attempt(label: string, doing: string, action: () => Promise<void>, kind = "primary"): HTMLElement {
+  const outcome = h("div", { role: "status" });
+  const button = actionButton(
     label,
     async (say) => {
       fill(message);
-      say(doing);
+      fill(outcome);
+      const steps = slowSteps(outcome, say);
+      steps.say(doing);
       try {
         await action();
       } catch (error) {
-        showError(message, error);
+        showError(outcome, error);
+      } finally {
+        steps.stop();
       }
     },
     kind,
   );
+  return h("div", { class: "stack" }, h("div", { class: "actions" }, button), outcome);
+}
 
 function render(): void {
   const me = account();
@@ -81,7 +88,7 @@ function choices(): HTMLElement[] {
       {},
       h("h3", {}, "Browser wallet"),
       h("p", {}, "Varial (formerly Freighter), set to Test Net. ", outside("https://varialwallet.com/", "Get the extension")),
-      attempt("Connect wallet", "Waiting for the wallet…", async () => {
+      attempt("Connect wallet", WALLET, async () => {
         await connectWallet();
         const me = account();
         if (!me?.wrongNetwork && !me?.networkUnread) dialog.close();

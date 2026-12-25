@@ -24,7 +24,7 @@ The call is in the link after `#`, which browsers do not send to the server. The
 
 **One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
 
-**Unknown result.** When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. A payment in that state is remembered across a reload.
+**Late or unknown result.** When a transaction landed but the server does not show it yet, the page says so and does not offer it again meanwhile. When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. If the server no longer keeps the ledgers of that time, the page says that it cannot tell, and links to the explorer. A payment in that state is remembered across a reload.
 
 ## Wallets
 
@@ -40,23 +40,24 @@ A wallet on another network is detected, and the page explains how to switch. If
 - GitHub Pages cannot send headers, so the policy is in a `meta` tag, which cannot forbid framing. The page refuses to work inside a frame instead.
 - Before sending, the page checks that a signed transaction is the one it asked for.
 - The address shown and paid is computed in the browser from the link. If the server gives another one, the page hides the payment and says not to pay.
+- It does the same for a balance that cannot be true, such as a negative one: the amount asked never exceeds the one in the link. A network fee above 5 XLM is not signed.
 - Only the contracts of the real XLM and USDC are shown by name. Any other token is "an unknown token" with its contract ID, next to every amount, and with a warning in the payment step. The name it gives itself is quoted once, cleaned and cut to 12 characters. If it declares an absurd number of decimals, amounts are in raw units.
-- XLM or USDC sent by mistake to an address that expects another token is detected, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
-- An accepted call says nothing about who made the link, and `UNKNOWN_TARGET` is always shown.
+- XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
+- An accepted call says nothing about who made the link, and `UNKNOWN_TARGET` is always shown, even for the sample contract, which is named as such. Once the call is made, the checks are folded.
 
 ## Limits
 
 - The form makes one-time calls of one step. Permanent addresses and calls of several steps are shown and can be paid from a link, but not created here.
 - The form uses a random salt: if the link is lost, the call cannot be rebuilt.
 - XLM and USDC only in the form.
-- Money sent by mistake is only looked for in XLM and USDC. Another token can be taken back with the [SDK](sdk.md).
+- Money in another token is only looked for in XLM and USDC. Another token can be taken back with the [SDK](sdk.md).
 - The sample contract keeps one total per invoice number, and anyone can pay any number.
 - The public RPC server is the only one used. When it is down, the page says so, and only what is in the link can be read.
 - Testnet only. The contracts have not been audited.
 
 ## Tests
 
-`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
+`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, the balance or the fee, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
 
 The network is replayed from `web/e2e/recordings/`; a request that was not recorded fails. `npm run e2e:record` plays the same tests on testnet, prints the transactions and rewrites the recordings. The test keys follow the name and time of each recording, so they are public.
 

@@ -23,6 +23,16 @@ export interface Standing {
 }
 
 /**
+ * False for a state that the factory cannot give: it calls an address open
+ * below the amount of the call, and ready from there on.
+ */
+export function isPossible(call: Call, { status, balance }: CallState): boolean {
+  if (balance < 0n) return false;
+  if (status === "open") return balance < call.amount;
+  return status !== "ready" || balance >= call.amount;
+}
+
+/**
  * @param me the account in use, which may be the refund account
  */
 export function standing(call: Call, { status, balance }: CallState, token: Unit, me?: string): Standing {

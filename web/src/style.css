@@ -297,6 +297,7 @@ main > * {
   padding-left: 20px;
   display: grid;
   gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 .rows {

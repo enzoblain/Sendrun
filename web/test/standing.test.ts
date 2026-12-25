@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_END, TESTNET, type Call, type CallState } from "sendrun";
-import { isSettled, standing } from "../src/standing.ts";
+import { isPossible, isSettled, standing } from "../src/standing.ts";
 
 const { XLM } = TESTNET.tokens;
 const refund = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
@@ -16,6 +16,15 @@ test("only an open address, or a permanent one, asks for money", () => {
     for (const balance of [0n, 50_000_000n]) assert.equal(standing(call, state(status, balance), XLM).toPay, undefined, `${status} ${balance}`);
   }
   assert.equal(standing({ ...call, once: false }, state("ready", 50_000_000n), XLM).toPay, 50_000_000n);
+});
+
+test("a balance that the factory cannot give is not a state to pay from", () => {
+  assert.equal(isPossible(call, state("open", 0n)), true);
+  assert.equal(isPossible(call, state("open", 49_999_999n)), true);
+  assert.equal(isPossible(call, state("ready", 60_000_000n)), true);
+  assert.equal(isPossible(call, state("open", 50_000_000n)), false);
+  assert.equal(isPossible(call, state("ready", 49_999_999n)), false);
+  for (const status of ["open", "ready", "done", "expired"] as const) assert.equal(isPossible(call, state(status, -1n)), false, status);
 });
 
 test("anyone can trigger the call or the refund, whatever their account", () => {

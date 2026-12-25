@@ -21,10 +21,10 @@ import { field, input } from "./field.ts";
 import { isAddress } from "./form.ts";
 import { readHistory, type Happening } from "./history.ts";
 import { contractUrl, sendrun, server, TOKENS, transactionUrl } from "./network.ts";
-import { findings, notice, showError, skeleton, slowNotice } from "./notice.ts";
+import { findings, notice, showError, skeleton, slowNotice, slowSteps, WALLET } from "./notice.ts";
 import { SAMPLE_CONTRACT } from "./samples.ts";
 import { lookUp, send, sentOf, type Sent } from "./send.ts";
-import { isSettled, standing, type Move } from "./standing.ts";
+import { isPossible, isSettled, standing, type Move, type Standing } from "./standing.ts";
 import { readSent, saveCall, savedCall, saveSent } from "./store.ts";
 import { AccountError, dateText, isKnownToken, money, ResultUnknown, shorten, strangerName, type Unit } from "./text.ts";
 
@@ -38,14 +38,21 @@ const MOST_DECIMALS = 38;
 interface Action {
   readonly kind: "pay" | "move";
   readonly reason: string;
+  /** Where its result is written, next to its button. */
+  readonly message: HTMLElement;
+  /** Said once it is made, when nothing else on the page would show it. */
+  readonly done?: string;
   /** Makes the transaction to sign. */
   readonly build: (me: string) => Promise<{ readonly transaction: Transaction }>;
   /** True once the address shows the result, whoever got it there. */
   readonly reached: () => boolean;
 }
 
-/** A transaction sent from here whose result is not known. */
+/** A transaction sent from here whose result does not show yet. */
 interface Pending {
+  /** The network made it: only the state is late. */
+  readonly landed?: true;
+  readonly message: HTMLElement;
   readonly sent: Sent;
   readonly kind: Action["kind"];
   readonly reached: () => boolean;
@@ -90,6 +97,8 @@ class PaymentPage {
   readonly #terms = h("div", {});
   readonly #statusMessage = h("div", { role: "status" });
   readonly #payMessage = h("div", { role: "status" });
+  readonly #strayMessage = h("div", { role: "status" });
+  readonly #announceMessage = h("div", { role: "status" });
   readonly #stale = h("p", { class: "hint", role: "status" });
   readonly #check = h("section", { class: "stack", "aria-label": "Check" });
   readonly #what = h("div", { class: "stack" });
@@ -100,8 +109,11 @@ class PaymentPage {
   /** Name that an unknown token gives itself. */
   #claimed = "";
   #state: CallState | undefined;
-  /** The server gave another address for this call: nothing it says counts. */
-  #mismatch: string | undefined;
+  /** The server gave an answer that cannot be true: nothing it says counts. */
+  #distrusted = false;
+  #stopSlow = (): void => undefined;
+  /** Announced from this page, even if the browser keeps nothing. */
+  #announced = false;
   #strays: readonly Stray[] = [];
   #readings = 0;
   #review: Verification | undefined;
@@ -130,7 +142,7 @@ class PaymentPage {
       // The check says why.
     }
     const sent = this.#address === undefined ? undefined : readSent(this.#address);
-    if (sent) this.#pending = { sent, kind: "pay", reached: () => this.#owed() === undefined };
+    if (sent) this.#pending = { sent, kind: "pay", message: this.#payMessage, reached: () => this.#owed() === undefined };
   }
 
   elements(back: HTMLElement): HTMLElement[] {
@@ -243,38 +255,50 @@ class PaymentPage {
 
   // ---- State of the address
 
-  /** @throws SendrunError `ADDRESS_MISMATCH` if the server answers for another address */
+  /** @throws SendrunError `NETWORK` if the answer cannot be true: the page then stops */
   async #fetchState(): Promise<CallState> {
     const state = await sendrun.readState(this.#call);
-    if (state.address !== this.#address) throw new SendrunError("ADDRESS_MISMATCH", `The server gives ${state.address} for this call instead of ${this.#address}`);
+    if (this.#isFalse(state)) throw new SendrunError("NETWORK", "The server gave an impossible answer");
     return state;
   }
 
+  /** What is paid depends on this state: the link alone tells if it can be true. */
+  #isFalse(state: CallState): boolean {
+    if (state.address !== this.#address) {
+      this.#distrust("a wrong address", `It gives ${state.address} for this call instead of ${this.#address}, computed on this page from the link.`);
+    } else if (!isPossible(this.#call, state)) {
+      this.#distrust("an impossible balance", `It says that the address is "${state.status}" and holds ${state.balance} raw units, for a call of ${this.#call.amount}.`);
+    } else return false;
+    return true;
+  }
+
   async #readState(): Promise<void> {
-    if (this.#mismatch !== undefined) return;
+    if (this.#distrusted) return;
     try {
       const [state] = await Promise.all([this.#fetchState(), this.#readStrays()]);
       this.#stale.textContent = "";
       this.#take(state);
     } catch (error) {
-      if (error instanceof SendrunError && error.code === "ADDRESS_MISMATCH") this.#distrust(error.message);
-      else if (this.#state) this.#stale.textContent = "The testnet server is not answering, so this may be out of date. Trying again…";
+      if (this.#distrusted) return;
+      if (this.#state) this.#stale.textContent = "The testnet server is not answering, so this may be out of date. Trying again…";
       else showError(this.#status, error, actionButton("Read it again", () => this.#readState(), "secondary"));
     }
   }
 
-  /** A server that gives another address lies or is broken: stop everything. */
-  #distrust(reason: string): void {
-    this.#mismatch = reason;
+  /** Such a server lies or is broken: stop everything. */
+  #distrust(what: string, reason: string): void {
+    const title = `Do not pay: the server gave ${what}`;
+    this.#distrusted = true;
+    this.#stopSlow();
     this.#state = undefined;
     fill(this.#pay);
     fill(this.#check);
     fill(
       this.#status,
-      h("h2", {}, "Do not pay: the server gave a wrong address"),
-      notice("bad", "Its answers cannot be trusted", reason, "The address computed on this page from the link does not match. Reload the page later, or use another network connection."),
+      h("h2", {}, title),
+      notice("bad", "Its answers cannot be trusted", reason, "Reload the page later, or use another network connection."),
     );
-    announce("Do not pay: the server gave a wrong address");
+    announce(title);
   }
 
   /** Looks for XLM or USDC sent by mistake to an address that expects another token. */
@@ -290,9 +314,9 @@ class PaymentPage {
     const before = this.#state;
     this.#state = state;
     // The money is there, whoever sent it: nothing is left to look up.
-    if (this.#pending?.reached()) this.#forget(this.#pending.kind === "pay" ? this.#payMessage : this.#statusMessage);
+    if (this.#pending?.reached()) this.#forget();
     if (before && (before.balance !== state.balance || before.status !== state.status)) {
-      announce(standing(this.#call, state, this.#token!).title);
+      announce(this.#headline(standing(this.#call, state, this.#token!)));
       // An earlier failure says nothing about the new state.
       if (!this.#acting) fill(this.#statusMessage);
       if (!this.#acting) fill(this.#payMessage);
@@ -306,7 +330,7 @@ class PaymentPage {
 
   /** Draws all that depends on the state, unless a transaction is on its way. */
   #draw(): void {
-    if (this.#acting || this.#mismatch !== undefined || !this.#state) return;
+    if (this.#acting || this.#distrusted || !this.#state) return;
     this.#showTitle();
     this.#showStatus();
     if (this.#review) this.#showReview(this.#review);
@@ -315,7 +339,7 @@ class PaymentPage {
 
   /** Reads again every few seconds, except while nobody looks. */
   async #follow(): Promise<void> {
-    while (!this.#signal.aborted && this.#mismatch === undefined) {
+    while (!this.#signal.aborted && !this.#distrusted) {
       if (this.#pending && !this.#acting) await this.#resolve();
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       if (this.#signal.aborted) return;
@@ -341,37 +365,45 @@ class PaymentPage {
     return result;
   }
 
+  /** What the visitor came for, when the sample contract can prove it. */
+  #headline({ tone, title }: Standing): string {
+    const invoice = this.#invoice();
+    return tone === "done" && this.#state!.balance === 0n && invoice !== undefined ? `Invoice ${invoice} is paid` : title;
+  }
+
   #showStatus(): void {
-    if (!this.#state || !this.#token || this.#acting || this.#mismatch !== undefined) return;
+    if (!this.#state || !this.#token || this.#acting || this.#distrusted) return;
     const me = account()?.address;
     const view = standing(this.#call, this.#state, this.#token, me);
     const waiting = this.#pending?.kind === "move";
-    const announced = savedCall(this.#address!)?.announced;
+    const announced = this.#announced || savedCall(this.#address!)?.announced !== undefined;
     const strays = this.#strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const shown = JSON.stringify([view.title, view.text, view.moves, this.#history, String(this.#recorded), announced, strays, me, waiting]);
+    const shown = JSON.stringify([view.title, view.text, view.moves, this.#history, String(this.#recorded), announced, strays, me, waiting, this.#pending?.landed]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
-    const heading = h("h2", {}, view.title);
+    const heading = h("h2", {}, this.#headline(view));
+    const proof = this.#state.status === "done" ? this.#history.findLast(({ kind }) => kind === "ran") : undefined;
     const moves = waiting ? [] : view.moves;
     refill(
       this.#status,
       heading,
       // The sentence at the top already says what happens without a payment.
-      h("div", { class: `standing ${view.tone}` }, heading, (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
+      h("div", { class: `standing ${view.tone}` }, heading, proof && h("p", {}, outside(transactionUrl(proof.hash), "View the transaction that made the call")), (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
       this.#recorded !== undefined && h("p", {}, `The sample contract now records ${money(this.#recorded, this.#token)} for this invoice.`),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       this.#statusMessage,
       ...(waiting ? [] : this.#strays.map((stray) => this.#strayNotice(stray))),
+      this.#strayMessage,
       this.#history.length > 0 && this.#historyList(),
       (this.#history.length > 0 || this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, outside(contractUrl(this.#address!), "View the address in the explorer")),
       this.#stale,
     );
     const useful = this.#state.status === "open" || this.#state.status === "ready";
-    fill(this.#announcing, useful && announced === undefined && this.#announceOffer());
+    refill(this.#announcing, this.#announceMessage, useful && !announced && this.#announceOffer(), this.#announceMessage);
   }
 
-  /** Money that the call cannot use: its refund address can take it back. */
+  /** Money in another token than the payment: its refund address can take it back. */
   #strayNotice({ token, balance }: Stray): HTMLElement {
     const { refund } = this.#call;
     const held = money(balance, token);
@@ -379,10 +411,10 @@ class PaymentPage {
     const isContract = refund.startsWith("C");
     return notice(
       "warn",
-      `${held} came by mistake`,
+      `The address also holds ${held}`,
       isContract
-        ? "The call does not use this token. The refund address is a contract: it has to take this money back itself."
-        : `The call does not use this token. Only the refund address, ${shorten(refund)}, can take it back.`,
+        ? "This is not what the link asks for, so it does not count as the payment. The refund address is a contract: it has to take this money back itself."
+        : `This is not what the link asks for, so it does not count as the payment. Only the refund address, ${shorten(refund)}, can take it back.`,
       !isContract &&
         h(
           "div",
@@ -410,8 +442,10 @@ class PaymentPage {
     const button = actionButton(
       label,
       (say) =>
-        this.#act(say, this.#statusMessage, {
+        this.#act(say, {
           kind: "move",
+          message: token === undefined ? this.#statusMessage : this.#strayMessage,
+          ...(token !== undefined && { done: "The money was taken back" }),
           reason: "This needs an account to pay the small network fee. It can be anyone's.",
           build: async (me) => {
             if (kind === "take") return sendrun.buildTake(this.#call, token);
@@ -433,42 +467,51 @@ class PaymentPage {
       "Announce the call",
       async (say) => {
         if (this.#acting) return;
-        this.#acting = true;
-        fill(this.#statusMessage);
+        this.#lock();
         try {
-          await announceCall(this.#call, this.#address!, say);
-        } catch (error) {
-          showError(this.#statusMessage, error);
+          if ((await announceCall(this.#call, this.#address!, say, this.#announceMessage)) !== undefined) this.#announced = true;
         } finally {
-          this.#acting = false;
-          this.#draw();
+          this.#unlock();
         }
       },
       "secondary",
     );
+    button.dataset.key = "announce";
     return h("div", { class: "actions between" }, h("p", { class: "hint" }, "Not announced from this browser: a watcher only finds announced calls."), button);
+  }
+
+  /** Nothing else can start, and no button is drawn again, until `#unlock`. */
+  #lock(): void {
+    this.#acting = true;
+    for (const button of document.querySelectorAll("main [data-key]")) button.setAttribute("aria-disabled", "true");
+  }
+
+  #unlock(): void {
+    this.#acting = false;
+    this.#shownStatus = "";
+    this.#shownPay = "";
+    this.#draw();
   }
 
   /**
    * Builds, signs and sends one transaction. The buttons stay as they are until
    * its result is known, and nothing else can start meanwhile.
    */
-  async #act(say: (text: string) => void, message: HTMLElement, { kind, reason, build, reached }: Action): Promise<void> {
+  async #act(tell: (text: string) => void, { kind, reason, message, done, build, reached }: Action): Promise<void> {
     if (this.#acting || this.#pending) return;
     const me = account();
     if (!me) {
       openAccount(reason);
       return;
     }
-    this.#acting = true;
-    for (const button of document.querySelectorAll("main [data-key]")) button.setAttribute("aria-disabled", "true");
-    fill(this.#statusMessage);
-    fill(this.#payMessage);
+    this.#lock();
+    for (const region of [this.#statusMessage, this.#payMessage, this.#strayMessage]) fill(region);
     const address = this.#address!;
+    const { say, stop } = slowSteps(message, tell);
     try {
       say("Preparing…");
       const { transaction } = await build(me.address);
-      say(me.kind === "wallet" ? "Waiting for the wallet…" : "Signing…");
+      say(me.kind === "wallet" ? WALLET : "Signing…");
       const signed = await sign(transaction, me.address);
       const sent = sentOf(signed);
       say("Sending…");
@@ -477,22 +520,30 @@ class PaymentPage {
       try {
         await send(signed);
       } catch (error) {
-        if (error instanceof ResultUnknown) this.#pending = { sent, kind, reached };
+        if (error instanceof ResultUnknown) this.#pending = { sent, kind, message, reached };
+        else if (kind === "pay") saveSent(address, null);
         throw error;
-      } finally {
-        if (kind === "pay" && !this.#pending) saveSent(address, null);
       }
+      stop();
       await this.#settle(reached);
+      if (!this.#state) return;
+      if (!reached()) {
+        // The network has it, this server does not show it yet.
+        this.#pending = { sent, kind, message, reached, landed: true };
+        return;
+      }
+      if (kind === "pay") saveSent(address, null);
+      if (done !== undefined) fill(message, notice("good", done, outside(transactionUrl(sent.hash), "View the transaction")));
     } catch (error) {
+      stop();
       await this.#settle(reached, 1);
       // Whoever comes first wins: losing that race is not a failure.
-      if (this.#state && reached()) this.#forget(message, notice("info", "Already done", kind === "pay" ? "The address has received the full amount. Nothing more to pay." : "The result is shown above. Nothing more to do."));
-      else if (!this.#pending) showError(message, error);
+      if (this.#state && reached()) {
+        this.#forget();
+        fill(message, notice("info", "Already done", kind === "pay" ? "The address has received the full amount. Nothing more to pay." : "The result is shown above. Nothing more to do."));
+      } else if (!this.#pending) showError(message, error);
     } finally {
-      this.#acting = false;
-      this.#shownStatus = "";
-      this.#shownPay = "";
-      this.#draw();
+      this.#unlock();
     }
   }
 
@@ -507,10 +558,11 @@ class PaymentPage {
   }
 
   /** Stops waiting for a transaction, and says why. */
-  #forget(message: HTMLElement, ...content: HTMLElement[]): void {
-    if (this.#pending?.kind === "pay") saveSent(this.#address!, null);
+  #forget(...content: HTMLElement[]): void {
+    if (!this.#pending) return;
+    if (this.#pending.kind === "pay") saveSent(this.#address!, null);
+    fill(this.#pending.message, ...content);
     this.#pending = undefined;
-    fill(message, ...content);
   }
 
   /** Learns from the chain what became of a transaction without an answer. */
@@ -518,16 +570,20 @@ class PaymentPage {
     const pending = this.#pending;
     if (!pending || this.#acting) return;
     const { sent, kind, reached } = pending;
-    const message = kind === "pay" ? this.#payMessage : this.#statusMessage;
-    const result = await lookUp(sent);
+    const link = outside(transactionUrl(sent.hash), "View the transaction");
+    const result = pending.landed ? "landed" : await lookUp(sent);
     if (this.#pending !== pending || this.#acting) return;
     if (result === "landed") {
-      await this.#settle(reached);
-      this.#forget(message);
+      await this.#settle(reached, 2);
+      if (this.#pending === pending && !pending.landed) this.#pending = { ...pending, landed: true };
+      // Not for ever: money that landed can have been used or taken back since.
+      if (this.#pending && Date.now() / 1_000 > sent.expires) this.#forget(notice("info", `Your ${kind === "pay" ? "payment" : "transaction"} was made`, "If the address does not show it, look at the transaction before you send another one.", link));
     } else if (result === "failed") {
-      this.#forget(message, notice("bad", "The transaction failed", "Nothing moved except a small fee. You can try again.", outside(transactionUrl(sent.hash), "View the transaction")));
+      this.#forget(notice("bad", "The transaction failed", "Nothing moved except a small fee. You can try again.", link));
     } else if (result === "never") {
-      this.#forget(message, notice("info", "The transaction was never made", "The network did not receive it in time, and can no longer accept it. You can try again."));
+      this.#forget(notice("info", "The transaction was never made", "The network did not receive it in time, and can no longer accept it. You can try again."));
+    } else if (result === "forgotten") {
+      this.#forget(notice("warn", "The result is still unknown", "It is too old for this server, which cannot tell if it was made. Look at it in the explorer before you send another one.", link));
     } else {
       return;
     }
@@ -535,7 +591,11 @@ class PaymentPage {
   }
 
   #pendingNotice(): HTMLElement {
-    const { sent, kind } = this.#pending!;
+    const { sent, kind, landed } = this.#pending!;
+    const what = kind === "pay" ? "payment" : "transaction";
+    if (landed) {
+      return notice("info", `Your ${what} landed`, "The server does not show it at the address yet. This page keeps reading: do not send it again.", h("p", {}, outside(transactionUrl(sent.hash), "View the transaction")));
+    }
     const button = actionButton(
       "Look it up now",
       async (say) => {
@@ -548,7 +608,7 @@ class PaymentPage {
     return notice(
       "warn",
       "The result is unknown",
-      `The ${kind === "pay" ? "payment" : "transaction"} may have been sent, but the server gave no answer. This page keeps looking for it on the network${kind === "pay" ? ", and does not offer to pay again until it knows" : ""}.`,
+      `The ${what} may have been sent, but the server gave no answer. This page keeps looking for it on the network${kind === "pay" ? ", and does not offer to pay again until it knows" : ""}.`,
       h("p", {}, outside(transactionUrl(sent.hash), "View the transaction")),
       h("div", { class: "actions" }, button),
     );
@@ -617,12 +677,13 @@ class PaymentPage {
 
   /** Simulates the call again. `refund` is the address the payer calls theirs. */
   async #verify(refund: string | undefined): Promise<void> {
+    if (this.#distrusted) return;
     fill(this.#check, skeleton("Checking the call: it is simulated again now…", 1));
     fill(this.#pay);
     this.#review = undefined;
     this.#shownCheck = "";
     this.#shownPay = "";
-    const stop = slowNotice(this.#check);
+    this.#stopSlow = slowNotice(this.#check);
     try {
       const review = await sendrun.verifyCall(this.#call, { ...(refund !== undefined && { refund }) });
       this.#review = review;
@@ -631,16 +692,18 @@ class PaymentPage {
       this.#showCall();
       // Folded for whoever trusts the check: without one, it is all there is.
       if (review.verdict !== "accepted" && !isSettled(review.problems) && !review.problems.every(({ code }) => code === "REFUND_MISMATCH")) this.#details.open = true;
-      if (review.problems.some(({ code }) => code === "ADDRESS_MISMATCH")) this.#distrust(review.problems.find(({ code }) => code === "ADDRESS_MISMATCH")!.message);
-      if (this.#mismatch !== undefined) return;
+      const mismatch = review.problems.find(({ code }) => code === "ADDRESS_MISMATCH");
+      if (mismatch) this.#distrust("a wrong address", mismatch.message);
+      if (this.#distrusted || (review.state && this.#isFalse(review.state))) return;
       if (review.state) this.#take(review.state);
       this.#showReview(review);
-      announce(this.#check.querySelector(".notice-title")!.textContent);
+      const result = this.#check.querySelector(".notice-title");
+      if (result) announce(result.textContent);
       this.#showPay();
     } catch (error) {
-      showError(this.#check, error, actionButton("Check again", () => this.#verify(refund), "secondary"));
+      if (!this.#distrusted) showError(this.#check, error, actionButton("Check again", () => this.#verify(refund), "secondary"));
     } finally {
-      stop();
+      this.#stopSlow();
     }
   }
 
@@ -661,9 +724,15 @@ class PaymentPage {
     // The refund address has its own step, and its own words.
     const others = problems.filter(({ code }) => code !== "REFUND_MISMATCH");
     const settled = isSettled(others) || (others.length === 0 && this.#state !== undefined && this.#owed() === undefined);
-    const shown = JSON.stringify([verdict, others, warnings, settled]);
+    const made = this.#state?.status === "done";
+    const shown = JSON.stringify([verdict, others, warnings, settled, made]);
     if (shown === this.#shownCheck) return;
     this.#shownCheck = shown;
+    if (made) {
+      // The call is over, and the status says not to pay again.
+      fill(this.#check, h("details", {}, h("summary", {}, "Show the checks of the call"), findings([...others, ...warnings])));
+      return;
+    }
     const again = h("div", { class: "actions" }, actionButton("Check again", () => this.#verify(this.#confirmed), "secondary"));
     const parts: HTMLElement[] = [];
     if (settled) {
@@ -689,12 +758,12 @@ class PaymentPage {
 
   #showPay(): void {
     const { verdict, problems } = this.#review ?? {};
-    if (!verdict || !problems || !this.#state || !this.#token || this.#acting || this.#mismatch !== undefined) return;
+    if (!verdict || !problems || !this.#state || !this.#token || this.#acting || this.#distrusted) return;
     const toPay = this.#owed();
     const danger = problems.some(({ code }) => code !== "REFUND_MISMATCH") && verdict === "refused";
     const pending = this.#pending?.kind === "pay";
     // Drawing again would lose what is being typed.
-    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#confirmed, this.#accepted, account()]);
+    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#pending?.landed, this.#confirmed, this.#accepted, account()]);
     if (shown === this.#shownPay) return;
     this.#shownPay = shown;
     const heading = h("h2", {}, "How to pay");
@@ -791,8 +860,9 @@ class PaymentPage {
     const kept = savedCall(address) !== undefined || saveCall({ link: callToLink(pageUrl(), this.#call), address, title: this.#title.textContent, savedAt: Date.now() });
     const before = this.#state!.balance;
     const payButton = actionButton(`Pay ${amount}`, async (say) => {
-      await this.#act(say, this.#payMessage, {
+      await this.#act(say, {
         kind: "pay",
+        message: this.#payMessage,
         reason: "Choose the account that pays.",
         build: async (from) => {
           // Someone may have paid since this was shown.
@@ -803,7 +873,7 @@ class PaymentPage {
         reached: () => this.#owed() === undefined || this.#state!.balance >= before + toPay,
       });
       const title = this.#status.querySelector("h2");
-      if (title && this.#owed() === undefined) focusOn(title);
+      if (title && this.#state && this.#owed() === undefined) focusOn(title);
     });
     payButton.dataset.key = "pay";
     return h(
