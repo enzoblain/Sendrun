@@ -30,4 +30,4 @@ Only if a plugin is missing from the session's skill list, say so in the PR body
 
 ## Before opening the pull request
 
-Open the changed screens in a browser at mobile and desktop widths, go through each state, run `vectorlab-ux-skills:ux-audit` and fix what it finds, then say in the PR body which UI skills you used and what you checked.
+Give each important screen its browser test (`web/e2e/`, see [the web app guide](../web.md#tests)), and keep its file under 300 lines (`docs/agents/hygiene.md`). Open the changed screens in a browser at mobile and desktop widths, go through each state, run `vectorlab-ux-skills:ux-audit` and fix what it finds, then say in the PR body which UI skills you used and what you checked.

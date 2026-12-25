@@ -1,19 +1,19 @@
 # Sendrun
 
-Turn any contract call into a Stellar address: send money to it from your wallet, and the call runs.
+Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
 Built for **Stellar Hacks: Full Orbit** (submission deadline: 2026-12-29 21:00 Europe/Paris (UTC+1)), targeting: Open track (single track).
 
 ## Project context
 
-- **Project note** (Obsidian vault, in French): `/Users/enzoblain/Obsidian/Hackathons/Événements/2026-12-29 Stellar Hacks Full Orbit 3/Projet.md`. Scope, plan, demo script, submission checklist, decision log. When your work decides something about scope, stack, architecture, tracks or way of working, add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number) and update the part of the plan it changes. It is outside the repository: nothing to commit.
+- **Project note** (Obsidian vault, in French): `~/Obsidian/Hackathons/Événements/2026-12-29 Stellar Hacks Full Orbit 3/Projet.md`. Scope, plan, demo script, submission checklist, decision log. When your work decides something about scope, stack, architecture, tracks or way of working, add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number) and update the part of the plan it changes. It is outside the repository: nothing to commit.
 - **Roadmap**: [`docs/roadmap.md`](docs/roadmap.md), the task breakdown. Work only on your task; update its row in your own pull request.
 - **Detailed rules**, read only when your task needs them:
 
 | Read | When your task... |
 |---|---|
 | [`docs/agents/secrets.md`](docs/agents/secrets.md) | touches config, environment variables, keys, auth, payments, wallets, CORS or frontend variables |
-| [`docs/agents/deployments.md`](docs/agents/deployments.md) | touches hosting, `vercel.json`, CI deploys, or merges to `main` during the hackathon |
+| [`docs/agents/deployments.md`](docs/agents/deployments.md) | touches hosting, CI deploys, contract deployment, or merges to `main` during the hackathon |
 | [`docs/agents/docs.md`](docs/agents/docs.md) | changes behavior, setup, architecture, env vars, folders or a public API (it says which doc to update), or edits the README |
 | [`docs/agents/hygiene.md`](docs/agents/hygiene.md) | adds files, dependencies or folders, or before opening a pull request |
 | [`docs/agents/branches.md`](docs/agents/branches.md) | starts, merges or syncs a branch |
@@ -45,7 +45,7 @@ One component per folder, created by its own task; the folder name is the commit
 
 ## Stack and commands
 
-- Stack: Rust (soroban-sdk 28), TypeScript SDK, static web app (Vite), Node watcher, Stellar testnet
+- Stack: Rust (soroban-sdk 28), TypeScript SDK, static web app (Vite, on GitHub Pages), Node watcher, Stellar testnet
 - `soroban/`: needs Rust 1.91+ with the `wasm32v1-none` target and the Stellar CLI 28.1 (soroban-sdk 30 does not build with it). From that folder: `stellar contract build`, then `cargo test` (the tests load the built relay), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`. Interface: [`docs/api.md`](docs/api.md).
 - `sdk/`: needs Node 22.18+. From that folder: `npm ci`, `npm run check` (types), `npm test` (offline), `npm run build`. `npm run testnet` and `npm run test:record` use testnet and need the built contracts. Guide: [`docs/sdk.md`](docs/sdk.md).
 - `watcher/`: needs Node 22.18+. From that folder: `npm run setup` (builds the SDK, then installs; again after a change in `sdk/`), `npm start`, `npm run check` (types), `npm test` (offline). `npm run testnet` uses testnet and needs the built contracts. Guide: [`docs/watcher.md`](docs/watcher.md).
