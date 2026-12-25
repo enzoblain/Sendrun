@@ -5,6 +5,9 @@
 use sendrun_call::{Call, Outcome};
 use soroban_sdk::{contract, contractclient, contractimpl, token::TokenClient, Address, Env};
 
+#[cfg(test)]
+mod test;
+
 #[contractclient(name = "FactoryClient")]
 pub trait Factory {
     fn run(env: Env, call: Call) -> Outcome;

@@ -122,6 +122,23 @@ impl Shop {
         collect(&env, &from, &token, amount);
     }
 
+    /// Honest: pays the administrator, as a project does with its treasury.
+    pub fn pay_treasury(env: Env, from: Address, token: Address, amount: i128) {
+        from.require_auth();
+        let admin: Address = env.storage().instance().get(&ADMIN).unwrap();
+        TokenClient::new(&env, &token).transfer(&from, &admin, &amount);
+    }
+
+    /// Also needs the signature of the administrator above a limit.
+    pub fn pay_limited(env: Env, from: Address, token: Address, amount: i128, limit: i128) {
+        from.require_auth();
+        if amount > limit {
+            let admin: Address = env.storage().instance().get(&ADMIN).unwrap();
+            admin.require_auth();
+        }
+        collect(&env, &from, &token, amount);
+    }
+
     /// Honest with an account, but asks the administrator when the payer is a
     /// contract: a simulation in the name of an account cannot see it.
     pub fn pay_two_faced(env: Env, from: Address, token: Address, amount: i128) {

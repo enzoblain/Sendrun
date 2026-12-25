@@ -92,9 +92,9 @@ Every problem and warning is `{ code, message }`: test the code, show the messag
 | `TOKEN_NOT_CHECKABLE` | the token is not a classic Stellar asset |
 | `NOT_ENOUGH_TEST_FUNDS` | more XLM than any known account holds |
 | `USES_ALLOWANCE` | the target takes the money with `approve`, whose expiry changes with time |
-| `CHECKER_IN_CALL` | the call involves the account that simulations are made with |
+| `CHECKER_IN_CALL` | the call involves the account that simulations are made with, for instance a project treasury that issues the token and is paid in it |
 | `CHECKER_REJECTED` | the token refuses the call from its own issuer, for instance a `burn` made by the target: it might accept it from an address |
-| `NO_EVENTS` `NETWORK` | the RPC server did not give what is needed |
+| `NO_EVENTS` `NETWORK` | the RPC server did not give what is needed, or the rehearsal contract is missing |
 
 | Warning | When |
 |---|---|
@@ -133,11 +133,12 @@ Without the network: `deriveAddress`, `findInvalid`, `encodeCall`, `decodeCall`,
 
 With `ALL`, a second amount is simulated to find which values follow the amount received.
 
-**Then, to know whether an address can make it.** That account may have rights the address will not have: an issuer signs for itself, and creates its asset instead of spending it. So nothing is accepted before a second simulation, in which the account pays the address and the factory triggers it ([`soroban/rehearsal`](../soroban/rehearsal/src/lib.rs)). The payer is then the real relay, with the exact call. It must succeed, need no signature but that of the payment, and leave the relay with nothing else.
+**Then, to know whether an address can make it.** That account may have rights the address will not have: an issuer signs for itself, and creates its asset instead of spending it. So nothing is accepted before a second simulation, in which the account pays the address and the factory triggers it ([`soroban/rehearsal`](../soroban/rehearsal/src/lib.rs)). The payer is then the real relay, with the exact call. It must succeed, need no signature but that of the payment, and leave the relay with nothing else. With `ALL`, this is played for the same two amounts.
 
 ## Limits
 
-- A simulation shows what the target does now. It can behave differently later, for instance after a date or another payment: an accepted call is not a promise about an unknown contract.
+- A simulation shows what the target does now. It can behave differently later, for instance after a date or another payment, or on purpose for the simulation: a hostile target can detect the rehearsal and behave well only there. An accepted call is not a promise about an unknown contract, so always show `UNKNOWN_TARGET`.
+- With `ALL`, two amounts are tried: `amount`, and twice that plus one unit. A target that behaves differently for a larger payment, or between the two, is not detected.
 - `CREDITS_PAYER` looks for the payer in what the target writes. Names decide the doubtful cases: `owner` or `depositor` is refused, `payer` gives a warning. A contract that stores a hash of the payer's address, or uses other words, is not detected.
 - Lists and structures nested over 64 levels are refused, as are maps whose keys are themselves lists or maps: the network could be unable to read them.
 - Calls with several steps can be encoded and verified in part, but not built by `prepareCall`.

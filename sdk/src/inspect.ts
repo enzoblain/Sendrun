@@ -120,6 +120,11 @@ export function inspect(simulation: rpc.Api.SimulateTransactionSuccessResponse, 
   const moves = readMoves(simulation.events, trial);
   if (moves.contractEvents === 0 && [call, ...auth].some(({ to }) => to === token)) {
     unchecked.push({ code: "NO_EVENTS", message: "The RPC server does not return the events of simulations, so the amount spent is unknown" });
+  } else if (moves.spent !== expected && moves.spent + moves.circular === expected) {
+    unchecked.push({
+      code: "CHECKER_IN_CALL",
+      message: `The call pays ${trial.payer}, the account that simulations are made with, so they cannot tell what an address would spend`,
+    });
   } else if (moves.spent !== expected) {
     refusals.push({
       code: "WRONG_AMOUNT",
@@ -198,9 +203,13 @@ function signerOf(credentials: xdr.SorobanCredentials): string | undefined {
   }
 }
 
-/** Reads the token events: what left the payer, and what it received. */
+/**
+ * Reads the token events: what left the payer, and what it received.
+ * `circular` is what it sent to itself, which another payer would have spent.
+ */
 function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer }: Party) {
   let spent = 0n;
+  let circular = 0n;
   let contractEvents = 0;
   const otherSpent = new Set<string>();
   const credited = new Set<string>();
@@ -236,11 +245,13 @@ function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer }: Par
         into = issued;
         break;
     }
-    if (from === token) spent += (out ? amount : 0n) - (into ? amount : 0n);
-    else if (out && !into) otherSpent.add(from);
+    if (from === token) {
+      spent += (out ? amount : 0n) - (into ? amount : 0n);
+      if (out && into) circular += amount;
+    } else if (out && !into) otherSpent.add(from);
     else if (into && !out) credited.add(from);
   }
-  return { spent, contractEvents, otherSpent, credited };
+  return { spent, circular, contractEvents, otherSpent, credited };
 }
 
 /** The amount of a token event: alone, or in a map beside a payment label. */
@@ -346,6 +357,13 @@ export function generalize(trials: readonly { auth: readonly PlainCall[]; receiv
   return subs.includes(undefined) ? undefined : (subs as { to: string; func: string; args: Arg[] }[]);
 }
 
+/** Whether a simulation got as far as `contract` calling another one. */
+export const called = ({ events }: rpc.Api.SimulateTransactionErrorResponse, contract: string): boolean =>
+  events.some(
+    ({ event }) =>
+      event.contractId && StrKey.encodeContract(event.contractId.value) === contract && readSymbol(event.body.value.topics[0]) === "fn_call",
+  );
+
 /** Why a simulation failed. */
 export interface Failure {
   /** Contract that raised the error first. */
@@ -368,8 +386,10 @@ export function readFailure(simulation: rpc.Api.SimulateTransactionErrorResponse
     const error = topics[1];
     const contract = StrKey.encodeContract(event.contractId.value);
     const code = error?.type === "scvError" && error.error.type === "sceContract" ? error.error.contractCode : undefined;
-    const detail = data.type === "scvString" ? data : data.type === "scvVec" ? data.vec?.[0] : undefined;
-    const said = detail?.type === "scvString" ? `: ${visibleText(detail.str.toString())}` : "";
+    const [detail, about] = data.type === "scvVec" ? (data.vec ?? []) : [data];
+    // Such as "trustline entry is missing for account", then the account.
+    const who = readAddress(about);
+    const said = detail?.type === "scvString" ? `: ${visibleText(detail.str.toString())}${who ? ` ${who}` : ""}` : "";
     return { contract, ...(code !== undefined && { code }), text: `${text} in ${contract}${said}` };
   }
   return { text };
