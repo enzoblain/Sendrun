@@ -28,16 +28,19 @@ Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: 
 |---|------|------|------------|--------|-------|-----------|--------|
 | T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/sdk` | sdk/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ⬜ |
 | T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ⬜ |
-| T4 | Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land | ⬜ |
+| T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land | ⬜ |
 | T5 | Sample targets and one-command end-to-end demo (hard) | Dec 28 | T3, T4 | `feat/e2e` | examples/, scripts/ | `npm run demo` pays unmodified third-party contracts on testnet (licence checked, credited) and prints transaction links | ⬜ |
 
 ## Assembly and submission
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T6 | README, limits, comparison checked in rivals' code, live link | Dec 28 | T5 | `docs/submission` | README.md, docs/ | Every claim links to a file or a transaction; a clean clone runs with one command | ⬜ |
+| T6 | README, limits, comparison checked in rivals' code, live link | Dec 28 | T5 | `docs/submission` | README.md, docs/ | Every claim links to a file or a transaction; a clean clone runs with one command; a final `vectorlab-ux-skills:ux-audit` of every screen has no open finding | ⬜ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.
+
+## Interface tasks
+Tasks marked **UI** follow [docs/agents/ui.md](agents/ui.md). Load these skills with the Skill tool before writing code: `vectorlab-ux-skills:defaults`, `vectorlab-ux-skills:anti-slop`, `ui-ux-behaves:ui-ux`, plus the ones listed there for the component. Load `vectorlab-ux-skills:page-patterns` before any new page. Run `vectorlab-ux-skills:ux-audit` before opening the pull request.
 
 ## Parallel-work rules
 - One task = one Claude Code session, in its own worktree.
