@@ -15,7 +15,7 @@ import {
 } from "sendrun";
 import { account, onAccount, sign } from "./account.ts";
 import { openAccount } from "./account-view.ts";
-import { announceCall } from "./create.ts";
+import { announceCall, ELSEWHERE } from "./create.ts";
 import { actionButton, announce, busy, copyButton, fill, focusOn, h, outside } from "./dom.ts";
 import { field, input } from "./field.ts";
 import { isAddress } from "./form.ts";
@@ -357,8 +357,7 @@ class PaymentPage {
   #take(state: CallState): void {
     const before = this.#state;
     this.#state = state;
-    // The money is there, whoever sent it: nothing is left to look up.
-    if (this.#pending?.reached()) this.#forget();
+    if (this.#pending && this.#isOver(this.#pending)) this.#forget();
     if (before && (before.balance !== state.balance || before.status !== state.status)) {
       this.#again = false;
       if (!this.#call.once) {
@@ -421,7 +420,8 @@ class PaymentPage {
     const waiting = this.#pending?.kind === "move";
     const announced = this.#announced || savedCall(this.#address!)?.announced !== undefined;
     const strays = this.#strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#history, announced, strays, me, waiting, this.#pending?.landed]);
+    const elsewhere = this.#state.status === "open" && this.#isShared();
+    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#history, announced, strays, me, waiting, this.#pending?.landed, elsewhere]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
     const heading = h("h2", {}, this.#headline(view));
@@ -440,6 +440,7 @@ class PaymentPage {
         // The sentence at the top already says what happens without a payment.
         (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, reopened && `${view.title}. `, view.text),
       ),
+      elsewhere && h("p", { class: "hint" }, `If you sent this link to someone: ${ELSEWHERE}`),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       this.#statusMessage,
@@ -451,6 +452,12 @@ class PaymentPage {
     );
     const useful = this.#state.status === "open" || this.#state.status === "ready";
     refill(this.#announcing, this.#announceMessage, useful && !announced && this.#announceOffer(), this.#announceMessage);
+  }
+
+  /** This may be the link of a merchant, whose payers pay other addresses. */
+  #isShared(): boolean {
+    const saved = savedCall(this.#address!);
+    return (saved !== undefined || this.#myRefund() !== undefined) && saved?.replaces === undefined && made !== this.#address;
   }
 
   /** Money in another token than the payment: its refund address can take it back. */
@@ -597,7 +604,7 @@ class PaymentPage {
       stop();
       await this.#settle(reached, 1);
       // Whoever comes first wins: losing that race is not a failure.
-      if (this.#state && reached()) {
+      if (this.#state && (this.#pending ? this.#isOver(this.#pending) : reached())) {
         this.#forget();
         fill(message, notice("info", "Already done", kind === "pay" ? "The address has received the full amount. Nothing more to pay." : "The result is shown above. Nothing more to do."));
       } else if (!this.#pending) showError(message, error);
@@ -614,6 +621,15 @@ class PaymentPage {
       await this.#readState();
       if (this.#state && reached()) return;
     }
+  }
+
+  /**
+   * True when nothing is left to look up. A one-time address needs the money
+   * once, whoever sent it. A permanent one may hold the money of someone else:
+   * there, only the transaction itself tells that a payment was made.
+   */
+  #isOver({ kind, landed, reached }: Pending): boolean {
+    return (kind !== "pay" || this.#call.once || landed === true) && reached();
   }
 
   /** Stops waiting for a transaction, and says why. */
@@ -633,8 +649,8 @@ class PaymentPage {
     const result = pending.landed ? "landed" : await lookUp(sent);
     if (this.#pending !== pending || this.#acting) return;
     if (result === "landed") {
+      if (!pending.landed) this.#pending = { ...pending, landed: true };
       await this.#settle(reached, 2);
-      if (this.#pending === pending && !pending.landed) this.#pending = { ...pending, landed: true };
       // Not for ever: money that landed can have been used or taken back since.
       if (this.#pending && Date.now() / 1_000 > sent.expires) this.#forget(notice("info", `Your ${kind === "pay" ? "payment" : "transaction"} was made`, "If the address does not show it, look at the transaction before you send another one.", link));
     } else if (result === "failed") {
@@ -823,7 +839,8 @@ class PaymentPage {
     const pending = this.#pending?.kind === "pay";
     // Drawing again would lose what is being typed.
     const repeat = this.#isRepeat();
-    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#pending?.landed, this.#confirmed, this.#accepted, repeat, account()]);
+    // What is said before another payment depends on whether the call was made.
+    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#pending?.landed, this.#confirmed, this.#accepted, repeat && this.#state.status, account()]);
     if (shown === this.#shownPay) return;
     this.#shownPay = shown;
     const heading = h("h2", {}, "How to pay");
@@ -890,7 +907,7 @@ class PaymentPage {
   #refundStep(): HTMLElement {
     const { balance } = this.#state!;
     const mine = field("Where should a refund go?", input("my-refund", { class: "mono", value: account()?.address ?? "" }), {
-      hint: `Write an address of your own. The money can go back there if the call fails${this.#call.once ? ", or if you pay too late, too much or twice" : ""}.`,
+      hint: `Write an address of your own, not the deposit address of an exchange: it often needs a memo, which a refund does not carry. The money can go back there if the call fails${this.#call.once ? ", or if you pay too late, too much or twice" : ""}.`,
       check: () => (isAddress(mine.control.value.trim()) ? undefined : INVALID),
     });
     const submit = h("button", { type: "submit", class: "primary" }, "Show the address to pay");

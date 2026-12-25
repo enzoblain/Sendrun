@@ -20,6 +20,7 @@ npm run dev
 2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. Each warning is one short sentence; its code and exact text are under "Show technical details". Every argument with its type is under "Show details of the call", open when the call could not be checked.
    - **The link is a request, not a final address.** The page asks once, "Where should a refund go?", with the connected account filled in. If the link already refunds that address, it is the one to pay. Otherwise the page makes the same call with the payer's refund address, which gives another address, saves it in the browser, checks it again and shows it. Pay only one of the two.
    - A link that already refunds the connected account shows its address without the question.
+   - The page of the merchant's own link does not follow the addresses of other payers: it can say "Waiting for payment" although the invoice was paid. It says so, and the contract tells if it was paid.
    - The announcement of the merchant only covers the merchant's address. The payer can trigger the call from the page, or announce the new one under "Link and encoded call".
 3. **Follow.** Balance, state and transactions. Anyone can trigger the call or, after the date, the refund, from this page and with any account. A permanent address goes back to "open" after its call: the page then says "Call made" first, with the transaction, and that the address is ready for another payment. Paying again takes a click on "Prepare another payment". It knows this from the last 14 hours of events: later, the page says "Waiting for payment" again.
 
@@ -27,7 +28,7 @@ The call is in the link after `#`, which browsers do not send to the server. The
 
 **One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
 
-**Late or unknown result.** When a transaction landed but the server does not show it yet, the page says so and does not offer it again meanwhile. When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. If the server no longer keeps the ledgers of that time, the page says that it cannot tell, and links to the explorer. A payment in that state is remembered across a reload.
+**Late or unknown result.** When a transaction landed but the server does not show it yet, the page says so and does not offer it again meanwhile. When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. If the server no longer keeps the ledgers of that time, the page says that it cannot tell, and links to the explorer. A payment in that state is remembered across a reload. On a permanent address, the balance does not end the wait: the money there can be someone else's, so only the transaction itself tells.
 
 ## Wallets
 

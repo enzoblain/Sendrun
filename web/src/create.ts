@@ -431,6 +431,9 @@ export function createPage(): HTMLElement[] {
   ];
 }
 
+/** Why the page of a shared link can stay at "Waiting for payment" for ever. */
+export const ELSEWHERE = "a payer with another refund address pays another address, which this page does not follow. Look at your contract to know if it was paid.";
+
 /** What the merchant does next: the link comes before the address. */
 function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, "warnings">, title: string): (HTMLElement | false)[] {
   const link = callToLink(pageUrl(), call);
@@ -453,6 +456,7 @@ function accepted({ call, address, warnings }: PreparedCall & Pick<Preparation, 
       "div",
       { class: "panel stack" },
       h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link: whoever opens it says where their refunds go, and gets the address that matches."),
+      h("p", {}, `The payment page only follows the address with your refund address: ${ELSEWHERE}`),
       h("div", { class: "actions" }, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page"), copyButton("Copy payment link", link), downloadButton(link, address)),
       h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
       !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),

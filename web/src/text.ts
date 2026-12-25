@@ -61,7 +61,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   PAYER_RECORDED: "The contract writes down the paid address as the payer, not yours. If that gives a right, such as a refund, it is lost",
   UNKNOWN_TOKEN: "This token is not known: its name may imitate another one",
   UNKNOWN_TARGET: "Nothing tells who is behind the contract %: check that it is the one you want to pay",
-  REFUND_NOT_CONFIRMED: "This link sends refunds to %. Pay only if this address is yours",
+  REFUND_NOT_CONFIRMED: "This link sends refunds to %. If this address is not yours, do not pay the address of this link: give your own refund address, and you will get another address to pay",
   TYPES_UNKNOWN: "The interface of % cannot be read: the types of the arguments were not compared",
 };
 

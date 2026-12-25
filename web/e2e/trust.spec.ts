@@ -318,6 +318,9 @@ test("a permanent address says that its call was made before it asks for another
   await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toHaveAttribute("href", new RegExp(`${"bb".repeat(32)}$`));
   await expect(page.getByText("it is now ready for another payment")).toBeVisible();
+  // The address is empty again: what stands next to it must not say otherwise.
+  await expect(page.getByText("Already paid? You have nothing more to do.")).toBeVisible();
+  await expect(page.getByText("This address has received enough for one call")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Waiting for payment" })).toHaveCount(0);
   await expect(pay).toHaveCount(0);
   await expect(page.locator("#paid-address")).toHaveCount(0);
@@ -332,6 +335,44 @@ test("a permanent address says that its call was made before it asks for another
   await again.click();
   await page.getByRole("button", { name: "Show the address without a check" }).click();
   await expect(pay).toBeVisible();
+});
+
+test("a lost payment to a permanent address is remembered, even if the address holds enough", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address, once: false });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  let balance = 250_000_000n;
+  let expired = false;
+  world.intercept = (method, _answer, func) => {
+    if (method === "getTransaction") return expired ? { jsonrpc: "2.0", result: { status: "NOT_FOUND", latestLedger: 20_000, latestLedgerCloseTime: String(world.now + 3_601), oldestLedger: 1, oldestLedgerCloseTime: "1" } } : undefined;
+    if (func === "balance") return simulated(nativeToScVal(0n, { type: "i128" }).toXdr("base64"));
+    return func === "state" ? simulated(state(address, balance, 1)) : undefined;
+  };
+  await page.goto("./");
+  const record = JSON.stringify({ hash: "ab".repeat(32), expires: world.now + 3_600 });
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`sendrun.sent.${address}`, record]);
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+
+  // Ready before the lost payment, or paid by someone else since: no proof.
+  const unknown = page.getByText("The result is unknown");
+  const again = page.getByRole("button", { name: "Prepare another payment" });
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  await expect(unknown).toBeVisible({ timeout: 20_000 });
+  balance = 500_000_000n;
+  await expect(page.getByText("The address holds 50 XLM")).toBeVisible();
+  await expect(unknown).toBeVisible();
+  await expect(again).toHaveCount(0);
+  await page.reload();
+  await expect(unknown).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+
+  // The network answers at last: it can no longer land, so paying again is safe.
+  expired = true;
+  await page.getByRole("button", { name: "Look it up now" }).click();
+  await expect(page.getByText("The transaction was never made")).toBeVisible();
+  await expect(unknown).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
 });
 
 test("an error of the network is told in words, its text one click away", async ({ page }) => {
