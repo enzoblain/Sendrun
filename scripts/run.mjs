@@ -8,7 +8,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +18,8 @@ const INSTALL_LIMIT = 5 * 60000;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Proof of the last installation: what it was made from. */
 const STAMP = join(ROOT, "examples", "node_modules", ".sendrun-installed");
+/** Held while installing, with the number of the process that does it. */
+const LOCK = join(ROOT, ".sendrun-installing");
 
 function fail(message) {
   console.error("\nFAIL: " + message);
@@ -60,6 +62,49 @@ function npm(folder, args, deadline) {
   });
 }
 
+/** Creates the lock, or tells that another process has it. */
+function lock() {
+  try {
+    writeFileSync(LOCK, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST") return false;
+    fail("cannot write in the repository: " + error.message);
+  }
+  // Also after a failure, which ends the process.
+  process.on("exit", unlock);
+  return true;
+}
+
+function unlock() {
+  process.removeListener("exit", unlock);
+  rmSync(LOCK, { force: true });
+}
+
+/** Whether the lock was left by a process that was killed. */
+function abandoned() {
+  try {
+    if (Date.now() - statSync(LOCK).mtimeMs > INSTALL_LIMIT + 60000) return true;
+    // Empty for an instant, between its creation and its number.
+    const owner = Number(readFileSync(LOCK, "utf8"));
+    if (owner > 0) process.kill(owner, 0);
+    return false;
+  } catch (error) {
+    // ESRCH: no such process. Otherwise it is gone already, or not ours to signal.
+    return error.code === "ESRCH";
+  }
+}
+
+/** Installs, unless another command started in this folder does it meanwhile. */
+async function installOnce() {
+  for (let told = false; !lock(); told = true) {
+    if (!told) console.log("Another command is installing in this folder: waiting for it to finish...");
+    if (abandoned()) rmSync(LOCK, { force: true });
+    else await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (!installed()) await install();
+  unlock();
+}
+
 async function install() {
   const start = Date.now();
   const deadline = start + INSTALL_LIMIT;
@@ -77,7 +122,7 @@ if (major < NODE[0] || (major === NODE[0] && minor < NODE[1])) {
 }
 const [command, ...options] = process.argv.slice(2);
 if (command !== "demo" && command !== "lifetimes") fail("usage: npm run demo, or npm run lifetimes");
-if (!installed()) await install();
+if (!installed()) await installOnce();
 const child = spawn(process.execPath, [join(ROOT, "examples", "src", command + ".ts")].concat(options), { stdio: "inherit" });
 // Ctrl+C reaches the child too: its end is the one that counts.
 process.on("SIGINT", () => undefined);

@@ -68,6 +68,9 @@ desktop.ini
 .vercel/
 .netlify/
 
+# Held while `npm run demo` installs
+.sendrun-installing
+
 # Scratch files
 tmp/
 scratch/
