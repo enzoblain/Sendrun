@@ -177,4 +177,4 @@ With `ALL`, a second amount is simulated to find which values follow the amount 
 
 `npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build`.
 
-`npm run samples` deploys the sample contract of the [web app](web.md) and extends the life of Sendrun's contracts on testnet to about six months; `npm run samples -- --keep <contract>` only extends. An idle contract is otherwise archived.
+`npm run samples` deploys the sample contract of the [web app](web.md) and of the [demo](demo.md). An idle contract is archived after a week: `npm run lifetimes` at the root reads and extends what the project needs ([testnet.md](testnet.md)).

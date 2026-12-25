@@ -6,6 +6,7 @@ Built for **Stellar Hacks: Full Orbit**.
 
 ## Demo
 
+- **End-to-end on testnet, one command**: `npm run demo` pays unmodified contracts of two other teams with ordinary transfers, refunds an overpayment, a second payment and a late one, and prints every transaction ([what it does, credits, examples already played](docs/demo.md))
 - Live app: _coming soon_
 - Demo video: _coming soon_
 
@@ -56,9 +57,17 @@ The [web app](docs/web.md) is a static page with no server: the whole call is in
 
 ## Getting started
 
+### Run the demo
+
+```bash
+npm run demo
+```
+
+From the root of a clean clone, with Node 22.18+ and nothing else: no key, wallet, Rust or Stellar CLI. It installs what it needs inside the repository, makes throwaway testnet accounts, and takes about a minute and a half the first time. The last line is `PASS` or `FAIL`. If a contract of another team is gone, it says so and uses our own sample. Details: [docs/demo.md](docs/demo.md).
+
 ### Prerequisites
 
-Node 22.18+ for the web app, the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+Node 22.18+ for the demo, the web app, the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
 
 ### Run the web app
 
@@ -109,8 +118,10 @@ npm start
 | `sdk/` | TypeScript SDK: build, check and verify calls |
 | `watcher/` | triggers paid addresses, with a bounded fee budget and no database |
 | `web/` | web app: create an address, pay it, trigger it, follow it |
+| `examples/` | the demo, the contracts of other teams that it pays, and examples already played |
+| `scripts/` | starts the commands of the root from a clean clone |
 | `contracts/` | example data tested by both the contracts and the SDK |
-| `docs/` | contract interface, SDK, watcher and web app guides, roadmap, contributor rules |
+| `docs/` | contract interface, SDK, watcher, web app, demo and [testnet](docs/testnet.md) guides, roadmap, contributor rules |
 
 ## Roadmap
 
