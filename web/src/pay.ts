@@ -8,7 +8,7 @@ import { checkResult, isDanger } from "./pay/check.ts";
 import { Reading } from "./pay/reading.ts";
 import { isMade, isPayersOwn, knownRefund, myRefund, refundStep } from "./pay/refund.ts";
 import { paymentStep, repeatStep, tokenWarning } from "./pay/payment.ts";
-import { announceOffer, historyList, moveButton, receipt, strayNotice, WAIT_ID, waitReason } from "./pay/status.ts";
+import { announceOffer, historyList, moveButton, strayNotice, traces, WAIT_ID, waitReason } from "./pay/status.ts";
 import { Transactions } from "./pay/transactions.ts";
 import { isSettled, standing, type Move } from "./standing.ts";
 import { readSent, savedCall } from "./store.ts";
@@ -60,6 +60,8 @@ class PaymentPage {
   /** Announced from this page, even if the browser keeps nothing. */
   #announced = false;
   #review: Verification | undefined;
+  /** Last known answer: checking again, or a server that is down, does not change it. */
+  #callFails = false;
   /** Refund address that the payer said is theirs. */
   #confirmed: string | undefined;
   /** The payer asked to go on without a complete check. */
@@ -115,7 +117,7 @@ class PaymentPage {
   #showTitle(): void {
     const call = this.#call;
     const amount = money(call.amount, this.#reading.token!);
-    const owed = !this.#reading.state || (this.#reading.owed() !== undefined && !this.#isRepeat() && !this.#failsUnpaid());
+    const owed = !this.#reading.state || (this.#reading.owed() !== undefined && !this.#isRepeat() && !this.#fails());
     const title = owed ? `Pay ${amount}` : `Payment of ${amount}`;
     if (this.#title.textContent === title) return;
     this.#title.textContent = title;
@@ -133,14 +135,9 @@ class PaymentPage {
     return this.#reading.state.status === "ready" || (this.#reading.state.status === "open" && (this.#reading.lastRun() !== undefined || this.#reading.emptied));
   }
 
-  /**
-   * True when nothing was paid here and the call fails now, as it does once an
-   * invoice was paid at the address of someone else: nobody should wait for a
-   * payment.
-   */
-  #failsUnpaid(): boolean {
-    const { state } = this.#reading;
-    return state?.status === "open" && state.balance === 0n && this.#reading.lastRun() === undefined && this.#review !== undefined && this.#review.problems.some(({ code }) => code === "CALL_FAILS");
+  /** True when the call fails now and the address waits for money: nobody should send any. */
+  #fails(): boolean {
+    return this.#callFails && this.#reading.state?.status === "open";
   }
 
   #accountChanged(): void {
@@ -230,37 +227,42 @@ class PaymentPage {
   #showStatus(): void {
     if (!this.#reading.state || !this.#reading.token || this.#transactions.acting || this.#reading.distrusted || this.#reading.unexplained) return;
     const me = account()?.address;
-    const view = standing(this.#call, this.#reading.state, this.#reading.token, me);
+    const view = standing(this.#call, this.#reading.state, this.#reading.token, me, this.#callFails);
     const last = this.#reading.lastRun();
     const waiting = this.#transactions.pending?.kind === "move";
     const announced = this.#announced || savedCall(this.#reading.address!)?.announced !== undefined;
     const strays = this.#reading.strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const fails = this.#failsUnpaid();
-    const elsewhere = !fails && this.#reading.state.status === "open" && !isPayersOwn(this.#reading.address!);
+    const reopened = last !== undefined && this.#reading.state.status === "open";
+    const fails = this.#fails();
+    // An invoice paid at the address of someone else ends up here.
+    const unpaid = fails && !reopened && this.#reading.state.balance === 0n;
+    const elsewhere = !unpaid && this.#reading.state.status === "open" && !isPayersOwn(this.#reading.address!);
     const blocked = this.#transactions.pending !== undefined && !waiting && (view.moves.length > 0 || (strays.length > 0 && myRefund(this.#call) !== undefined));
-    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#reading.history, announced, strays, me, waiting, this.#transactions.pending !== undefined, this.#transactions.pending?.landed, fails, elsewhere, blocked]);
+    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#reading.history, announced, strays, me, waiting, this.#transactions.pending !== undefined, this.#transactions.pending?.landed, fails, unpaid, elsewhere, blocked]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
-    const heading = h("h2", {}, fails ? "Cannot be paid now" : this.#reading.headline(view));
-    const reopened = last !== undefined && this.#reading.state.status === "open";
-    const proof = this.#reading.state.status === "done" ? this.#reading.history.findLast(({ kind }) => kind === "ran")?.hash : reopened ? last : undefined;
+    const heading = h("h2", {}, unpaid ? "Cannot be paid now" : this.#reading.headline(view));
+    const done = this.#reading.state.status === "done";
+    const proof = done ? (this.#reading.history.findLast(({ kind }) => kind === "ran")?.hash ?? this.#reading.ranHere) : reopened ? last : undefined;
+    // Which invoice was paid is only told there.
+    if (done || reopened) this.#details.open = true;
     const moves = waiting ? [] : view.moves;
     refill(
       this.#status,
       heading,
       h(
         "div",
-        { class: `standing ${reopened ? "done" : fails ? "ended" : view.tone}` },
+        { class: `standing ${reopened ? "done" : unpaid ? "ended" : view.tone}` },
         heading,
         proof !== undefined && h("p", { class: "solo" }, outside(transactionUrl(proof), "View the transaction that made the call")),
-        reopened && h("p", {}, "This address is permanent: it is now ready for another payment."),
+        reopened && h("p", {}, `This address is permanent${fails ? ", but the call fails now" : ": it is now ready for another payment"}.`),
         // The sentence at the top already says what happens without a payment.
         (this.#reading.state.status !== "open" || this.#reading.state.balance > 0n) && h("p", {}, reopened && `${view.title}. `, view.text),
       ),
-      fails && h("p", {}, `The call fails when it is simulated. If it pays an invoice, that invoice may already have been paid${this.#call.once ? " at another address" : ""}: this page cannot tell. Check the contract, or ask the person who sent the link.`),
+      unpaid && h("p", {}, `The call fails when it is simulated. If it pays an invoice, that invoice may already have been paid${this.#call.once ? " at another address" : ""}: this page cannot tell. Check the contract, or ask the person who sent the link.`),
       elsewhere && h("p", { class: "hint" }, "This page only follows its own address. Someone else may already have paid the same call at another address, and the contract may accept a second payment. Check the contract to know."),
-      (fails || elsewhere) && contractLinks(this.#call),
-      (this.#reading.state.status === "done" || reopened) && receipt(this.#call, proof),
+      (unpaid || elsewhere) && contractLinks(this.#call),
+      (done || reopened) && traces(this.#call, proof),
       waiting && this.#transactions.pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       blocked && h("p", { class: "hint", id: WAIT_ID }, waitReason(this.#transactions.pending!)),
@@ -304,6 +306,7 @@ class PaymentPage {
     try {
       const review = await sendrun.verifyCall(this.#call, { ...(refund !== undefined && { refund }) });
       this.#review = review;
+      if (!review.problems.some(({ code }) => code === "NETWORK")) this.#callFails = review.problems.some(({ code }) => code === "CALL_FAILS");
       this.#confirmed = refund !== undefined && !review.problems.some(({ code }) => code === "REFUND_MISMATCH") ? refund : undefined;
       await this.#reading.nameArguments(review);
       this.#showCall();
@@ -328,7 +331,7 @@ class PaymentPage {
 
   /** True when the payer is asked where refunds go, before they see an address. */
   #asksRefund({ verdict, problems }: Verification): boolean {
-    return this.#confirmed === undefined && this.#transactions.pending?.kind !== "pay" && this.#reading.address !== undefined && this.#reading.owed() !== undefined && !isDanger(verdict, problems);
+    return this.#confirmed === undefined && this.#transactions.pending?.kind !== "pay" && this.#reading.address !== undefined && this.#reading.owed() !== undefined && !isDanger(verdict, problems) && !this.#fails();
   }
 
   #showReview(review: Verification): void {
@@ -357,7 +360,7 @@ class PaymentPage {
     const { verdict, problems } = this.#review ?? {};
     if (!verdict || !problems || !this.#reading.state || !this.#reading.token || this.#transactions.acting || this.#reading.distrusted || this.#reading.unexplained) return;
     const toPay = this.#reading.owed();
-    const danger = isDanger(verdict, problems);
+    const danger = isDanger(verdict, problems) || this.#fails();
     const pending = this.#transactions.pending?.kind === "pay";
     // Drawing again would lose what is being typed.
     const repeat = this.#isRepeat();

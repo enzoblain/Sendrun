@@ -92,10 +92,14 @@ test("an absurd network fee is not signed", async ({ page }) => {
 test("a payment that landed is not offered again while the server is late", async ({ page }) => {
   const world = await toPayment(page);
   const address = (await page.locator("#paid-address").textContent())!;
+  // As if it was announced from another browser.
+  await page.evaluate(() => localStorage.setItem("sendrun.calls", "[]"));
   world.intercept = (_method, answer, func) => (func === "state" ? simulated(state(address, 0n, 0)) : answer);
   const pay = page.getByRole("button", { name: "Pay 5 XLM" });
   await pay.click();
-  await expect(page.getByText("Your payment landed")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".notice-title").getByText("Your payment landed")).toBeVisible({ timeout: 20_000 });
+  await page.locator("summary").getByText("Link and encoded call").click();
+  await expect(page.getByRole("button", { name: "Announce the call" })).toHaveAccessibleDescription("Your payment landed: wait until the address shows it.");
   await expect(page.getByRole("link", { name: "View the transaction" })).toBeVisible();
   await expect(pay).toHaveCount(0);
   world.intercept = undefined;
@@ -469,46 +473,108 @@ test("the trial says when the browser does not keep its key", async ({ page }) =
   await expect(page.getByText("This browser does not keep data")).toBeVisible();
 });
 
-/** A server that knows an empty address, whose call fails or cannot be checked. */
-async function openUnpaid(page: Page, asked: Call, fails: boolean): Promise<void> {
+const FAILURE: Answer = { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #5)", events: [] } };
+
+/** A server on which the call fails, as once its invoice was paid elsewhere. */
+async function openFailing(page: Page, asked: Call, held: { balance?: bigint; events?: object[] } = {}): Promise<World> {
   const address = deriveAddress(asked, TESTNET);
   const world = new World("invoice-xlm");
   await world.attach(page, { answers: false });
   world.intercept = (method, _answer, func) => {
+    if (method === "getHealth") return { jsonrpc: "2.0", result: { status: "healthy", latestLedger: 20_000, oldestLedger: 1, ledgerRetentionWindow: 20_000 } };
+    if (method === "getEvents") return { jsonrpc: "2.0", result: { events: held.events ?? [], latestLedger: 20_000, cursor: "" } };
     if (method !== "simulateTransaction") return undefined;
-    if (func === "state") return simulated(state(address, 0n, 0));
-    if (func === "balance") return simulated(nativeToScVal(fails ? 10n ** 15n : 0n, { type: "i128" }).toXdr("base64"));
-    return fails ? { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #5)", events: [] } } : undefined;
+    if (func === "state") return simulated(state(address, held.balance ?? 0n, 0));
+    if (func === "balance") return simulated(nativeToScVal(10n ** 15n, { type: "i128" }).toXdr("base64"));
+    return FAILURE;
   };
   await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+  return world;
 }
 
 test("a call that fails before any payment is not said to wait for one", async ({ page }) => {
-  await openUnpaid(page, call({ token: TESTNET.tokens.XLM.address }), true);
+  const world = await openFailing(page, call({ token: TESTNET.tokens.XLM.address }));
   const status = page.getByRole("region", { name: "Status" });
-  await expect(status.getByRole("heading", { name: "Cannot be paid now" })).toBeVisible({ timeout: 20_000 });
+  const heading = status.getByRole("heading", { name: "Cannot be paid now" });
+  await expect(heading).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payment of 25 XLM");
   await expect(status.getByText("that invoice may already have been paid at another address: this page cannot tell")).toBeVisible();
   await expect(status.getByRole("link", { name: /^View the contract / })).toHaveAttribute("href", new RegExp(`/contract/${SAMPLE_CONTRACT}$`));
-  await expect(page.getByText("Waiting for payment")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await checkPage(page);
+
+  // The state is still read while a new check waits, then fails for want of a server.
+  const answer = world.intercept!;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  world.intercept = async (method, given, func) => {
+    if (func === "state") return answer(method, given, func);
+    await held;
+    return undefined;
+  };
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page.waitForTimeout(6_000);
+  await expect(heading).toBeVisible();
+  release();
+  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible({ timeout: 20_000 });
+  await expect(heading).toBeVisible();
+  await expect(page.getByLabel("Where should a refund go?")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show the address without a check" })).toHaveCount(0);
+});
+
+test("a partly paid address whose call fails does not ask for the rest", async ({ page }) => {
+  await openFailing(page, call({ token: TESTNET.tokens.XLM.address }), { balance: 100_000_000n });
+  await expect(page.getByText(/^The call fails now: do not send the rest/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Partly paid: 10 of 25 XLM" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payment of 25 XLM");
+  await expect(page.getByText(/Send the missing/)).toHaveCount(0);
+});
+
+test("a permanent address whose call fails is not ready for another payment", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address, once: false });
+  await openFailing(page, asked);
+  await expect(page.getByRole("heading", { name: "Cannot be paid now" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("that invoice may already have been paid: this page cannot tell")).toBeVisible();
+
+  // The same, while its call is in the recent events.
+  const other = await page.context().newPage();
+  await openFailing(other, asked, { events: [happened("ran", "bb".repeat(32))] });
+  await expect(other.getByText("This address is permanent, but the call fails now.")).toBeVisible({ timeout: 20_000 });
+  await expect(other.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(other.getByText(/ready for another payment/)).toHaveCount(0);
 });
 
 test("a visitor learns that a payment at another address does not show", async ({ page }) => {
-  await openUnpaid(page, call({ token: TESTNET.tokens.XLM.address }), false);
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 });
   const status = page.getByRole("region", { name: "Status" });
   await expect(status.getByRole("heading", { name: "Waiting for payment" })).toBeVisible();
   await expect(status.getByText(/Someone else may already have paid the same call at another address/)).toBeVisible();
   await expect(status.getByRole("link", { name: /^View the contract / })).toBeVisible();
 });
 
-test("the receipt link is the page of the call, and says what it stops showing", async ({ page }) => {
+const ONLY_CONTRACT = "For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours.";
+
+test("a call that was made is shown with its details, and not as a proof of payment", async ({ page }) => {
   await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 }, { status: 2 });
-  await page.getByRole("button", { name: "Copy the receipt link" }).click();
+  await page.getByRole("button", { name: "Copy the link of this page" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
-  // This server gives no history, as after 14 hours: the proof is the explorer's.
-  await expect(page.getByText("The transaction is not in the recent history: look for it in the explorer.")).toBeVisible();
+  await expect(page.getByText(ONLY_CONTRACT)).toBeVisible();
+  await expect(page.getByText("Money sent to the address can only be used for this call")).toBeVisible();
+  // This server gives no history, as after 14 hours.
   await expect(page.getByRole("button", { name: "Copy the transaction link" })).toHaveCount(0);
   await checkPage(page);
+});
+
+test("the page of a permanent address is not offered as a trace, nor said to be unpaid after its date", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address, once: false });
+  await openFailing(page, asked, { events: [happened("ran", "bb".repeat(32))] });
+  await page.getByRole("button", { name: "Copy the transaction link" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`/tx/${"bb".repeat(32)}$`));
+  await expect(page.getByText(ONLY_CONTRACT)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy the link of this page" })).toHaveCount(0);
+
+  const later = await page.context().newPage();
+  await openCall(later, asked, { symbol: "", decimals: 7 }, { status: 3 });
+  await expect(later.getByRole("heading", { name: "The date has passed" })).toBeVisible();
+  await expect(later.getByText("The address holds nothing now. Look at its transactions to know if the call was made. Do not pay it.")).toBeVisible();
+  await expect(later.getByText(/never paid/)).toHaveCount(0);
 });

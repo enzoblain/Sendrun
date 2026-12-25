@@ -34,8 +34,9 @@ export function isPossible(call: Call, { status, balance }: CallState): boolean 
 
 /**
  * @param me the account in use, which may be the refund account
+ * @param fails the call fails when it is simulated now
  */
-export function standing(call: Call, { status, balance }: CallState, token: Unit, me?: string): Standing {
+export function standing(call: Call, { status, balance }: CallState, token: Unit, me?: string, fails = false): Standing {
   const held = money(balance, token);
   const take: Move[] = me === call.refund && balance > 0n ? [{ kind: "take", label: `Take back ${held}` }] : [];
   const refund = (label: string): Move[] => (balance > 0n ? [{ kind: "run", label, outcome: "refunded" }] : []);
@@ -51,7 +52,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
       return {
         tone: "waiting",
         title: `Partly paid: ${formatAmount(balance, token.decimals)} of ${money(call.amount, token)}`,
-        text: `Send the missing ${money(missing, token)} to make the call possible. ${rule}`,
+        text: `${fails ? "The call fails now: do not send the rest." : `Send the missing ${money(missing, token)} to make the call possible.`} ${rule}`,
         moves: take,
         toPay: missing,
       };
@@ -75,7 +76,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
           };
     case "expired":
       return balance === 0n
-        ? { tone: "ended", title: "The date has passed", text: "The address holds nothing: it was never paid, or its money went back to the refund address. Do not pay it.", moves: [] }
+        ? { tone: "ended", title: "The date has passed", text: `${call.once ? "The address holds nothing: it was never paid, or its money went back to the refund address." : "The address holds nothing now. Look at its transactions to know if the call was made."} Do not pay it.`, moves: [] }
         : {
             tone: "ready",
             title: "The date has passed: the money can go back",

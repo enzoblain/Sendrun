@@ -23,17 +23,18 @@ export function waitReason({ kind, landed }: Pick<Pending, "kind" | "landed">): 
 }
 
 /**
- * What the payer can send to the merchant once the call is made.
+ * What the payer can send to the merchant once the call is made. It proves no
+ * payment: whoever pays picks the call. A permanent address forgets its calls,
+ * so its page is not offered.
  *
- * @param proof transaction of the call, while the recent history has it
+ * @param proof transaction of the call, while it is known
  */
-export function receipt(call: Call, proof: string | undefined): HTMLElement {
-  const after = proof === undefined ? "The transaction is not in the recent history: look for it in the explorer." : call.once ? "It lists the transaction for about 14 hours only, so send the transaction link too." : "After about 14 hours it says \"Waiting for payment\" again, so send the transaction link too.";
+export function traces(call: Call, proof: string | undefined): HTMLElement {
   return h(
     "div",
     { class: "stack" },
-    h("div", { class: "actions" }, copyButton("Copy the receipt link", linkOf(call)), proof !== undefined && copyButton("Copy the transaction link", transactionUrl(proof))),
-    h("p", { class: "hint" }, `For the merchant: the receipt link opens this page, which shows that the call was made. ${after}`),
+    h("div", { class: "actions" }, proof !== undefined && copyButton("Copy the transaction link", transactionUrl(proof)), call.once && copyButton("Copy the link of this page", linkOf(call))),
+    h("p", { class: "hint" }, "For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours."),
   );
 }
 
