@@ -2,7 +2,7 @@
 
 Who builds what, and when, until the Stellar Hacks: Full Orbit submission. Every agent picks its task here and works only on it.
 
-Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: one Claude account is shared by four projects.
+Last updated: 2026-12-26. All times are Europe/Paris (UTC+1). Days are targets: one Claude account is shared by four projects.
 
 ## Who is who
 | Person | Role | Claude accounts | Time zone | Owns (folders) |
@@ -40,6 +40,7 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 | T7 | **UI** Fixes after a judge's review: who needs it, one question for the refund address, `W…` addresses, result of a permanent address, plain errors, how to check the deployed code | Dec 25 | T6 | `fix/judge-review` | README.md, docs/, web/, .github/workflows/contracts.yml | A merchant's link is paid by another account in one step, and a payment link of OrbitPay from the form, both on testnet; a regression test for each change; ux-audit clean | ✅ |
 | T8 | **UI** Last fixes of the T7 review, then the three largest source files split by subject, without any change of behaviour | Dec 25 | T7 | `refactor/split-large-files` | sdk/src/, watcher/src/, web/ | Each file has one subject that its name says; the exported names of the SDK are the same; all tests pass, unchanged except for import paths and two new regression tests; the demo and a payment from the built page work on testnet | ✅ |
 | T9 | **UI** Fixes after a second judge's review: a link paid at another address, transaction link for the merchant, opening on one user and one loss, last points of the T8 review | Dec 25 | T8 | `fix/judge-second-pass` | README.md, docs/, web/ | An Inlet invoice paid by another account, then opened again from the merchant's link, says "Cannot be paid now" on testnet; a regression test for each change; ux-audit clean | ✅ |
+| T10 | Detailed agent rules brought up to date and checked against the repository | Dec 26 | T9 | `docs/agent-rules` | docs/agents/, docs/roadmap.md | Every statement of the rules is true for this repository | ✅ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.

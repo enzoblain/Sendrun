@@ -2,7 +2,7 @@
 
 **Never commit or push to `main`.** The `pre-commit` hook blocks commits on `main` and the `pre-push` hook blocks pushes to it. `main` changes only through reviewed pull requests, **one per finished feature**: never piece by piece.
 
-**Work is organised by feature.** A feature is a roadmap milestone or a coherent piece of the product (the node editor, the language server). Each feature has its own branch, its tasks have branches that start from it and come back to it, and it reaches `main` only when it is finished.
+**Work is organised by feature.** A feature is a roadmap milestone or a coherent piece of the product (`feature/core`, `feature/app`). Each feature has its own branch, its tasks have branches that start from it and come back to it, and it reaches `main` only when it is finished.
 
 **Every branch has a single purpose.** Before starting on a request, compare it with the purpose of each open feature branch: its name, its roadmap milestone, its open pull requests.
 - If the request clearly serves one of them, work on a task branch from that feature branch.
@@ -14,7 +14,7 @@
    git switch main && git pull && git switch -c feature/<name> && git push -u origin HEAD
    ```
    Nobody commits directly on a feature branch either (the hook blocks it): it changes only through the pull requests of its tasks.
-2. **Each task of the feature gets its own branch from the feature branch**, named `<type>/<name>-<task>`: `feat/node-editor-variables`, `fix/node-editor-undo`.
+2. **Each task of the feature gets its own branch from the feature branch**, named `<type>/<name>-<task>`: `feat/core-sdk`, `feat/app-web`.
    ```
    git switch feature/<name> && git pull && git switch -c feat/<name>-<task>
    ```
@@ -29,7 +29,7 @@
 5. **Fix every blocking finding** with new commits on the same branch, push, and request a new review. Repeat until the latest review has no blocking finding.
 6. **Merge a task into its feature branch** as soon as its CI passes and its latest required review has no blocking finding, by squash merge (`gh pr merge <number> --squash --delete-branch`).
 7. **Keep the feature branch current with `main`**: when `main` moves, merge it into the feature branch on a task branch (`chore/<name>-sync-main`) and open a pull request, like any task. Never rebase or force-push a feature branch: others build on it.
-8. **Merge the feature into `main` only when it is finished**: everything in its scope works, its roadmap rows are done, the README and docs describe it, and CI is green. Open the pull request `feature/<name>` → `main` with a Conventional Commits title describing the whole feature (`feat(app): add the node editor`) and a body listing its tasks. This pull request **always** gets a review by a separate agent, of the whole feature. Squash-merge it once that review has no blocking finding: `main` gets one commit per feature. Then delete the feature branch.
+8. **Merge the feature into `main` only when it is finished**: everything in its scope works, its roadmap rows are done, the README and docs describe it, and CI is green. Open the pull request `feature/<name>` → `main` with a Conventional Commits title describing the whole feature (`feat(app): add the web app`) and a body listing its tasks. This pull request **always** gets a review by a separate agent, of the whole feature. Squash-merge it once that review has no blocking finding: `main` gets one commit per feature. Then delete the feature branch.
 
 A fix or a docs change that belongs to no feature (a typo, an urgent fix on `main`) may go straight from `main` on a `fix/`, `docs/` or `hotfix/` branch, with a pull request to `main`.
 
