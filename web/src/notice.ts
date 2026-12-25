@@ -1,7 +1,7 @@
 import { copyButton, fill, h, outside } from "./dom.ts";
 import { transactionUrl } from "./network.ts";
 import { SAMPLE_CONTRACT } from "./samples.ts";
-import { explain, plain } from "./text.ts";
+import { explain, plain, sentence } from "./text.ts";
 
 export type Tone = "info" | "good" | "warn" | "bad";
 
@@ -17,9 +17,23 @@ export function notice(tone: Tone, title: string, ...content: (Node | string | f
   );
 }
 
-/** Reasons and warnings of the SDK, as it gives them. The one contract this page knows is named. */
+/**
+ * Reasons and warnings of the SDK, each in one sentence, with its exact text
+ * and code one click away. The one contract this page knows is named.
+ */
 export function findings(list: readonly { readonly code: string; readonly message: string }[]): HTMLElement {
-  return h("ul", { class: "findings" }, ...list.map(({ code, message }) => h("li", {}, plain(message), code === "UNKNOWN_TARGET" && message.includes(SAMPLE_CONTRACT) && ". This one is the sample contract of this page", " ", h("code", { class: "code" }, code))));
+  return h(
+    "div",
+    { class: "stack" },
+    h("ul", { class: "findings" }, ...list.map((item) => h("li", {}, sentence(item), item.code === "UNKNOWN_TARGET" && item.message.includes(SAMPLE_CONTRACT) && ". This one is the sample contract of this page"))),
+    list.length > 0 &&
+      h(
+        "details",
+        {},
+        h("summary", {}, "Show technical details"),
+        h("ul", { class: "findings" }, ...list.map(({ code, message }) => h("li", { class: "detail" }, h("code", {}, code), `: ${plain(message)}`))),
+      ),
+  );
 }
 
 /** Shows an error in `region`, which is a live region, with a way out. */

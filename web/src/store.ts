@@ -9,6 +9,8 @@ export interface SavedCall {
   readonly savedAt: number;
   /** Transaction that published the call, once done from here. */
   readonly announced?: string;
+  /** Address of the link it was made from, whose refunds went to someone else. */
+  readonly replaces?: string;
 }
 
 const CALLS = "sendrun.calls";

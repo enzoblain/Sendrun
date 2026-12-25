@@ -53,6 +53,30 @@ export function strangerName(text: string): string {
   return letters.length > NAME_LENGTH ? `${letters.slice(0, NAME_LENGTH).join("")}…` : letters.join("");
 }
 
+/** Short sentences for reasons that the SDK gives with a raw error or a long address. */
+const SENTENCES: Readonly<Record<string, string>> = {
+  CALL_FAILS: "The call fails when it is simulated: the money would only come back after the date",
+  CHECKER_REJECTED: "The token refuses the call from the account that simulations are made with. It may accept it from an address",
+  REFUND_CANNOT_RECEIVE: "The refund address cannot receive this token now, so refunds would wait. It may have to accept the token first (a trustline)",
+  PAYER_RECORDED: "The contract writes down the paid address as the payer, not yours. If that gives a right, such as a refund, it is lost",
+  UNKNOWN_TOKEN: "This token is not known: its name may imitate another one",
+  UNKNOWN_TARGET: "Nothing tells who is behind the contract %: check that it is the one you want to pay",
+  REFUND_NOT_CONFIRMED: "This link sends refunds to %. Pay only if this address is yours",
+  TYPES_UNKNOWN: "The interface of % cannot be read: the types of the arguments were not compared",
+};
+
+/**
+ * A reason or a warning of the SDK in one plain sentence. The page keeps the
+ * exact text next to it, one click away.
+ */
+export function sentence({ code, message }: { readonly code: string; readonly message: string }): string {
+  const known = SENTENCES[code];
+  const [address] = /\b[GC][A-Z2-7]{55}\b/.exec(message) ?? [];
+  if (known && (address || !known.includes("%"))) return known.replace("%", address ? shorten(address) : "");
+  // Whatever the reason, what the network said is for the details.
+  return plain(message).replace(/[\s:(]*HostError.*$/s, "") || "The contract refused, without a reason in plain words";
+}
+
 /** What went wrong and what to do, in words for the visitor. */
 export interface Explained {
   readonly title: string;
@@ -76,10 +100,13 @@ const ADVICE: Partial<Record<SendrunErrorCode, readonly [title: string, advice: 
 /** Raised by the wallet or the test account, with a text ready to show. */
 export class AccountError extends Error {
   readonly advice: string;
-  constructor(title: string, advice: string) {
+  /** What the network said, for whoever wants to know more. */
+  readonly detail?: string;
+  constructor(title: string, advice: string, detail?: string) {
     super(title);
     this.name = "AccountError";
     this.advice = advice;
+    if (detail !== undefined) this.detail = plain(detail);
   }
 }
 
@@ -97,7 +124,7 @@ export function explain(error: unknown): Explained {
   if (error instanceof ResultUnknown) {
     return { title: "The result is unknown", advice: "The transaction may have been sent. Look it up before sending another one.", hash: error.hash };
   }
-  if (error instanceof AccountError) return { title: error.message, advice: error.advice };
+  if (error instanceof AccountError) return { title: error.message, advice: error.advice, ...(error.detail !== undefined && { detail: error.detail }) };
   if (error instanceof SendrunError) {
     const [title, advice] = ADVICE[error.code] ?? ["This could not be done", "Check the details below, then try again."];
     return { title, advice, detail: `${error.code}: ${plain(error.message)}`, ...(error.hash && { hash: error.hash }) };

@@ -42,6 +42,8 @@ interface Action {
   readonly message: HTMLElement;
   /** Said once it is made, when nothing else on the page would show it. */
   readonly done?: string;
+  /** This is the call itself, not a refund. */
+  readonly runs?: true;
   /** Makes the transaction to sign. */
   readonly build: (me: string) => Promise<{ readonly transaction: Transaction }>;
   /** True once the address shows the result, whoever got it there. */
@@ -64,6 +66,14 @@ interface Stray {
 }
 
 const pageUrl = (): string => location.href.split("#")[0]!;
+
+/**
+ * The refund address that the payer wrote on this visit: another link that
+ * refunds it needs no second question. Kept in memory only.
+ */
+let stated: string | undefined;
+/** The address just made from a link that refunded someone else. */
+let made: string | undefined;
 
 /** The page of one address: read the call, pay it, trigger it, follow it. */
 export function payPage(link: string, signal: AbortSignal): HTMLElement[] {
@@ -126,6 +136,19 @@ class PaymentPage {
   /** A transaction is on its way: its button must not come back meanwhile. */
   #acting = false;
   #pending: Pending | undefined;
+  /** Transaction that made the call of a permanent address from this page. */
+  #ranHere: string | undefined;
+  /**
+   * A permanent address looks the same before a payment and after the call:
+   * only its history tells, and nothing is offered before it is read.
+   */
+  #unexplained: boolean;
+  /** Money left a permanent address, for a reason the history may not give. */
+  #emptied = false;
+  /** The payer was taken to the address they asked for. */
+  #led = false;
+  /** The visitor asked to pay a permanent address once more. */
+  #again = false;
   /** What the panels show, to leave them alone when nothing changed. */
   #shownStatus = "";
   #shownCheck = "";
@@ -134,13 +157,14 @@ class PaymentPage {
   constructor(call: Call, signal: AbortSignal) {
     this.#call = call;
     this.#signal = signal;
+    this.#unexplained = !call.once;
     try {
       this.#address = deriveAddress(call, sendrun.network);
     } catch {
       // The check says why.
     }
     const sent = this.#address === undefined ? undefined : readSent(this.#address);
-    if (sent) this.#pending = { sent, kind: "pay", message: this.#payMessage, reached: () => this.#owed() === undefined };
+    if (sent) this.#pending = { sent, kind: "pay", message: this.#payMessage, reached: () => this.#owed() === undefined || this.#state!.status === "ready" };
   }
 
   elements(back: HTMLElement): HTMLElement[] {
@@ -157,7 +181,7 @@ class PaymentPage {
     this.#showTitle();
     this.#showTerms();
     this.#showCall();
-    await Promise.all([this.#readState(), this.#verify(this.#myRefund())]);
+    await Promise.all([this.#readState(), this.#verify(this.#knownRefund())]);
     void this.#follow();
   }
 
@@ -179,7 +203,7 @@ class PaymentPage {
   #showTitle(): void {
     const call = this.#call;
     const amount = money(call.amount, this.#token!);
-    const owed = !this.#state || this.#owed() !== undefined;
+    const owed = !this.#state || (this.#owed() !== undefined && !this.#isRepeat());
     const title = owed ? `Pay ${amount}` : `Payment of ${amount}`;
     if (this.#title.textContent === title) return;
     this.#title.textContent = title;
@@ -234,6 +258,28 @@ class PaymentPage {
   /** What is still to pay, undefined if more money would only come back. */
   #owed(): bigint | undefined {
     return this.#state && standing(this.#call, this.#state, this.#token!).toPay;
+  }
+
+  /**
+   * True once a permanent address was paid or used, until the visitor asks to
+   * pay it again: that must be a choice and not a mistake. Before they said
+   * where refunds go, there is no address to pay by mistake.
+   */
+  #isRepeat(): boolean {
+    if (this.#call.once || this.#again || !this.#state || this.#confirmed === undefined) return false;
+    return this.#state.status === "ready" || (this.#state.status === "open" && (this.#lastRun() !== undefined || this.#emptied));
+  }
+
+  /** Transaction of the last call, unless a payment came after it. */
+  #lastRun(): string | undefined {
+    const last = this.#history.findLast(({ kind }) => kind !== "refunded");
+    if (last?.kind === "ran") return last.hash;
+    return this.#history.some(({ hash }) => hash === this.#ranHere) ? undefined : this.#ranHere;
+  }
+
+  /** The refund address of the call, once the payer is known to own it. */
+  #knownRefund(): string | undefined {
+    return this.#myRefund() ?? (stated === this.#call.refund ? stated : undefined);
   }
 
   /** The account in use, when it is the one refunds go to. */
@@ -314,7 +360,12 @@ class PaymentPage {
     // The money is there, whoever sent it: nothing is left to look up.
     if (this.#pending?.reached()) this.#forget();
     if (before && (before.balance !== state.balance || before.status !== state.status)) {
-      announce(this.#headline(standing(this.#call, state, this.#token!)));
+      this.#again = false;
+      if (!this.#call.once) {
+        this.#emptied = state.balance < before.balance && !this.#acting;
+        this.#unexplained = this.#emptied;
+      }
+      if (!this.#unexplained) announce(this.#headline(standing(this.#call, state, this.#token!)));
       // An earlier failure says nothing about the new state.
       if (!this.#acting) fill(this.#statusMessage);
       if (!this.#acting) fill(this.#payMessage);
@@ -328,7 +379,7 @@ class PaymentPage {
 
   /** Draws all that depends on the state, unless a transaction is on its way. */
   #draw(): void {
-    if (this.#acting || this.#distrusted || !this.#state) return;
+    if (this.#acting || this.#distrusted || this.#unexplained || !this.#state) return;
     this.#showTitle();
     this.#showStatus();
     if (this.#review) this.#showReview(this.#review);
@@ -349,33 +400,46 @@ class PaymentPage {
   async #readTraces(): Promise<void> {
     const history = await readHistory(this.#call, this.#address!).catch(() => undefined);
     if (history) this.#history = history;
-    this.#showStatus();
+    const explained = this.#unexplained;
+    this.#unexplained = false;
+    if (explained && this.#emptied && this.#state && !this.#acting) announce(this.#headline(standing(this.#call, this.#state, this.#token!)));
+    this.#draw();
   }
 
   /** What the visitor came for. The sample contract takes any token: only real money pays an invoice. */
   #headline({ tone, title }: Standing): string {
+    if (this.#state!.status === "open" && this.#lastRun() !== undefined) return "Call made";
     const invoice = this.#invoice();
     return tone === "done" && this.#state!.balance === 0n && invoice !== undefined && isKnownToken(this.#call.token) ? `Invoice ${invoice} is paid` : title;
   }
 
   #showStatus(): void {
-    if (!this.#state || !this.#token || this.#acting || this.#distrusted) return;
+    if (!this.#state || !this.#token || this.#acting || this.#distrusted || this.#unexplained) return;
     const me = account()?.address;
     const view = standing(this.#call, this.#state, this.#token, me);
+    const last = this.#lastRun();
     const waiting = this.#pending?.kind === "move";
     const announced = this.#announced || savedCall(this.#address!)?.announced !== undefined;
     const strays = this.#strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const shown = JSON.stringify([view.title, view.text, view.moves, this.#history, announced, strays, me, waiting, this.#pending?.landed]);
+    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#history, announced, strays, me, waiting, this.#pending?.landed]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
     const heading = h("h2", {}, this.#headline(view));
-    const proof = this.#state.status === "done" ? this.#history.findLast(({ kind }) => kind === "ran") : undefined;
+    const reopened = last !== undefined && this.#state.status === "open";
+    const proof = this.#state.status === "done" ? this.#history.findLast(({ kind }) => kind === "ran")?.hash : reopened ? last : undefined;
     const moves = waiting ? [] : view.moves;
     refill(
       this.#status,
       heading,
-      // The sentence at the top already says what happens without a payment.
-      h("div", { class: `standing ${view.tone}` }, heading, proof && h("p", { class: "solo" }, outside(transactionUrl(proof.hash), "View the transaction that made the call")), (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
+      h(
+        "div",
+        { class: `standing ${reopened ? "done" : view.tone}` },
+        heading,
+        proof !== undefined && h("p", { class: "solo" }, outside(transactionUrl(proof), "View the transaction that made the call")),
+        reopened && h("p", {}, "This address is permanent: it is now ready for another payment."),
+        // The sentence at the top already says what happens without a payment.
+        (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, reopened && `${view.title}. `, view.text),
+      ),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       this.#statusMessage,
@@ -432,6 +496,7 @@ class PaymentPage {
           kind: "move",
           message: token === undefined ? this.#statusMessage : this.#strayMessage,
           ...(token !== undefined && { done: "The money was taken back" }),
+          ...(outcome === "ran" && { runs: true }),
           reason: "This needs an account to pay the small network fee. It can be anyone's.",
           build: async (me) => {
             if (kind === "take") return sendrun.buildTake(this.#call, token);
@@ -483,7 +548,7 @@ class PaymentPage {
    * Builds, signs and sends one transaction. The buttons stay as they are until
    * its result is known, and nothing else can start meanwhile.
    */
-  async #act(tell: (text: string) => void, { kind, reason, message, done, build, reached }: Action): Promise<void> {
+  async #act(tell: (text: string) => void, { kind, reason, message, done, runs, build, reached }: Action): Promise<void> {
     if (this.#acting || this.#pending) return;
     const me = account();
     if (!me) {
@@ -518,6 +583,7 @@ class PaymentPage {
         throw error;
       }
       stop();
+      if (runs) this.#ranHere = sent.hash;
       await this.#settle(reached);
       if (!this.#state) return;
       if (!reached()) {
@@ -751,17 +817,22 @@ class PaymentPage {
 
   #showPay(): void {
     const { verdict, problems } = this.#review ?? {};
-    if (!verdict || !problems || !this.#state || !this.#token || this.#acting || this.#distrusted) return;
+    if (!verdict || !problems || !this.#state || !this.#token || this.#acting || this.#distrusted || this.#unexplained) return;
     const toPay = this.#owed();
     const danger = problems.some(({ code }) => code !== "REFUND_MISMATCH") && verdict === "refused";
     const pending = this.#pending?.kind === "pay";
     // Drawing again would lose what is being typed.
-    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#pending?.landed, this.#confirmed, this.#accepted, account()]);
+    const repeat = this.#isRepeat();
+    const shown = JSON.stringify([verdict, String(toPay), danger, pending, this.#pending?.landed, this.#confirmed, this.#accepted, repeat, account()]);
     if (shown === this.#shownPay) return;
     this.#shownPay = shown;
     const heading = h("h2", {}, "How to pay");
     if (pending) refill(this.#pay, heading, heading, this.#pendingNotice());
     else if (toPay === undefined || danger || this.#address === undefined) fill(this.#pay, this.#payMessage);
+    else if (repeat) {
+      const title = h("h2", {}, "Another payment");
+      refill(this.#pay, title, title, this.#repeatStep(), this.#payMessage);
+    }
     else if (this.#confirmed === undefined) refill(this.#pay, heading, heading, this.#tokenWarning(), this.#refundStep(), this.#payMessage);
     else if (verdict === "unchecked" && !this.#accepted) {
       const go = h("button", { type: "button", class: "secondary", onclick: () => ((this.#accepted = true), this.#showPay()) }, "Show the address without a check");
@@ -774,6 +845,12 @@ class PaymentPage {
         this.#payMessage,
       );
     } else refill(this.#pay, heading, heading, this.#tokenWarning(), this.#paymentStep(toPay), this.#payMessage);
+    // The payer asked for this address: take them to it once, unless they moved on.
+    const step = this.#pay.querySelector("h2");
+    if (made !== undefined && made === this.#address && step && !this.#led) {
+      this.#led = true;
+      if (document.activeElement === this.#title || document.activeElement === document.body) focusOn(step, "start");
+    }
   }
 
   /** Right where the money leaves: a familiar name would cost real money. */
@@ -789,21 +866,40 @@ class PaymentPage {
     );
   }
 
-  /** The payer writes their own address: reading someone else's proves nothing. */
+  /** Whoever just paid must not find the same button again. */
+  #repeatStep(): HTMLElement {
+    const show = (): void => {
+      this.#again = true;
+      this.#showTitle();
+      this.#showPay();
+      const heading = this.#pay.querySelector("h2");
+      if (heading) focusOn(heading);
+    };
+    return h(
+      "div",
+      { class: "panel stack" },
+      h("p", {}, this.#state!.status === "ready" ? "This address has received enough for one call. Another payment is for one more call." : "Already paid? You have nothing more to do. Another payment is for one more call."),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: show }, "Prepare another payment")),
+    );
+  }
+
+  /**
+   * Asks once where refunds go. The answer is the payer's own: showing them
+   * someone else's address to approve proves nothing.
+   */
   #refundStep(): HTMLElement {
-    const mine = field("Your own address", input("my-refund", { class: "mono", value: account()?.address ?? "" }), {
-      hint: "The address of your wallet, where a refund must arrive. It is compared with the one in this call.",
+    const { balance } = this.#state!;
+    const mine = field("Where should a refund go?", input("my-refund", { class: "mono", value: account()?.address ?? "" }), {
+      hint: `Write an address of your own. The money can go back there if the call fails${this.#call.once ? ", or if you pay too late, too much or twice" : ""}.`,
       check: () => (isAddress(mine.control.value.trim()) ? undefined : INVALID),
     });
-    const outcome = h("div", { role: "status" });
-    const submit = h("button", { type: "submit", class: "primary" }, "Compare and show the address");
+    const submit = h("button", { type: "submit", class: "primary" }, "Show the address to pay");
     const form = h(
       "form",
       { class: "panel stack", novalidate: true },
-      h("p", {}, "First, make sure that refunds come to you."),
       mine.root,
       !account() && h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: () => openAccount() }, "Use a wallet or a test account")),
-      outcome,
+      balance > 0n && h("p", {}, `The address of this link already holds ${money(balance, this.#token!)}. With another refund address, you get a new address and pay the full amount there.`),
       h("div", { class: "actions" }, submit),
     );
     form.addEventListener("submit", (event) => {
@@ -815,33 +911,44 @@ class PaymentPage {
         return;
       }
       void busy(submit, async (say) => {
-        if (address === this.#call.refund) {
-          say("Checking again…");
-          await this.#verify(address);
-          const heading = this.#pay.querySelector("h2");
-          if (heading) focusOn(heading);
-          return;
-        }
-        const change = h("button", { type: "button", class: "secondary", onclick: () => this.#refundTo(address) }, "Make an address that refunds me");
-        fill(
-          outcome,
-          notice(
-            "warn",
-            "Refunds of this address would not come to you",
-            `They go to ${this.#call.refund}. If that is not one of your addresses, do not pay this one.`,
-            "You can make another address for the same call, with your refund address. Pay only one of the two: the contract alone can refuse a second payment.",
-            h("div", { class: "actions" }, change),
-          ),
-        );
+        stated = address;
+        if (address !== this.#call.refund) return this.#refundTo(address);
+        say("Checking again…");
+        await this.#verify(address);
+        const heading = this.#pay.querySelector("h2");
+        if (heading) focusOn(heading);
       });
     });
     return form;
   }
 
-  /** The same call with another refund address, which is another address. */
+  /**
+   * The same call with the payer's refund address, which is another address.
+   * Its page checks it again before it shows it.
+   */
   #refundTo(refund: string): void {
     const call: Call = { ...this.#call, refund };
-    location.hash = new URL(callToLink(pageUrl(), call)).hash;
+    const link = callToLink(pageUrl(), call);
+    try {
+      made = deriveAddress(call, sendrun.network);
+      // Kept before anyone can pay it: without the call, the money is stuck.
+      if (!savedCall(made)) saveCall({ link, address: made, title: this.#title.textContent, savedAt: Date.now(), ...(this.#address !== undefined && { replaces: this.#address }) });
+    } catch {
+      // Its page says why it has no address.
+    }
+    location.hash = new URL(link).hash;
+  }
+
+  /** Two addresses now exist for one order: only this one refunds the payer. */
+  #madeNotice(): HTMLElement | false {
+    const mine = savedCall(this.#address!);
+    if (made !== this.#address && mine?.replaces === undefined) return false;
+    return notice(
+      "info",
+      "This address was made for you",
+      `Same call as the link you received, with refunds to ${shorten(this.#call.refund)}. Pay only this address: if both are paid, only the contract can refuse the second payment.`,
+      !this.#announced && mine?.announced === undefined && "After you pay, trigger the call here. For a watcher to find it, announce it first, under \"Link and encoded call\".",
+    );
   }
 
   #paymentStep(toPay: bigint): HTMLElement {
@@ -861,17 +968,23 @@ class PaymentPage {
           // Someone may have paid since this was shown.
           const now = await this.#fetchState();
           if (standing(this.#call, now, token).toPay !== toPay) throw new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
-          return sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
+          try {
+            return await sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
+          } catch (error) {
+            if (!(error instanceof SendrunError) || error.code !== "TARGET_FAILED") throw error;
+            throw new AccountError("The token refused this payment", `Nothing was sent. Check that your account holds more than ${amount}, then try again.`, error.message);
+          }
         },
         reached: () => this.#owed() === undefined || this.#state!.balance >= before + toPay,
       });
       const title = this.#status.querySelector("h2");
-      if (title && this.#state && this.#owed() === undefined) focusOn(title);
+      if (title && this.#state && (this.#owed() === undefined || this.#isRepeat())) focusOn(title);
     });
     payButton.dataset.key = "pay";
     return h(
       "div",
       { class: "panel stack" },
+      this.#madeNotice(),
       h("p", {}, "Send exactly ", h("strong", {}, amount), " to this address, from any wallet that can send to a contract. No memo is needed."),
       h("p", { class: "address strong", id: "paid-address" }, address),
       h("div", { class: "actions" }, payButton, copyButton("Copy address", address), copyButton("Copy amount", formatAmount(toPay, token.decimals))),

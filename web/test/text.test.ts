@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_END, SendrunError, TESTNET } from "sendrun";
-import { AccountError, dateText, explain, money, plain, ResultUnknown, strangerName } from "../src/text.ts";
+import { AccountError, dateText, explain, money, plain, ResultUnknown, sentence, strangerName } from "../src/text.ts";
 
 test("a date names its time zone, and a date without end is not a number", () => {
   assert.equal(dateText(1_798_000_000n, "en-GB", "Europe/Paris"), "23 December 2026 at 05:26 CET");
@@ -21,6 +21,22 @@ test("every error says what to do next, and keeps the technical reason apart", (
   assert.equal(unknown.hash, "cd");
   assert.equal(explain(new AccountError("Declined", "Try again.")).detail, undefined);
   assert.match(explain(new TypeError("x is undefined")).title, /Something went wrong/);
+});
+
+test("a raw error of the network never reaches a sentence", () => {
+  const raw = "HostError: Error(Contract, #5) in CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN";
+  for (const code of ["CALL_FAILS", "CHECKER_REJECTED", "REFUND_CANNOT_RECEIVE", "A_LATER_CODE"]) {
+    for (const message of [raw, `It fails: ${raw}`, `It fails (${raw})`]) assert.doesNotMatch(sentence({ code, message }), /HostError|#5|^$/, `${code} ${message}`);
+  }
+  assert.equal(sentence({ code: "A_LATER_CODE", message: `It fails: ${raw}` }), "It fails");
+  assert.equal(sentence({ code: "EXPIRED", message: "The date has passed" }), "The date has passed");
+});
+
+test("a shorter warning still names the address it is about", () => {
+  const G = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  assert.equal(sentence({ code: "REFUND_NOT_CONFIRMED", message: `If the call fails, the money goes to ${G}. Pay` }), "This link sends refunds to GBRP…OX2H. Pay only if this address is yours");
+  // Without the address, the SDK's own words are better than a hole.
+  assert.equal(sentence({ code: "UNKNOWN_TARGET", message: "Check it" }), "Check it");
 });
 
 test("only the real tokens are named: any other is shown by its contract", () => {

@@ -236,8 +236,8 @@ async function openCall(page: Page, asked: Call, token: { symbol: string; decima
 }
 
 async function showAddress(page: Page): Promise<void> {
-  await page.getByLabel("Your own address").fill(ACCOUNT);
-  await page.getByRole("button", { name: "Compare and show the address" }).click();
+  await page.getByLabel("Where should a refund go?").fill(ACCOUNT);
+  await page.getByRole("button", { name: "Show the address to pay" }).click();
   await page.getByRole("button", { name: "Show the address without a check" }).click();
 }
 
@@ -282,6 +282,76 @@ test("a partly paid address without end date does not promise a refund", async (
   await expect(page.getByRole("heading", { name: "Partly paid: 1 of 25 XLM" })).toBeVisible();
   await expect(page.getByText(/by never/)).toHaveCount(0);
   await expect(page.getByText(/no end date: only its refund address/)).toBeVisible();
+});
+
+/** An event of the history: `ran` of the address, or a transfer to it. */
+const happened = (name: "ran" | "transfer", hash: string): object => ({
+  type: "contract", ledger: 1, ledgerClosedAt: "2026-12-25T12:00:00Z", contractId: TOKEN, id: hash, operationIndex: 0, transactionIndex: 0,
+  inSuccessfulContractCall: true, txHash: hash, topic: [nativeToScVal(name, { type: "symbol" }).toXdr("base64")], value: nativeToScVal(1).toXdr("base64"),
+});
+
+test("a permanent address says that its call was made before it asks for another payment", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address, once: false });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  let [balance, status] = [0n, 0];
+  let events: object[] = [];
+  world.intercept = (method, _answer, func) => {
+    if (method === "getHealth") return { jsonrpc: "2.0", result: { status: "healthy", latestLedger: 20_000, oldestLedger: 1, ledgerRetentionWindow: 20_000 } };
+    if (method === "getEvents") return { jsonrpc: "2.0", result: { events, latestLedger: 20_000, cursor: "" } };
+    if (func === "balance") return simulated(nativeToScVal(0n, { type: "i128" }).toXdr("base64"));
+    return func === "state" ? simulated(state(address, balance, status)) : undefined;
+  };
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+  await showAddress(page);
+  const pay = page.getByRole("button", { name: "Pay 25 XLM" });
+  await expect(pay).toBeVisible();
+
+  // Paid: the same button would be a second payment.
+  [balance, status, events] = [250_000_000n, 1, [happened("transfer", "aa".repeat(32))]];
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  await expect(pay).toHaveCount(0);
+
+  // Someone triggers it: the state is the one of an address never paid.
+  [balance, status, events] = [0n, 0, [...events, happened("ran", "bb".repeat(32))]];
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toHaveAttribute("href", new RegExp(`${"bb".repeat(32)}$`));
+  await expect(page.getByText("it is now ready for another payment")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Waiting for payment" })).toHaveCount(0);
+  await expect(pay).toHaveCount(0);
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await page.getByLabel("Where should a refund go?").fill(ACCOUNT);
+  await page.getByRole("button", { name: "Show the address to pay" }).click();
+  const again = page.getByRole("button", { name: "Prepare another payment" });
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await expect(pay).toHaveCount(0);
+  await again.click();
+  await page.getByRole("button", { name: "Show the address without a check" }).click();
+  await expect(pay).toBeVisible();
+});
+
+test("an error of the network is told in words, its text one click away", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  world.intercept = (method, _answer, func) => {
+    if (method !== "simulateTransaction") return undefined;
+    if (func === "state") return simulated(state(address, 0n, 0));
+    if (func === "balance") return simulated(nativeToScVal(10n ** 15n, { type: "i128" }).toXdr("base64"));
+    return { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #5)", events: [] } };
+  };
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+  await expect(page.locator(".notice.bad").getByText("The call fails when it is simulated: the money would only come back after the date")).toBeVisible({ timeout: 20_000 });
+  const raw = page.locator(".notice.bad").getByText(/HostError: Error\(Contract, #5\)/);
+  await expect(raw).toBeHidden();
+  await page.locator(".notice.bad").getByText("Show technical details").click();
+  await expect(raw).toBeVisible();
+  await expect(page.locator("#paid-address")).toHaveCount(0);
 });
 
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {

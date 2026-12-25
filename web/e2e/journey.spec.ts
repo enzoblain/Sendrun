@@ -1,9 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { callFromLink, deriveAddress, TESTNET } from "sendrun";
 import { SAMPLE_CONTRACT } from "../src/samples.ts";
 import { checkPage, createTestAccount, printTransactions, setDate } from "./steps.ts";
 import { World } from "./world.ts";
 
 const DAY = 86_400;
+/** Payment link 100035 of OrbitPay: 5 XLM, any number of times. */
+const ORBITPAY_LINK = "WC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAKAAAAAAAAAMGYMKSC";
 /** The next whole minute, plus some: dates are typed to the minute. */
 const minute = (seconds: number): number => Math.ceil(seconds / 60) * 60;
 /** Room for a refund to be waited for while recording. */
@@ -54,7 +57,11 @@ for (const { symbol, invoice, amount } of [
     await page.getByRole("link", { name: "Open the payment page" }).click();
     await expect(page.getByRole("heading", { level: 1, name: `Pay ${amount} ${symbol}` })).toBeVisible();
     await expect(page.getByRole("main").getByText("The call works, simulated just now")).toBeVisible();
-    await expect(page.getByRole("main").getByText("UNKNOWN_TARGET")).toBeVisible();
+    // The warning is in words, its code one click away.
+    await expect(page.getByText(/Nothing tells who is behind the contract CDVT…LY3V/)).toBeVisible();
+    await expect(page.getByText("UNKNOWN_TARGET")).toBeHidden();
+    await page.getByText("Show technical details").click();
+    await expect(page.getByText("UNKNOWN_TARGET")).toBeVisible();
     await expect(page.getByText(`to pay invoice ${invoice} on the sample contract`)).toBeVisible();
     await page.getByText("Show details of the call").click();
     await expect(page.getByRole("row", { name: `id u64 ${invoice}` })).toBeVisible();
@@ -77,9 +84,10 @@ for (const { symbol, invoice, amount } of [
     await expect(page.getByRole("heading", { name: `Invoice ${invoice} is paid` })).toBeVisible();
     await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toBeVisible();
     // The warnings are kept, folded: the call is over.
-    await expect(page.getByText("UNKNOWN_TARGET")).toBeHidden();
+    const warning = page.getByText(/Nothing tells who is behind the contract/).first();
+    await expect(warning).toBeHidden();
     await page.getByText("Show the checks of the call").click();
-    await expect(page.getByText("UNKNOWN_TARGET")).toBeVisible();
+    await expect(warning).toBeVisible();
     await expect(page.locator("#paid-address")).toHaveCount(0);
     await checkPage(page);
     await world.finish(page);
@@ -128,7 +136,9 @@ test("a refusal and a call that cannot be checked look different", async ({ page
   await page.getByLabel("What the contract does").selectOption("vault");
   await submit(page);
   await expect(page.getByRole("heading", { name: "Refused: no address was made" })).toBeFocused();
-  await expect(page.getByRole("main").getByText("CREDITS_PAYER")).toBeVisible();
+  await expect(page.getByText(/The call gives something to its payer/).first()).toBeVisible();
+  await page.getByText("Show technical details").click();
+  await expect(page.getByText("CREDITS_PAYER")).toBeVisible();
   await expect(page.locator(".notice.bad")).toBeVisible();
   await checkPage(page);
 
@@ -137,14 +147,14 @@ test("a refusal and a call that cannot be checked look different", async ({ page
   await expect(page.getByRole("heading", { name: "Refused: no address was made" })).toHaveCount(0);
   await submit(page);
   await expect(page.getByRole("heading", { name: "Could not be checked: no address was made" })).toBeFocused();
-  await expect(page.getByRole("main").getByText("USES_ALLOWANCE")).toBeVisible();
+  await expect(page.getByText(/takes the money through an allowance/).first()).toBeVisible();
   await expect(page.locator(".notice.bad")).toHaveCount(0);
   await expect(page.locator(".notice.warn")).toBeVisible();
   await expect(page.getByLabel("Payment link")).toHaveCount(0);
   await world.finish(page);
 });
 
-test("own contract, then a payer with another refund address", async ({ page }) => {
+test("a merchant's link is paid by another account, at an address that refunds it", async ({ page }) => {
   const world = await open(page, "own-contract");
   await createTestAccount(page);
   await page.getByLabel("My own contract").check();
@@ -164,16 +174,69 @@ test("own contract, then a payer with another refund address", async ({ page }) 
   await checkPage(page);
   await submit(page);
   await page.getByRole("link", { name: "Open the payment page" }).click();
-  await expect(page.getByRole("main").getByText("REFUND_NOT_CONFIRMED")).toBeVisible();
+  await expect(page.getByText("This link sends refunds to GBRP…OX2H. Pay only if this address is yours")).toBeVisible();
   await page.getByText("Show details of the call").click();
   await expect(page.getByRole("row", { name: 'reference String "INV-42"' })).toBeVisible();
   await expect(page.locator("#paid-address")).toHaveCount(0);
-  await page.getByRole("button", { name: "Compare and show the address" }).click();
-  await expect(page.getByRole("main").getByText("Refunds of this address would not come to you")).toBeVisible();
+  // One question, already answered by the account in use.
+  const mine = await page.getByLabel("Where should a refund go?").inputValue();
+  expect(mine).toMatch(/^G[A-Z2-7]{55}$/);
+  await checkPage(page);
   const before = page.url();
-  await page.getByRole("button", { name: "Make an address that refunds me" }).click();
+  await page.getByRole("button", { name: "Show the address to pay" }).click();
   await expect(page.locator("#paid-address")).toBeVisible();
-  expect(page.url()).not.toBe(before);
-  await expect(page.getByRole("main").getByText("REFUND_NOT_CONFIRMED")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "How to pay" })).toBeFocused();
+  // Same call, except for the refund address; kept before it could be paid.
+  const [asked, given] = [before, page.url()].map((link) => callFromLink(link));
+  expect(given).toEqual({ ...asked!, refund: mine });
+  const address = (await page.locator("#paid-address").textContent())!;
+  expect(address).toBe(deriveAddress(given!, TESTNET, BigInt(world.now)));
+  const saved = await page.evaluate(() => localStorage.getItem("sendrun.calls"));
+  expect((JSON.parse(saved!) as { address: string }[]).map((call) => call.address)).toContain(address);
+  await expect(page.getByText("This address was made for you")).toBeVisible();
+  await expect(page.getByText(/Nothing tells who is behind the contract/).first()).toBeVisible();
+  await expect(page.getByText(/This link sends refunds to/)).toHaveCount(0);
+  await checkPage(page);
+
+  await page.locator("summary").getByText("Link and encoded call").click();
+  await page.getByRole("button", { name: "Announce the call" }).click();
+  await expect(page.getByRole("main").getByText("The call is announced")).toBeVisible();
+  await expect(page.getByText(/For a watcher to find it/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await page.getByRole("button", { name: "Trigger the call" }).click();
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toBeVisible();
+  await printTransactions(page, "Merchant's link");
+  await world.finish(page);
+});
+
+test("a payment link of OrbitPay is paid from the form", async ({ page }) => {
+  const world = await open(page, "orbitpay");
+  await createTestAccount(page);
+  await page.getByLabel("My own contract").check();
+  await page.getByLabel("Contract ID").fill("CC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAK5PN");
+  await page.getByRole("button", { name: "Read its functions" }).click();
+  await page.getByLabel("Function to call").selectOption("pay_muxed");
+  const link = page.getByRole("group", { name: /^to_muxed/ });
+  await link.getByLabel("Comes from").selectOption({ label: "Another value" });
+  await link.getByLabel("Value").fill(ORBITPAY_LINK);
+  await setDate(page, minute(world.now + 7 * DAY));
+  // The same address cannot receive a refund.
+  const refund = page.getByLabel("Refund address");
+  const mine = await refund.inputValue();
+  await refund.fill(ORBITPAY_LINK);
+  await submit(page);
+  await expect(page.getByText("Write a full address of 56 characters, starting with G or C")).toBeVisible();
+  await refund.fill(mine);
+  await submit(page);
+  await page.getByRole("link", { name: "Open the payment page" }).click();
+  await page.getByText("Show details of the call").click();
+  await expect(page.getByRole("cell", { name: ORBITPAY_LINK }).first()).toBeVisible();
+  await checkPage(page);
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await page.getByRole("button", { name: "Trigger the call" }).click();
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toBeVisible();
+  await printTransactions(page, "OrbitPay");
   await world.finish(page);
 });
