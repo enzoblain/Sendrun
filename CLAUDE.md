@@ -16,6 +16,7 @@ Built for **Stellar Hacks: Full Orbit** (submission deadline: 2026-12-29 21:00 E
 | [`docs/agents/deployments.md`](docs/agents/deployments.md) | touches hosting, `vercel.json`, CI deploys, or merges to `main` during the hackathon |
 | [`docs/agents/docs.md`](docs/agents/docs.md) | changes behavior, setup, architecture, env vars, folders or a public API (it says which doc to update), or edits the README |
 | [`docs/agents/hygiene.md`](docs/agents/hygiene.md) | adds files, dependencies or folders, or before opening a pull request |
+| [`docs/agents/branches.md`](docs/agents/branches.md) | starts, merges or syncs a branch |
 | [`docs/agents/review.md`](docs/agents/review.md) | is a review, or needs one |
 | [`docs/agents/ui.md`](docs/agents/ui.md) | builds or changes anything a user sees (pages, components, forms, copy, styles) |
 
@@ -28,12 +29,22 @@ Built for **Stellar Hacks: Full Orbit** (submission deadline: 2026-12-29 21:00 E
 - Nothing lives only in the conversation: what the next session needs goes in the PR body, the roadmap row or the decision log.
 - Parallel sessions on one machine each use their own git worktree.
 
+## Repository layout
+
+| Folder | Role | Language |
+|---|---|---|
+| `soroban/` | factory and relay contracts | Rust |
+| `sdk/` | TypeScript SDK | TypeScript |
+| `watcher/` | triggers paid addresses | TypeScript |
+| `web/` | web app | TypeScript |
+| `contracts/` | example data tested by both sides | JSON |
+
+One component per folder, created by its own task; the folder name is the commit scope.
+
 ## Stack and commands
 
 - Stack: Rust (soroban-sdk 30), TypeScript SDK, static web app (Vite), Node watcher, Stellar testnet
-- Install: `TBD`
-- Run: `TBD`
-- Test: `TBD`
+- Install, run and test, per component: `TBD`
 
 ## Rules
 
@@ -47,19 +58,19 @@ Everything in the repository is in **English**: code, identifiers, comments, com
 
 ### Branches and pull requests
 
-**Never commit or push to `main`** (the hooks block it); `main` changes only through pull requests.
+**Never commit or push to `main`** (the hooks block it). Full rules: [`docs/agents/branches.md`](docs/agents/branches.md).
 
-1. Start from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<topic>`. Names: lowercase, commit types plus `dev` and `hotfix` (`feat/session-keys`, `fix/expired-nonce`).
-2. One branch per unit of work, sized by the process level; no unrelated changes.
-3. When the task is done and build and tests pass: `git push -u origin HEAD`, then `gh pr create --base main` with a Conventional Commits title and a body saying what changed and why, how it was tested and which docs were updated.
-4. Get a review by a separate agent when the process level requires it (see `docs/agents/review.md`); fix every blocking finding on the same branch.
-5. Merge only with the user's go-ahead (or the pilot's), by squash: `gh pr merge <n> --squash --delete-branch`.
+- A feature lives on `feature/<name>`; each task branches from it (`feat/<name>-<task>`) and returns by a squash-merged pull request. The roadmap names both.
+- A finished feature goes to `main` in one pull request, after a full review by a separate agent.
+- Merging is autonomous when CI is green and no required review has a blocking finding left. Never during the merge freeze.
+
+**CI.** Every pull request must pass the `ci` check before merging. Never disable a job, skip a test or loosen a lint rule to make it pass; fix the cause or tell the user.
 
 ### Process level
 
 This project runs at the **light** level.
 
-**`light`**: one branch and one pull request per feature (a feature too big for one session is split into tasks sharing its branch; the last one opens the PR). A separate review is required only for PRs touching secrets, auth, payments, transactions or smart contracts, or changing more than about 300 lines. Review comments do not block the merge; blocking findings must be fixed. `/scout-audit` reviews the whole project before submission.
+**`light`**: one branch per task, merged into its feature branch. A separate review is required only for PRs touching secrets, auth, payments, transactions or smart contracts, or changing more than about 300 lines. Review comments do not block the merge; blocking findings must be fixed. `/scout-audit` reviews the whole project before submission.
 
 ### Crunch mode
 

@@ -21,15 +21,17 @@ Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: 
 ## Shared groundwork (blocks everything else)
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, contracts/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the open findings of ronde29/r2 and r3 | ⬜ |
+| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the open findings of ronde29/r2 and r3 | ⬜ |
 
 ## Track A — build · enzoblain, single account
+Features, each merged into `main` when finished: `feature/core` (T2, T3); `feature/app` (T4, T5). T1 and T6 go straight to `main`.
+
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/sdk` | sdk/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ⬜ |
-| T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ⬜ |
-| T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land | ⬜ |
-| T5 | Sample targets and one-command end-to-end demo (hard) | Dec 28 | T3, T4 | `feat/e2e` | examples/, scripts/ | `npm run demo` pays unmodified third-party contracts on testnet (licence checked, credited) and prints transaction links | ⬜ |
+| T2 | TypeScript SDK: simulate, derive address, detect incompatible targets, XLM and USDC (hard) | Dec 26 | T1 | `feat/core-sdk` | sdk/ | Honest USDC invoices are accepted; incompatible contracts are refused with a reason; address matches the contract's own computation | ⬜ |
+| T3 | Watcher: triggers paid addresses, bounded fee budget and queue (hard) | Dec 27 | T2 | `feat/core-watcher` | watcher/ | Survives a restart with no database and a flood of fake announcements in tests | ⬜ |
+| T4 | **UI** Web app: create, pay, verify, try your own contract | Dec 27 | T2 | `feat/app-web` | web/ | A visitor creates an address for a sample contract, pays with Freighter and sees the call land; UI skills from docs/agents/ui.md applied, ux-audit clean | ⬜ |
+| T5 | Sample targets and one-command end-to-end demo (hard) | Dec 28 | T3, T4 | `feat/app-e2e` | examples/, scripts/ | `npm run demo` pays unmodified third-party contracts on testnet (licence checked, credited) and prints transaction links | ⬜ |
 
 ## Assembly and submission
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
@@ -43,6 +45,8 @@ Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: 
 Tasks marked **UI** follow [docs/agents/ui.md](agents/ui.md). Load these skills with the Skill tool before writing code: `vectorlab-ux-skills:defaults`, `vectorlab-ux-skills:anti-slop`, `ui-ux-behaves:ui-ux`, plus the ones listed there for the component. Load `vectorlab-ux-skills:page-patterns` before any new page. Run `vectorlab-ux-skills:ux-audit` before opening the pull request.
 
 ## Parallel-work rules
+- One root folder per component. Smart contracts live in `soroban/`; `contracts/` holds the example data exchanged between components, tested from both sides.
+- The task that creates a component adds its CI job in the same pull request and lists it in the `needs` of the final `ci` job.
 - One task = one Claude Code session, in its own worktree.
 - Two tasks run at the same time only if their files do not overlap.
 - Contract interfaces are fixed by the contract task; changing one afterwards means updating every task that depends on it first.
