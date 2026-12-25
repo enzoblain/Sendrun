@@ -401,6 +401,12 @@ button[aria-disabled="true"] {
   opacity: 0.8;
 }
 
+/* Blocked, with the reason below it, and not busy. */
+button[aria-disabled="true"][aria-describedby] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

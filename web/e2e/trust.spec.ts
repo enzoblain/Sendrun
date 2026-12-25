@@ -3,7 +3,7 @@ import { Address, nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/ste
 import { expect, test, type Page } from "@playwright/test";
 import { callToLink, deriveAddress, TESTNET, type Call } from "sendrun";
 import { SAMPLE_CONTRACT } from "../src/samples.ts";
-import { createTestAccount, setDate } from "./steps.ts";
+import { checkPage, createTestAccount, setDate } from "./steps.ts";
 import { RECORDING, World, type Answer } from "./world.ts";
 
 test.skip(RECORDING, "these tests replay or invent answers");
@@ -373,6 +373,50 @@ test("a lost payment to a permanent address is remembered, even if the address h
   await expect(page.getByText("The transaction was never made")).toBeVisible();
   await expect(unknown).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
+});
+
+test("a call cannot be triggered while a payment is unknown, and the page says why", async ({ page }) => {
+  const asked = call({ token: TESTNET.tokens.XLM.address, once: false });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  let expired = false;
+  world.intercept = (method, _answer, func) => {
+    if (method === "getTransaction") return expired ? { jsonrpc: "2.0", result: { status: "NOT_FOUND", latestLedger: 20_000, latestLedgerCloseTime: String(world.now + 3_601), oldestLedger: 1, oldestLedgerCloseTime: "1" } } : undefined;
+    if (func === "balance") return simulated(nativeToScVal(0n, { type: "i128" }).toXdr("base64"));
+    return func === "state" ? simulated(state(address, 250_000_000n, 1)) : undefined;
+  };
+  await page.goto("./");
+  const record = JSON.stringify({ hash: "ab".repeat(32), expires: world.now + 3_600 });
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`sendrun.sent.${address}`, record]);
+  await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
+
+  const trigger = page.getByRole("button", { name: "Trigger the call" });
+  const reason = "Wait for the result of your payment first: this page is still looking for it.";
+  await expect(trigger).toHaveAttribute("aria-disabled", "true");
+  await expect(trigger).toHaveAccessibleDescription(reason);
+  await expect(page.getByText(reason)).toBeVisible();
+  await expect(page.getByText("The result is unknown")).toBeVisible({ timeout: 20_000 });
+  await checkPage(page);
+  // A click does not make it look ready.
+  await trigger.click({ force: true });
+  await expect(trigger).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  expired = true;
+  await page.getByRole("button", { name: "Look it up now" }).click();
+  await expect(page.getByText("The transaction was never made")).toBeVisible();
+  await expect(page.getByText(reason)).toHaveCount(0);
+  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+  await trigger.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a paid link does not ask for a refund address, nor for another payment", async ({ page }) => {
+  await openCall(page, call({ token: TESTNET.tokens.XLM.address }), { symbol: "", decimals: 7 }, { balance: 250_000_000n, status: 1 });
+  await expect(page.locator(".notice.bad").getByText("This address was already paid in full").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("Where should a refund go?")).toHaveCount(0);
+  await expect(page.getByText(/give your own refund address/)).toHaveCount(0);
 });
 
 test("an error of the network is told in words, its text one click away", async ({ page }) => {

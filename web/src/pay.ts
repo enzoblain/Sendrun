@@ -65,6 +65,9 @@ interface Stray {
   readonly balance: bigint;
 }
 
+/** Links the buttons that wait for a payment to the reason. */
+const WAIT_ID = "waits-for-payment";
+
 const pageUrl = (): string => location.href.split("#")[0]!;
 
 /**
@@ -421,7 +424,8 @@ class PaymentPage {
     const announced = this.#announced || savedCall(this.#address!)?.announced !== undefined;
     const strays = this.#strays.map(({ token, balance }) => [token.address, String(balance)]);
     const elsewhere = this.#state.status === "open" && this.#isShared();
-    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#history, announced, strays, me, waiting, this.#pending?.landed, elsewhere]);
+    const blocked = this.#pending !== undefined && !waiting && (view.moves.length > 0 || (strays.length > 0 && this.#myRefund() !== undefined));
+    const shown = JSON.stringify([view.title, view.text, view.moves, last, this.#history, announced, strays, me, waiting, this.#pending?.landed, elsewhere, blocked]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
     const heading = h("h2", {}, this.#headline(view));
@@ -443,6 +447,7 @@ class PaymentPage {
       elsewhere && h("p", { class: "hint" }, `If you sent this link to someone: ${ELSEWHERE}`),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
+      blocked && h("p", { class: "hint", id: WAIT_ID }, "Wait for the result of your payment first: this page is still looking for it."),
       this.#statusMessage,
       ...(waiting ? [] : this.#strays.map((stray) => this.#strayNotice(stray))),
       this.#strayMessage,
@@ -496,6 +501,10 @@ class PaymentPage {
 
   #moveButton({ kind, label, outcome, token }: Move, main: boolean): HTMLElement {
     const before = this.#state!.balance;
+    if (this.#pending) {
+      // One transaction at a time: a second one could take its place on the network.
+      return h("button", { type: "button", class: main ? "primary" : "secondary", "data-key": `${kind} ${token ?? ""}`, "aria-disabled": "true", "aria-describedby": WAIT_ID }, label);
+    }
     const button = actionButton(
       label,
       (say) =>
@@ -795,7 +804,15 @@ class PaymentPage {
     );
   }
 
-  #showReview({ verdict, problems, warnings }: Verification): void {
+  /** True when the payer is asked where refunds go, before they see an address. */
+  #asksRefund({ verdict, problems }: Verification): boolean {
+    return this.#confirmed === undefined && this.#pending?.kind !== "pay" && this.#address !== undefined && this.#owed() !== undefined && !isDanger(verdict, problems);
+  }
+
+  #showReview(review: Verification): void {
+    const { verdict, problems } = review;
+    // It says to answer that question: without it, there is nothing to pay or to answer.
+    const warnings = review.warnings.filter(({ code }) => code !== "REFUND_NOT_CONFIRMED" || this.#asksRefund(review));
     // The refund address has its own step, and its own words.
     const others = problems.filter(({ code }) => code !== "REFUND_MISMATCH");
     const settled = isSettled(others) || (others.length === 0 && this.#state !== undefined && this.#owed() === undefined);
@@ -835,7 +852,7 @@ class PaymentPage {
     const { verdict, problems } = this.#review ?? {};
     if (!verdict || !problems || !this.#state || !this.#token || this.#acting || this.#distrusted || this.#unexplained) return;
     const toPay = this.#owed();
-    const danger = problems.some(({ code }) => code !== "REFUND_MISMATCH") && verdict === "refused";
+    const danger = isDanger(verdict, problems);
     const pending = this.#pending?.kind === "pay";
     // Drawing again would lose what is being typed.
     const repeat = this.#isRepeat();
@@ -1027,6 +1044,10 @@ class PaymentPage {
     );
   }
 }
+
+/** The refund address alone is no danger: the payer can give their own. */
+const isDanger = (verdict: Verification["verdict"], problems: Verification["problems"]): boolean =>
+  verdict === "refused" && problems.some(({ code }) => code !== "REFUND_MISMATCH");
 
 /**
  * Replaces the content of a panel that may have focus, and gives it to the

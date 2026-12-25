@@ -28,7 +28,7 @@ The call is in the link after `#`, which browsers do not send to the server. The
 
 **One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
 
-**Late or unknown result.** When a transaction landed but the server does not show it yet, the page says so and does not offer it again meanwhile. When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. If the server no longer keeps the ledgers of that time, the page says that it cannot tell, and links to the explorer. A payment in that state is remembered across a reload. On a permanent address, the balance does not end the wait: the money there can be someone else's, so only the transaction itself tells.
+**Late or unknown result.** When a transaction landed but the server does not show it yet, the page says so and does not offer it again meanwhile. When the server gives no answer after a transaction was sent, the page says so, links to the transaction and looks for it on the network. It offers to pay again only once the transaction failed or can no longer land. Meanwhile it triggers nothing at that address either: the buttons are disabled, with the reason below them. If the server no longer keeps the ledgers of that time, the page says that it cannot tell, and links to the explorer. A payment in that state is remembered across a reload. On a permanent address, the balance does not end the wait: the money there can be someone else's, so only the transaction itself tells.
 
 ## Wallets
 
