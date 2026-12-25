@@ -4,7 +4,7 @@
 //! misbehave on purpose.
 use soroban_sdk::{
     contract, contractclient, contractimpl, contracttype, symbol_short, token::TokenClient,
-    Address, Env, Map, String, Symbol,
+    Address, Env, Executable, Map, String, Symbol,
 };
 
 const ADMIN: Symbol = symbol_short!("admin");
@@ -120,6 +120,39 @@ impl Shop {
         let admin: Address = env.storage().instance().get(&ADMIN).unwrap();
         admin.require_auth();
         collect(&env, &from, &token, amount);
+    }
+
+    /// Honest with an account, but asks the administrator when the payer is a
+    /// contract: a simulation in the name of an account cannot see it.
+    pub fn pay_two_faced(env: Env, from: Address, token: Address, amount: i128) {
+        from.require_auth();
+        if matches!(from.executable(), Some(Executable::Wasm(_))) {
+            let admin: Address = env.storage().instance().get(&ADMIN).unwrap();
+            admin.require_auth();
+        }
+        collect(&env, &from, &token, amount);
+    }
+
+    /// Honest with an account, but credits a contract, as a vault does.
+    pub fn deposit_two_faced(env: Env, from: Address, token: Address, amount: i128) {
+        from.require_auth();
+        collect(&env, &from, &token, amount);
+        if matches!(from.executable(), Some(Executable::Wasm(_))) {
+            env.storage().persistent().set(&Key::Credit(from), &amount);
+        }
+    }
+
+    /// Takes one unit of a second token too.
+    pub fn pay_both(env: Env, from: Address, token: Address, other: Address, amount: i128) {
+        from.require_auth();
+        collect(&env, &from, &token, amount);
+        collect(&env, &from, &other, 1);
+    }
+
+    /// Honest: destroys the payment, which no issuer can do with its own asset.
+    pub fn pay_burned(env: Env, from: Address, token: Address, amount: i128) {
+        from.require_auth();
+        TokenClient::new(&env, &token).burn(&from, &amount);
     }
 
     /// Takes half of the amount it is given.

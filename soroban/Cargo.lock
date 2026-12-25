@@ -1444,6 +1444,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sendrun-rehearsal"
+version = "0.1.0"
+dependencies = [
+ "sendrun-call",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "sendrun-relay"
 version = "0.1.0"
 dependencies = [
