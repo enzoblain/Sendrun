@@ -1,0 +1,20 @@
+[package]
+name = "sendrun-factory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+sendrun-call = { path = "../call" }
+
+[dev-dependencies]
+serde_json = "1"
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# Same version as soroban-sdk's own; adds the JSON form used by contracts/.
+stellar-xdr = { version = "28.0.0", features = ["serde"] }

@@ -19,29 +19,50 @@ A factory derives an address from a complete contract call. Money sent there can
 
 ## How it works
 
-_Architecture overview and diagram to be added as the project is built._
+```mermaid
+sequenceDiagram
+    participant Payer
+    participant Address as Paid address
+    participant Anyone
+    participant Factory
+    participant Target as Target contract
+    Factory-->>Payer: address derived from the full call
+    Payer->>Address: plain transfer
+    Anyone->>Factory: run(call)
+    Factory->>Address: deploys the relay
+    Address->>Target: makes the call with the money received
+    Address-->>Payer: excess, second or late payment, to the refund address
+```
+
+The address is a hash of the target, function, arguments, amount, deadline and refund address: changing any of them gives another address. The relay deployed there can only make that call or refund. If the call fails, the money waits, and anyone can trigger the refund after the deadline.
+
+Interface, rules and limits of the contracts: [docs/api.md](docs/api.md). They run on testnet and have not been audited. The SDK, watcher and web app are not built yet.
 
 ## Built with Stellar
 
-_Where and how each sponsor technology is used, with links to the relevant files._
+- **Soroban contracts**: the [factory](soroban/factory/src/lib.rs) derives an address with the deployer API before anything is deployed there; the [relay](soroban/relay/src/lib.rs) authorizes the target's nested token transfer as the paying contract.
 
 ## Getting started
 
 ### Prerequisites
 
-### Installation
+Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+
+### Build and test the contracts
 
 ```bash
-TBD
-```
-
-### Run
-
-```bash
-TBD
+cd soroban
+stellar contract build
+cargo test
 ```
 
 ## Project structure
+
+| Folder | Content |
+|---|---|
+| `soroban/` | the `factory` and `relay` contracts, and the `call` types they share |
+| `contracts/` | example data tested by both the contracts and the SDK |
+| `docs/` | contract interface, roadmap, contributor rules |
 
 ## Roadmap
 

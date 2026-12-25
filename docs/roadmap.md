@@ -21,7 +21,7 @@ Last updated: 2026-12-25. All times are Europe/Paris (UTC+1). Days are targets: 
 ## Shared groundwork (blocks everything else)
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
 |---|------|------|------------|--------|-------|-----------|--------|
-| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the open findings of ronde29/r2 and r3 | ⬜ |
+| T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the open findings of ronde29/r2 and r3 | ✅ |
 
 ## Track A — build · enzoblain, single account
 Features, each merged into `main` when finished: `feature/core` (T2, T3); `feature/app` (T4, T5). T1 and T6 go straight to `main`.
