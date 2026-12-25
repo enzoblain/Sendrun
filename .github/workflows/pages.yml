@@ -1,0 +1,55 @@
+# Publishes the web app on GitHub Pages, from main only. Pages must be enabled
+# in the repository settings, with "GitHub Actions" as its source.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, sdk/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+# A newer version waits for the one being published, rather than cutting it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            web/package-lock.json
+      - run: npm run setup
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  # Only this job can publish, and it runs no code of the repository.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
