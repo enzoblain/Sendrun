@@ -63,7 +63,7 @@ The [SDK](docs/sdk.md) simulates a call with a payment before giving an address.
 - **Derived contract addresses**: the factory [knows the address](soroban/factory/src/lib.rs#L153) before deploying there.
 - **Stellar Asset Contracts** hold [XLM and USDC](sdk/src/network.ts#L31) for an address without a contract.
 - **Authorization trees**: the relay [authorizes the target's nested transfer](soroban/relay/src/lib.rs#L82) as the payer, so the target needs no change.
-- **Simulation**: the SDK [plays the call](sdk/src/client.ts#L558) without a signature.
+- **Simulation**: the SDK [plays the call](sdk/src/rehearse.ts#L125) without a signature.
 
 ## Claims and proofs
 
