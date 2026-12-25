@@ -27,14 +27,71 @@ export interface Trial {
   readonly payer: string;
   /** What the call must spend. */
   readonly expected: bigint;
-  /** True if `payer` issues the token: its own balance then never moves. */
-  readonly payerIsIssuer: boolean;
   /** Writes an amount for people. */
   readonly show: (amount: bigint) => string;
 }
 
 export const callKey = (call: PlainCall): string =>
   JSON.stringify([call.to, call.func, ...call.args.map((arg) => arg.toXdr("base64"))]);
+
+/** A call that a transaction makes its signer authorize, with the one inside it. */
+export interface AuthorizedCall extends PlainCall {
+  readonly inside?: AuthorizedCall;
+}
+
+/**
+ * Whether signing a transaction authorizes `expected` and nothing else, or
+ * nothing at all without `expected`. Signing covers every nested call: a token
+ * could slip the transfer of another one into its own.
+ */
+export function authorizesOnly(entries: readonly xdr.SorobanAuthorizationEntry[], expected?: AuthorizedCall): boolean {
+  const same = (invocation: xdr.SorobanAuthorizedInvocation, wanted: AuthorizedCall): boolean => {
+    const made = plainCall(invocation);
+    if (!made || callKey(made) !== callKey(wanted)) return false;
+    const [nested, ...others] = invocation.subInvocations;
+    if (others.length > 0) return false;
+    return wanted.inside ? nested !== undefined && same(nested, wanted.inside) : nested === undefined;
+  };
+  const [entry, ...others] = entries;
+  if (!expected) return entry === undefined;
+  // Without an address, the signer is the account that sends the transaction.
+  return entry !== undefined && others.length === 0 && signerOf(entry.credentials) === undefined && same(entry.rootInvocation, expected);
+}
+
+/** The contract call of an authorization, or undefined for a deployment. */
+function plainCall({ function: made }: xdr.SorobanAuthorizedInvocation): PlainCall | undefined {
+  if (made.type !== "sorobanAuthorizedFunctionTypeContractFn") return undefined;
+  const { contractAddress, functionName, args } = made.contractFn;
+  return { to: Address.fromScAddress(contractAddress).toString(), func: functionName.toString(), args };
+}
+
+/**
+ * Reads what the real relay did when a simulation paid it and triggered it.
+ * The relay itself checks what it spent; this looks for what it cannot see.
+ *
+ * @param funding the transfer that paid the relay, the only authorization that
+ * the call may need
+ */
+export function inspectRehearsal(
+  simulation: rpc.Api.SimulateTransactionSuccessResponse,
+  { relay, token, funder, funding }: { relay: string; token: string; funder: string; funding: PlainCall },
+): Pick<Inspection, "refusals" | "warnings"> {
+  const refusals: Finding<RefusalCode>[] = [];
+  const entries = simulation.result?.auth ?? [];
+  if (!authorizesOnly(entries, funding)) {
+    const others = entries.filter((entry) => !authorizesOnly([entry], funding)).map(({ credentials }) => signerOf(credentials) ?? funder);
+    refusals.push(otherSignature(others.length > 0 ? others : [funder]));
+  }
+  // A new relay holds nothing else, so spending another token already failed.
+  const party = { token, payer: relay };
+  const owned = readOwned(simulation, readMoves(simulation.events, party).credited, party);
+  return { refusals: [...refusals, ...owned.refusals], warnings: owned.warnings };
+}
+
+const otherSignature = (signers: readonly string[]): Finding<RefusalCode> => ({
+  code: "OTHER_SIGNATURE",
+  message: `The call also needs the signature of ${[...new Set(signers)].join(", ")}: nobody could trigger it, and the money would wait for the date`,
+});
 
 /**
  * Reads everything a simulated call did in the name of its payer: what it
@@ -43,15 +100,11 @@ export const callKey = (call: PlainCall): string =>
 export function inspect(simulation: rpc.Api.SimulateTransactionSuccessResponse, trial: Trial): Inspection {
   const refusals: Finding<RefusalCode>[] = [];
   const unchecked: Finding<UncheckedCode>[] = [];
-  const warnings: Finding<WarningCode>[] = [];
-  const { token, expected, show } = trial;
+  const { call, token, expected, show } = trial;
 
   const { auth, others, creates } = readAuth(simulation.result?.auth ?? [], trial);
   if (others.length > 0) {
-    refusals.push({
-      code: "OTHER_SIGNATURE",
-      message: `The call also needs the signature of ${others.join(", ")}: nobody could trigger it, and the money would wait for the date`,
-    });
+    refusals.push(otherSignature(others));
   }
   if (creates) {
     refusals.push({ code: "INEXPRESSIBLE", message: "The call deploys a contract in the payer's name, which an address cannot authorize" });
@@ -65,7 +118,7 @@ export function inspect(simulation: rpc.Api.SimulateTransactionSuccessResponse, 
   }
 
   const moves = readMoves(simulation.events, trial);
-  if (moves.contractEvents === 0 && auth.some(({ to }) => to === token)) {
+  if (moves.contractEvents === 0 && [call, ...auth].some(({ to }) => to === token)) {
     unchecked.push({ code: "NO_EVENTS", message: "The RPC server does not return the events of simulations, so the amount spent is unknown" });
   } else if (moves.spent !== expected) {
     refusals.push({
@@ -79,9 +132,18 @@ export function inspect(simulation: rpc.Api.SimulateTransactionSuccessResponse, 
       message: `The call also spends another token (${[...moves.otherSpent].join(", ")}), which the address will not hold`,
     });
   }
+  const owned = readOwned(simulation, moves.credited, trial);
+  return { auth, refusals: [...refusals, ...owned.refusals], unchecked, warnings: owned.warnings };
+}
 
-  const traces = readTraces(simulation.stateChanges ?? [], trial);
-  const credited = [...new Set([...moves.credited, ...traces.credited])];
+type Party = Pick<Trial, "token" | "payer">;
+
+/** What the payer owns after the call, or is written down for. */
+function readOwned(simulation: rpc.Api.SimulateTransactionSuccessResponse, received: ReadonlySet<string>, party: Party): Pick<Inspection, "refusals" | "warnings"> {
+  const refusals: Finding<RefusalCode>[] = [];
+  const warnings: Finding<WarningCode>[] = [];
+  const traces = readTraces(simulation.stateChanges ?? [], party);
+  const credited = [...new Set([...received, ...traces.credited])];
   if (credited.length > 0) {
     refusals.push({
       code: "CREDITS_PAYER",
@@ -93,7 +155,7 @@ export function inspect(simulation: rpc.Api.SimulateTransactionSuccessResponse, 
       message: `The target writes down who paid (${traces.recorded.join(", ")}), and will see the paid address, not yours. If that gives a right, such as a refund, it is lost`,
     });
   }
-  return { auth, refusals, unchecked, warnings };
+  return { refusals, warnings };
 }
 
 function readAuth(entries: readonly xdr.SorobanAuthorizationEntry[], { call, payer }: Trial) {
@@ -103,9 +165,8 @@ function readAuth(entries: readonly xdr.SorobanAuthorizationEntry[], { call, pay
   const own = callKey(call);
 
   const visit = (invocation: xdr.SorobanAuthorizedInvocation, root: boolean): void => {
-    if (invocation.function.type === "sorobanAuthorizedFunctionTypeContractFn") {
-      const { contractAddress, functionName, args } = invocation.function.contractFn;
-      const plain = { to: Address.fromScAddress(contractAddress).toString(), func: functionName.toString(), args };
+    const plain = plainCall(invocation);
+    if (plain) {
       // The relay calls the target itself, which already counts as its
       // authorization: only what lies deeper has to be listed.
       if (!(root && callKey(plain) === own)) auth.push(plain);
@@ -138,7 +199,7 @@ function signerOf(credentials: xdr.SorobanCredentials): string | undefined {
 }
 
 /** Reads the token events: what left the payer, and what it received. */
-function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer, payerIsIssuer }: Trial) {
+function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer }: Party) {
   let spent = 0n;
   let contractEvents = 0;
   const otherSpent = new Set<string>();
@@ -153,6 +214,11 @@ function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer, payer
     if (amount === undefined || amount <= 0n) continue;
     const [first, second] = [readAddress(topics[1]), readAddress(topics[2])];
 
+    // An asset sent by its issuer is created, not moved, and destroyed when it
+    // comes back. Its events end with its name, "CODE:ISSUER".
+    const asset = topics.at(-1);
+    const issued = asset?.type === "scvString" && asset.str.toString().endsWith(`:${payer}`);
+
     let out = false;
     let into = false;
     switch (readSymbol(topics[0])) {
@@ -161,14 +227,13 @@ function readMoves(events: readonly xdr.DiagnosticEvent[], { token, payer, payer
         into = second === payer;
         break;
       case "mint":
-        // An asset sent by its issuer is created, not moved. Some tokens name
-        // the administrator before the receiver.
-        out = from === token && payerIsIssuer;
+        // Some tokens name the administrator before the receiver.
+        out = issued;
         into = first === payer || second === payer;
         break;
       case "burn":
         out = first === payer;
-        into = from === token && payerIsIssuer;
+        into = issued;
         break;
     }
     if (from === token) spent += (out ? amount : 0n) - (into ? amount : 0n);
@@ -189,7 +254,7 @@ const OWNER = /owner|holder|deposit|beneficiar|recipient|receiver|creditor|claim
 const TRACE = /payer|paid|receipt|last/i;
 
 /** Finds the payer in what the call wrote. */
-function readTraces(changes: readonly rpc.Api.LedgerEntryChange[], { token, payer }: Trial) {
+function readTraces(changes: readonly rpc.Api.LedgerEntryChange[], { token, payer }: Party) {
   const credited = new Set<string>();
   const recorded = new Set<string>();
 

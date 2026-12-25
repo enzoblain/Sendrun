@@ -4,10 +4,12 @@ import {
   allArgs,
   callFromLink,
   callToScVal,
+  computeAddress,
   decodeCall,
   deriveAddress,
   encodeCall,
   findInvalid,
+  MAX_AMOUNT,
   MAX_WAIT_SECONDS,
   randomSalt,
   unixTime,
@@ -16,7 +18,7 @@ import {
   type Step,
 } from "./call.ts";
 import { CONTRACT_ERRORS, SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
-import { callKey, generalize, inspect, readFailure, type Inspection, type PlainCall } from "./inspect.ts";
+import { authorizesOnly, callKey, generalize, inspect, inspectRehearsal, readFailure, type AuthorizedCall, type Inspection, type PlainCall } from "./inspect.ts";
 import { ALL, ContractInterface, fillArgs } from "./interface.ts";
 import type { KnownToken, Network } from "./network.ts";
 import { addressValue, amountValue, mentions, visibleText } from "./values.ts";
@@ -87,7 +89,7 @@ export interface PreparedCall {
   readonly address: string;
   /** The full call as text. Without it, the money can be neither used nor refunded. */
   readonly encoded: string;
-  /** Already used if you prepared the same call, salt included, before. */
+  /** Open, or already funded for a permanent address. */
   readonly state: CallState;
 }
 
@@ -153,7 +155,8 @@ export class Sendrun {
   /**
    * Builds the full call and its address from a contract function: reads the
    * contract's interface, simulates the call, works out the authorizations it
-   * needs, and refuses targets that would fail or lose the money.
+   * needs, and refuses targets that would fail or lose the money. Also refuses
+   * an address already used: the same request gives the same address.
    *
    * Never throws for something wrong with the request or the network: see
    * `verdict`.
@@ -193,6 +196,11 @@ export class Sendrun {
       const invalid = this.#checkTerms(call);
       if (invalid) return refused(invalid, warnings);
       const state = await this.#confirmedState(call);
+      const used = stateProblem(call, state);
+      if (used) return refused(used, warnings);
+      const rehearsal = await this.#rehearse(call, state, study.payer!);
+      addNew(warnings, rehearsal.warnings);
+      if (rehearsal.refusals.length > 0) return conclude(rehearsal.refusals, warnings);
       return { verdict: "accepted", problems: [], warnings, call, address: state.address, encoded: encodeCall(call), state };
     });
   }
@@ -239,9 +247,8 @@ export class Sendrun {
 
       const state = await this.#confirmedState(call);
       known.state = state;
-      if (state.status === "done") problems.push({ code: "ALREADY_DONE", message: "This call was already made: more money would only go to the refund address" });
-      if (state.status === "expired") problems.push(EXPIRED);
-      if (state.status === "ready" && call.once) problems.push({ code: "ALREADY_PAID", message: "This address was already paid in full: anyone can trigger it" });
+      const used = stateProblem(call, state);
+      if (used) problems.push(used);
 
       for (const { to, func, args } of call.steps) {
         const target = await this.#interfaceOrWarning(to, warnings);
@@ -255,6 +262,11 @@ export class Sendrun {
         const study = await this.#study(call);
         problems.push(...study.problems, ...study.authProblems);
         warnings.push(...study.warnings);
+        if (problems.length === 0 && study.payer) {
+          const rehearsal = await this.#rehearse(call, state, study.payer);
+          problems.push(...rehearsal.refusals);
+          addNew(warnings, rehearsal.warnings);
+        }
       }
       return conclude(problems, warnings);
     });
@@ -318,10 +330,10 @@ export class Sendrun {
    *
    * @returns also what it would do if it landed now
    * @throws SendrunError `NOTHING_RECEIVED`, `NOT_ENOUGH`, `WRONG_SPEND`,
-   * `TARGET_FAILED` or `NETWORK`
+   * `TARGET_FAILED`, `UNEXPECTED_AUTHORIZATION` or `NETWORK`
    */
   async buildRun(call: Call, source: string): Promise<Prepared & { readonly outcome: Outcome }> {
-    const { result, ...prepared } = await this.#build(source, this.network.factory, "run", [callToScVal(call)], call);
+    const { result, ...prepared } = await this.#build(source, this.network.factory, "run", [callToScVal(call)], undefined, call);
     return { ...prepared, outcome: readOutcome(result) };
   }
 
@@ -333,13 +345,17 @@ export class Sendrun {
    *
    * @param token default: the token of the call
    * @throws SendrunError `NOTHING_RECEIVED`, `READY_TO_RUN`, `TARGET_FAILED`,
-   * `INVALID_ARGUMENT` or `NETWORK`
+   * `INVALID_ARGUMENT`, `UNEXPECTED_AUTHORIZATION` or `NETWORK`
    */
   async buildTake(call: Call, token: string = call.token): Promise<Prepared & { readonly amount: bigint }> {
     if (!StrKey.isValidEd25519PublicKey(call.refund)) {
       throw new SendrunError("INVALID_ARGUMENT", "The refund address is a contract: it must call the factory's `take` itself");
     }
-    const { result, ...prepared } = await this.#build(call.refund, this.network.factory, "take", [callToScVal(call), addressValue(token)], call);
+    if (!StrKey.isValidContract(token)) throw new SendrunError("INVALID_ARGUMENT", "The token is not a contract address (C...)");
+    const args = [callToScVal(call), addressValue(token)];
+    const inside = { to: computeAddress(call, this.network), func: "take", args: [addressValue(token)] };
+    const allowed = { to: this.network.factory, func: "take", args, inside };
+    const { result, ...prepared } = await this.#build(call.refund, this.network.factory, "take", args, allowed, call);
     return { ...prepared, amount: scValToNative(result) as bigint };
   }
 
@@ -351,7 +367,7 @@ export class Sendrun {
    * @throws SendrunError with the factory's reason, or `NETWORK`
    */
   async buildAnnounce(call: Call, source: string): Promise<Prepared> {
-    const { transaction, fee } = await this.#build(source, this.network.factory, "announce", [callToScVal(call)], call);
+    const { transaction, fee } = await this.#build(source, this.network.factory, "announce", [callToScVal(call)], undefined, call);
     return { transaction, fee };
   }
 
@@ -359,11 +375,19 @@ export class Sendrun {
    * An ordinary token transfer from an account, such as the payment of an
    * address.
    *
-   * @throws SendrunError `TARGET_FAILED` if the account cannot pay, or `NETWORK`
+   * @throws SendrunError `TARGET_FAILED` if the account cannot pay,
+   * `INVALID_ARGUMENT`, `BAD_AMOUNT`, `UNEXPECTED_AUTHORIZATION` or `NETWORK`
    */
   async buildPayment(payment: { token: string; from: string; to: string; amount: bigint }): Promise<Prepared> {
-    const args = [addressValue(payment.from), addressValue(payment.to), amountValue(payment.amount)];
-    const { transaction, fee } = await this.#build(payment.from, payment.token, "transfer", args);
+    const { token, from, to, amount } = payment;
+    if (!StrKey.isValidContract(token)) throw new SendrunError("INVALID_ARGUMENT", "The token is not a contract address (C...)");
+    if (!StrKey.isValidEd25519PublicKey(from)) throw new SendrunError("INVALID_ARGUMENT", "The payment must come from an account (G...)");
+    if (!StrKey.isValidContract(to) && !StrKey.isValidEd25519PublicKey(to)) {
+      throw new SendrunError("INVALID_ARGUMENT", "The receiver must be an account (G...) or a contract (C...)");
+    }
+    if (amount <= 0n || amount > MAX_AMOUNT) throw new SendrunError("BAD_AMOUNT", "The amount must be greater than zero");
+    const args = [addressValue(from), addressValue(to), amountValue(amount)];
+    const { transaction, fee } = await this.#build(from, token, "transfer", args, { to: token, func: "transfer", args });
     return { transaction, fee };
   }
 
@@ -439,10 +463,14 @@ export class Sendrun {
    * Plays the single step of a call in the name of a public account that has
    * the funds, and compares what it needs with what the call declares.
    *
-   * `auth` is undefined if what it needs cannot be written in an address.
+   * `auth` is undefined if what it needs cannot be written in an address. That
+   * account can have rights of its own, above all when it issues the token:
+   * nothing is accepted before `#rehearse`.
    */
   async #study(call: Call): Promise<{
     auth?: Step["auth"];
+    /** The account that paid in the simulation. */
+    payer?: string;
     problems: Finding<RefusalCode | UncheckedCode>[];
     authProblems: Finding<RefusalCode>[];
     warnings: Finding<WarningCode>[];
@@ -474,9 +502,17 @@ export class Sendrun {
     const trials: { auth: Inspection["auth"]; received: bigint }[] = [];
     for (const received of amounts) {
       const plain = { to: step.to, func: step.func, args: fillArgs(step.args, payer, received) };
+      const declared = step.auth.map((sub) => ({ to: sub.to, func: sub.func, args: fillArgs(sub.args, payer, received) }));
       const simulation = await this.#simulate(payer, plain);
       if (rpc.Api.isSimulationError(simulation)) {
-        const message = `The call fails, so the money would only come back after the date: ${readFailure(simulation).text}`;
+        const failure = readFailure(simulation);
+        if (payer === issuer && failure.contract === call.token) {
+          // Issuers cannot do everything a holder can, such as burning. Without
+          // a contract in between, the rehearsal is enough to tell.
+          if (step.to === call.token) return { auth: [], payer, problems: [], authProblems: compareAuth(declared, []), warnings: [] };
+          return cannot("CHECKER_REJECTED", `The token refuses the call from its own issuer, the account that simulations are made with; it may accept it from an address: ${failure.text}`);
+        }
+        const message = failing(failure.text);
         return { problems: [{ code: "CALL_FAILS", message }], authProblems: [], warnings: [] };
       }
       const result = inspect(simulation, {
@@ -484,17 +520,38 @@ export class Sendrun {
         token: call.token,
         payer,
         expected: received,
-        payerIsIssuer: payer === issuer,
         show: (amount) => `${formatAmount(amount, decimals)} ${symbol}`,
       });
       for (const problem of [...result.refusals, ...result.unchecked]) problems.set(problem.code, problem);
       for (const warning of result.warnings) warnings.set(warning.code, warning);
-      const declared = step.auth.map((sub) => ({ to: sub.to, func: sub.func, args: fillArgs(sub.args, payer, received) }));
       for (const problem of compareAuth(declared, result.auth)) authProblems.set(problem.code, problem);
       trials.push({ auth: result.auth, received });
     }
     const auth = generalize(trials, payer, open);
-    return { ...(auth && { auth }), problems: [...problems.values()], authProblems: [...authProblems.values()], warnings: [...warnings.values()] };
+    return { ...(auth && { auth }), payer, problems: [...problems.values()], authProblems: [...authProblems.values()], warnings: [...warnings.values()] };
+  }
+
+  /**
+   * Plays the whole call with the real relay as its payer: one simulation in
+   * which `funder` pays the address, then the factory triggers it. Whatever the
+   * rights of the account used in `#study`, the relay does not have them.
+   */
+  async #rehearse(call: Call, state: CallState, funder: string): Promise<Pick<Inspection, "refusals" | "warnings">> {
+    const refusal = (code: RefusalCode, message: string) => ({ refusals: [{ code, message }], warnings: [] });
+    const relay = state.address;
+    // What is missing from a one-time address: more would be refunded.
+    const amount = call.once ? call.amount - state.balance : call.amount;
+    const args = [addressValue(this.network.factory), callToScVal(call), addressValue(relay), addressValue(funder), amountValue(amount)];
+    const simulation = await this.#simulate(funder, { to: this.network.rehearsal, func: "play", args });
+    if (rpc.Api.isSimulationError(simulation)) {
+      const { contract: from, code, text } = readFailure(simulation);
+      return from === relay && code !== undefined && CONTRACT_ERRORS[code] === "WRONG_SPEND"
+        ? refusal("WRONG_AMOUNT", "The call does not spend what it announces when an address makes it: it would never run")
+        : refusal("CALL_FAILS", failing(text));
+    }
+    if (readOutcome(simulation.result?.retval ?? xdr.ScVal.scvVoid()) !== "ran") return refusal("EXPIRED", EXPIRED.message);
+    const funding = { to: call.token, func: "transfer", args: [addressValue(funder), addressValue(relay), amountValue(amount)] };
+    return inspectRehearsal(simulation, { relay, token: call.token, funder, funding });
   }
 
   get #xlm(): string {
@@ -562,7 +619,8 @@ export class Sendrun {
     return ask(() => this.server.simulateTransaction(transaction, undefined, "record_allow_nonroot"));
   }
 
-  async #build(source: string, target: string, func: string, args: xdr.ScVal[], call?: Call) {
+  /** @param allowed the only thing that signing may authorize, if anything */
+  async #build(source: string, target: string, func: string, args: xdr.ScVal[], allowed: AuthorizedCall | undefined, call?: Call) {
     if (!StrKey.isValidEd25519PublicKey(source)) throw new SendrunError("INVALID_ARGUMENT", "Transactions are sent by an account (G...)");
     let account: Account;
     try {
@@ -571,9 +629,17 @@ export class Sendrun {
       throw new SendrunError("NETWORK", `The account ${source} cannot be read: it may not exist yet`, { cause });
     }
     const transaction = this.#transaction(account, target, func, args, 120);
-    const simulation = await ask(() => this.server.simulateTransaction(transaction));
+    // Records every authorization, so that an unexpected one can be named.
+    const simulation = await ask(() => this.server.simulateTransaction(transaction, undefined, "record_allow_nonroot"));
     if (rpc.Api.isSimulationError(simulation)) throw this.#failure(simulation, target, call);
     const ready = rpc.assembleTransaction(transaction, simulation).build();
+    const [operation] = ready.operations;
+    if (operation?.type !== "invokeHostFunction" || !authorizesOnly(operation.auth ?? [], allowed)) {
+      throw new SendrunError(
+        "UNEXPECTED_AUTHORIZATION",
+        `Signing this transaction would authorize something else than ${allowed ? `"${func}"` : "sending it"}: a contract it calls may be trying to take money`,
+      );
+    }
     return { transaction: ready, fee: BigInt(ready.fee), result: simulation.result?.retval ?? xdr.ScVal.scvVoid() };
   }
 
@@ -608,6 +674,21 @@ export class Sendrun {
   }
 }
 
+const failing = (reason: string) => `The call fails, so the money would only come back after the date: ${reason}`;
+
+/** Why an address must not be paid, from where it stands. */
+function stateProblem(call: Call, { status }: CallState): Finding<RefusalCode> | undefined {
+  if (status === "done") return { code: "ALREADY_DONE", message: "This call was already made: more money would only go to the refund address" };
+  if (status === "expired") return EXPIRED;
+  if (status === "ready" && call.once) return { code: "ALREADY_PAID", message: "This address was already paid in full: anyone can trigger it" };
+  return undefined;
+}
+
+/** Adds the warnings whose code is not there yet. */
+function addNew(warnings: Finding<WarningCode>[], more: readonly Finding<WarningCode>[]): void {
+  warnings.push(...more.filter(({ code }) => !warnings.some((warning) => warning.code === code)));
+}
+
 const EXPIRED: Finding<RefusalCode> = { code: "EXPIRED", message: "The date has passed: money would only go to the refund address" };
 
 function readSource(source: Call | string | URL): Call {
@@ -629,6 +710,7 @@ const UNCHECKED: ReadonlySet<string> = new Set<UncheckedCode>([
   "NOT_ENOUGH_TEST_FUNDS",
   "USES_ALLOWANCE",
   "CHECKER_IN_CALL",
+  "CHECKER_REJECTED",
   "NO_EVENTS",
   "NETWORK",
 ]);
@@ -661,11 +743,10 @@ function compareAuth(declared: readonly PlainCall[], needed: readonly PlainCall[
   return problems;
 }
 
-/** The address of a call that may be past its limits, to recognize its relay. */
+/** The address of a call that may be malformed, to recognize its relay. */
 function addressOf(call: Call, network: Network): string | undefined {
   try {
-    // The date does not enter the address, only the checks: ignore it.
-    return deriveAddress(call, network, call.until);
+    return computeAddress(call, network);
   } catch {
     return undefined;
   }

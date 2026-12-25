@@ -41,6 +41,7 @@ export type UncheckedCode =
   | "NOT_ENOUGH_TEST_FUNDS"
   | "USES_ALLOWANCE"
   | "CHECKER_IN_CALL"
+  | "CHECKER_REJECTED"
   | "NO_EVENTS"
   | "NETWORK";
 
@@ -70,6 +71,11 @@ export type SendrunErrorCode =
   | RunErrorCode
   /** The target, or a contract it calls, failed. */
   | "TARGET_FAILED"
+  /**
+   * The transaction asks its signer to authorize something else than what it
+   * is for, which may be a theft. Do not sign it.
+   */
+  | "UNEXPECTED_AUTHORIZATION"
   /** The RPC server did not answer, or not as expected. Try again. */
   | "NETWORK"
   /** The transaction was refused or failed on the network. */

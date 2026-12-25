@@ -53,22 +53,70 @@ export function invalidValue(value: xdr.ScVal): string | undefined {
       return undefined;
     case "scvMap": {
       if (!value.map) return "a map is missing";
-      const seen = new Set<string>();
-      let last = "";
+      let last: xdr.ScVal | undefined;
       for (const { key, val } of value.map) {
         const reason = invalidValue(key) ?? invalidValue(val);
         if (reason) return reason;
-        const encoded = key.toXdr("base64");
-        const name = readSymbol(key);
-        if (seen.has(encoded) || (name !== undefined && name <= last)) return "the keys of a map are repeated or not sorted";
-        seen.add(encoded);
-        if (name !== undefined) last = name;
+        const order = last && compareKeys(last, key);
+        if (last && order === undefined) return "the keys of a map are of a kind whose order cannot be checked";
+        if (order !== undefined && order >= 0) return "the keys of a map are repeated or not sorted";
+        last = key;
       }
       return undefined;
     }
     default:
       return undefined;
   }
+}
+
+/**
+ * Order of two map keys on the network, which refuses a map out of order.
+ * Undefined for keys of different types, or made of several values.
+ */
+function compareKeys(a: xdr.ScVal, b: xdr.ScVal): number | undefined {
+  if (a.type !== b.type) return undefined;
+  const compare = <T extends bigint | string>(left: T, right: T) => (left < right ? -1 : left > right ? 1 : 0);
+  // The encoding starts with 4 bytes for the type.
+  const [left, right] = [a.toXdr("hex").slice(8), b.toXdr("hex").slice(8)];
+  switch (a.type) {
+    case "scvBool":
+    case "scvU32":
+    case "scvU64":
+    case "scvTimepoint":
+    case "scvDuration":
+    case "scvU128":
+    case "scvU256":
+    case "scvAddress":
+      return compare(left, right);
+    case "scvI32":
+    case "scvI64":
+    case "scvI128":
+    case "scvI256":
+      return compare(BigInt(scValToNative(a) as number | bigint), BigInt(scValToNative(b) as number | bigint));
+    case "scvBytes":
+    case "scvString":
+    case "scvSymbol": {
+      // Then 4 bytes of length, and padding after the content.
+      const content = (encoded: string) => encoded.slice(8, 8 + 2 * Number.parseInt(encoded.slice(0, 8), 16));
+      return compare(content(left), content(right));
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The same value with its maps in the order the network wants. */
+export function sortMaps(value: xdr.ScVal): xdr.ScVal {
+  if (value.type === "scvVec") return vector((value.vec ?? []).map(sortMaps));
+  if (value.type !== "scvMap") return value;
+  const entries = (value.map ?? []).map(({ key, val }) => new xdr.ScMapEntry({ key: sortMaps(key), val: sortMaps(val) }));
+  return xdr.ScVal.scvMap(entries.sort((a, b) => compareKeys(a.key, b.key) ?? 0));
+}
+
+/** How many levels of lists and maps a value has, itself included. */
+export function depthOf(value: xdr.ScVal): number {
+  const inner = value.type === "scvVec" ? (value.vec ?? []) : value.type === "scvMap" ? (value.map ?? []).flatMap(({ key, val }) => [key, val]) : [];
+  return 1 + inner.reduce((deepest, item) => Math.max(deepest, depthOf(item)), 0);
 }
 
 /** The type of a value in the words of the Soroban SDK: `u64`, `String`... */
@@ -94,7 +142,13 @@ export function visibleText(text: string): string {
   return text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`);
 }
 
-/** A value for display. Text is quoted, so that `42` and `"42"` differ. */
+/** A value with its type, for display: `u64 42`. */
+export const typedText = (value: xdr.ScVal): string => (value.type === "scvVoid" ? "nothing" : `${typeName(value)} ${valueText(value)}`);
+
+/**
+ * A value for display. Text is quoted, and whatever is inside a list or a map
+ * comes with its type, so that `42` and `"42"` differ.
+ */
 export function valueText(value: xdr.ScVal): string {
   switch (value.type) {
     case "scvVoid":
@@ -108,32 +162,32 @@ export function valueText(value: xdr.ScVal): string {
     case "scvAddress":
       return Address.fromScVal(value).toString();
     case "scvVec":
-      return `[${(value.vec ?? []).map(valueText).join(", ")}]`;
+      return `[${(value.vec ?? []).map(typedText).join(", ")}]`;
     case "scvMap":
-      return `{${(value.map ?? []).map(({ key, val }) => `${valueText(key)}: ${valueText(val)}`).join(", ")}}`;
+      return `{${(value.map ?? []).map(({ key, val }) => `${typedText(key)}: ${typedText(val)}`).join(", ")}}`;
     default:
       return String(scValToNative(value));
   }
 }
 
-/** Whether an address appears anywhere in a value, muxed or as raw bytes included. */
-export function mentions(value: xdr.ScVal, account: string): boolean {
+/** Whether an account or a contract appears anywhere in a value, muxed or as raw bytes included. */
+export function mentions(value: xdr.ScVal, address: string): boolean {
   switch (value.type) {
     case "scvAddress": {
-      const address = value.address;
-      if (address.type === "scAddressTypeMuxedAccount") {
-        return StrKey.encodeEd25519PublicKey(address.muxedAccount.ed25519.value) === account;
+      const found = value.address;
+      if (found.type === "scAddressTypeMuxedAccount") {
+        return StrKey.encodeEd25519PublicKey(found.muxedAccount.ed25519.value) === address;
       }
-      return Address.fromScVal(value).toString() === account;
+      return Address.fromScVal(value).toString() === address;
     }
     case "scvBytes":
-      return hex(value.bytes.value).includes(hex(StrKey.decodeEd25519PublicKey(account)));
+      return hex(value.bytes.value).includes(hex(StrKey.isValidContract(address) ? StrKey.decodeContract(address) : StrKey.decodeEd25519PublicKey(address)));
     case "scvString":
-      return value.str.toString().includes(account);
+      return value.str.toString().includes(address);
     case "scvVec":
-      return (value.vec ?? []).some((item) => mentions(item, account));
+      return (value.vec ?? []).some((item) => mentions(item, address));
     case "scvMap":
-      return (value.map ?? []).some(({ key, val }) => mentions(key, account) || mentions(val, account));
+      return (value.map ?? []).some(({ key, val }) => mentions(key, address) || mentions(val, address));
     default:
       return false;
   }

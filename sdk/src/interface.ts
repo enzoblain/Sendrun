@@ -1,7 +1,7 @@
 import { type contract, xdr } from "@stellar/stellar-sdk";
 import type { Arg } from "./call.ts";
 import { SendrunError } from "./errors.ts";
-import { addressValue, amountValue, readSymbol, typeName, valueText } from "./values.ts";
+import { addressValue, amountValue, readSymbol, sortMaps, typedText } from "./values.ts";
 
 type Type = xdr.ScSpecTypeDef;
 
@@ -86,7 +86,7 @@ export class ContractInterface {
     if (xdr.ScVal.is(value)) return { kind: "is", value };
     this.#checkNative(value, type, name);
     try {
-      return { kind: "is", value: this.#spec.nativeToScVal(value, type) };
+      return { kind: "is", value: sortMaps(this.#spec.nativeToScVal(value, type)) };
     } catch (cause) {
       throw new SendrunError("INVALID_ARGUMENT", `"${name}" cannot be read as ${declaredType(type)}`, { cause });
     }
@@ -117,8 +117,24 @@ export class ContractInterface {
     } else if (type.type === "scSpecTypeTuple" && Array.isArray(value)) {
       if (value.length !== type.tuple.valueTypes.length) throw invalid(name, `it takes ${type.tuple.valueTypes.length} elements`);
       items(value, type.tuple.valueTypes);
+    } else if (type.type === "scSpecTypeMap" && (value instanceof Map || Array.isArray(value))) {
+      for (const entry of value as Iterable<unknown>) {
+        if (!Array.isArray(entry) || entry.length !== 2) throw invalid(name, "a map takes pairs of a key and a value");
+        this.#checkNative(entry[0], type.map.keyType, `${name} (key)`);
+        this.#checkNative(entry[1], type.map.valueType, `${name}[${String(entry[0])}]`);
+      }
     } else if (type.type === "scSpecTypeUdt" && typeof value === "object") {
       const entry = this.#entry(type);
+      if (entry?.type === "scSpecEntryUdtUnionV0") {
+        const { tag, values } = value as { tag?: unknown; values?: unknown };
+        const variant = entry.udtUnionV0.cases.find((item) => item.value.name.toString() === tag);
+        const types = variant?.type === "scSpecUdtUnionCaseTupleV0" ? variant.tupleCase.type : [];
+        if (Array.isArray(values)) {
+          if (values.length !== types.length) throw invalid(name, `"${String(tag)}" takes ${types.length} values`);
+          items(values, types);
+        }
+        return;
+      }
       if (entry?.type !== "scSpecEntryUdtStructV0") return;
       for (const field of entry.udtStructV0.fields) {
         const key = field.name.toString();
@@ -164,7 +180,7 @@ export class ContractInterface {
     if (type.type === "scSpecTypeVal") return undefined;
     switch (arg.kind) {
       case "is":
-        return this.#fits(arg.value, type) ? undefined : `${typeName(arg.value)} ${valueText(arg.value)}`;
+        return this.#fits(arg.value, type) ? undefined : typedText(arg.value);
       case "payer":
         return type.type === "scSpecTypeAddress" || type.type === "scSpecTypeMuxedAddress" ? undefined : "the paid address";
       case "all":

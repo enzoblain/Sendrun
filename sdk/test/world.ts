@@ -23,6 +23,8 @@ interface World {
   till: string;
   /** An asset also named USDC, issued by `admin`. */
   imitation: string;
+  /** Another asset of `admin`, of which the shop holds some. */
+  points: string;
   /** Merchant, administrator and refund address. */
   admin: string;
   answers: Record<string, unknown>;
@@ -38,9 +40,12 @@ async function create(): Promise<World> {
   await send(keys, Operation.createStellarAssetContract({ asset: usdc }));
   // The shop gives one unit of XLM back in one of the tests.
   await pay(keys, TESTNET.tokens.XLM.address, shop, 10n);
+  const points = new Asset("POINTS", keys.publicKey());
+  await send(keys, Operation.createStellarAssetContract({ asset: points }));
+  await pay(keys, points.contractId(TESTNET.passphrase), shop, 10n);
   const now = Math.floor(Date.now() / 1000);
   const imitation = usdc.contractId(TESTNET.passphrase);
-  return { now, run: String(now), shop, till, imitation, admin: keys.publicKey(), answers: {} };
+  return { now, run: String(now), shop, till, imitation, points: points.contractId(TESTNET.passphrase), admin: keys.publicKey(), answers: {} };
 }
 
 export const world: World = RECORDING ? await create() : (JSON.parse(readFileSync(FILE, "utf8")) as World);

@@ -14,6 +14,11 @@ export interface Network {
   /** The Sendrun factory, part of every address. */
   readonly factory: string;
   /**
+   * Contract that pays an address and triggers it in one simulation
+   * (`soroban/rehearsal`). It is only ever simulated.
+   */
+  readonly rehearsal: string;
+  /**
    * Public accounts holding a lot of XLM. Simulations are made in the name of
    * the first one that holds enough; nothing is ever signed or sent for it.
    */
@@ -28,6 +33,7 @@ export const TESTNET = {
   passphrase,
   rpcUrl: "https://soroban-testnet.stellar.org",
   factory: "CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ",
+  rehearsal: "CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q",
   xlmHolders: [
     // The faucet, then the account every testnet starts with.
     "GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR",

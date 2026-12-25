@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { contract, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
   callFromLink,
   callFromScVal,
@@ -9,6 +9,7 @@ import {
   callToLink,
   callToScVal,
   decodeCall,
+  describeSteps,
   deriveAddress,
   encodeCall,
   findInvalid,
@@ -20,6 +21,7 @@ import {
   type Arg,
   type Call,
 } from "../src/index.ts";
+import { ContractInterface } from "../src/interface.ts";
 import { hex, valueText } from "../src/values.ts";
 
 const file = JSON.parse(readFileSync(new URL("../../contracts/addresses.json", import.meta.url), "utf8")) as {
@@ -93,6 +95,72 @@ test("a map with keys out of order is refused", () => {
   assert.equal(findInvalid(withArg(fixed(xdr.ScVal.scvMap([entry("a"), entry("b")]))), NOW), undefined);
 });
 
+test("a map with other keys out of order is refused too", () => {
+  const map = (...keys: xdr.ScVal[]) => fixed(xdr.ScVal.scvMap(keys.map((key) => new xdr.ScMapEntry({ key, val: xdr.ScVal.scvVoid() }))));
+  const number = (value: number) => xdr.ScVal.scvU32(value);
+  assert.equal(findInvalid(withArg(map(number(1), number(2))), NOW), undefined);
+  assert.equal(findInvalid(withArg(map(number(2), number(1))), NOW)?.code, "BAD_VALUE");
+  assert.equal(findInvalid(withArg(map(number(1), number(1))), NOW)?.code, "BAD_VALUE");
+  // Their order on the network is not known here.
+  assert.equal(findInvalid(withArg(map(number(1), xdr.ScVal.scvBool(true))), NOW)?.code, "BAD_VALUE");
+});
+
+test("values nested too deep for the network are refused", () => {
+  const nested = (levels: number) => Array.from({ length: levels }).reduce<xdr.ScVal>((inner) => xdr.ScVal.scvVec([inner]), xdr.ScVal.scvVoid());
+  const lists = (levels: number) => Array.from({ length: levels }).reduce<Arg>((inner) => ({ kind: "list", items: [inner] }), { kind: "payer" });
+  assert.equal(findInvalid(withArg(fixed(nested(20))), NOW), undefined);
+  assert.equal(findInvalid(withArg(lists(20)), NOW), undefined);
+  for (const arg of [fixed(nested(94)), lists(47)]) assert.equal(findInvalid(withArg(arg), NOW)?.code, "BAD_VALUE");
+});
+
+describe("arguments given as plain values", () => {
+  const type = xdr.ScSpecTypeDef;
+  const input = (name: string, of: xdr.ScSpecTypeDef) => new xdr.ScSpecFunctionInputV0({ doc: "", name, type: of });
+  const pair = xdr.ScSpecUdtUnionCaseV0.scSpecUdtUnionCaseTupleV0(new xdr.ScSpecUdtUnionCaseTupleV0({ doc: "", name: "Order", type: [type.scSpecTypeU64()] }));
+  const target = new ContractInterface(
+    new contract.Spec([
+      xdr.ScSpecEntry.scSpecEntryUdtUnionV0(new xdr.ScSpecUdtUnionV0({ doc: "", lib: "", name: "Reason", cases: [pair] })),
+      xdr.ScSpecEntry.scSpecEntryFunctionV0(
+        new xdr.ScSpecFunctionV0({
+          doc: "",
+          name: "pay",
+          inputs: [
+            input("shares", type.scSpecTypeMap(new xdr.ScSpecTypeMap({ keyType: type.scSpecTypeU64(), valueType: type.scSpecTypeU64() }))),
+            input("reason", type.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "Reason" }))),
+          ],
+          outputs: [],
+        }),
+      ),
+    ]),
+  );
+  const order = { tag: "Order", values: [1n] };
+
+  test("are checked inside maps and unions: an empty text is not zero", () => {
+    for (const shares of [new Map([["", ""]]), new Map([[1n, ""]]), [["", 1n]], [1n]]) {
+      assert.throws(() => target.toArgs("pay", { shares, reason: order }), { code: "INVALID_ARGUMENT" });
+    }
+    for (const values of [[""], [], [1n, 2n], undefined]) {
+      assert.throws(() => target.toArgs("pay", { shares: new Map(), reason: { tag: "Order", values } }), { code: "INVALID_ARGUMENT" });
+    }
+    assert.throws(() => target.toArgs("pay", { shares: new Map(), reason: { tag: "Other", values: [1n] } }), { code: "INVALID_ARGUMENT" });
+  });
+
+  test("are sorted as the network wants", () => {
+    const args = target.toArgs("pay", { shares: new Map([[10n, 1n], [9n, 2n]]), reason: order });
+    const call: Call = { ...base, steps: [{ ...base.steps[0]!, args }] };
+    assert.equal(findInvalid(call, NOW), undefined);
+    assert.deepEqual(describeSteps(call)[0]!.args.map(({ value }) => value), ["{u64 9: u64 2, u64 10: u64 1}", "[Symbol Order, u64 1]"]);
+  });
+});
+
+test("types are shown inside lists too", () => {
+  const shown = (arg: Arg) => describeSteps(withArg(arg))[0]!.args[0]!.value;
+  const text = nativeToScVal("42", { type: "string" });
+  const number = nativeToScVal(42n, { type: "u64" });
+  assert.equal(shown(fixed(xdr.ScVal.scvVec([number, text, xdr.ScVal.scvVoid()]))), '[u64 42, String "42", nothing]');
+  assert.equal(shown({ kind: "list", items: [{ kind: "payer" }, fixed(number), { kind: "list", items: [fixed(text)] }] }), '[Address the paid address, u64 42, Vec [String "42"]]');
+});
+
 test("types count: 42 and \"42\" give two addresses", () => {
   const addresses = [nativeToScVal(42n, { type: "u64" }), nativeToScVal(42n, { type: "i128" }), nativeToScVal("42", { type: "string" }), nativeToScVal("42", { type: "symbol" })].map(
     (value) => deriveAddress(withArg(fixed(value)), network, NOW),
@@ -143,6 +211,10 @@ test("amounts are exact", () => {
   assert.equal(parseAmount("25,5", 7), 255_000_000n);
   assert.equal(parseAmount("0.0000001", 7), 1n);
   assert.equal(parseAmount("1.50", 1), 15n);
+  assert.equal(parseAmount("0,125", 7), 1_250_000n);
+  assert.equal(parseAmount("1.000", 7), 10_000_000n);
+  // One thousand for some, one for others.
+  for (const text of ["1,000", "25,500"]) assert.throws(() => parseAmount(text, 7), { code: "BAD_AMOUNT" });
   for (const text of ["", "0", "-1", "1e3", "1.23", ".5", "1 000", "abc"]) assert.throws(() => parseAmount(text, 1), { code: "BAD_AMOUNT" });
 });
 

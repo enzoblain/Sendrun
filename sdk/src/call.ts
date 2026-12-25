@@ -1,7 +1,7 @@
 import { Address, hash, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
 import { SendrunError, type Finding, type RefusalCode } from "./errors.ts";
 import type { Network } from "./network.ts";
-import { addressValue, amountValue, invalidValue, readAddress, readSymbol, structure, symbol, vector } from "./values.ts";
+import { addressValue, amountValue, depthOf, invalidValue, readAddress, readSymbol, structure, symbol, vector } from "./values.ts";
 
 /** One argument of a call. See "The call" in docs/api.md. */
 export type Arg =
@@ -48,7 +48,13 @@ export const MAX_WAIT_SECONDS = 366n * 86_400n;
 /** `until` of a permanent address that never ends. */
 export const NO_END = 2n ** 64n - 1n;
 
-const MAX_AMOUNT = 2n ** 127n - 1n;
+/** Largest amount a token can move. */
+export const MAX_AMOUNT = 2n ** 127n - 1n;
+/**
+ * Levels of lists and structures in an encoded call. The network reads 100, and
+ * storing the call takes a few more than reading it: stay well below.
+ */
+const MAX_DEPTH = 64;
 
 const argValue = (arg: Arg): xdr.ScVal => {
   switch (arg.kind) {
@@ -260,6 +266,7 @@ export function findInvalid(call: Call, now: bigint = unixTime()): Finding<Refus
       return no("OPEN_AMOUNT", "A one-time call cannot use everything received as an amount: give it the exact amount");
     }
   }
+  if (depthOf(callToScVal(call)) > MAX_DEPTH) return no("BAD_VALUE", "The arguments hold too many lists inside one another for the network to read");
   if (callToScVal(call).toXdr().length > MAX_CALL_BYTES) return no("TOO_LARGE", TOO_LARGE);
   if (call.once && call.until - now > MAX_WAIT_SECONDS) {
     return no("TOO_FAR", "The date of a one-time call must be at most 366 days away, or a failed payment would be stuck");
@@ -290,6 +297,11 @@ export function callHash(call: Call): Uint8Array {
 export function deriveAddress(call: Call, network: Pick<Network, "passphrase" | "factory">, now?: bigint): string {
   const invalid = findInvalid(call, now);
   if (invalid) throw new SendrunError(invalid.code, invalid.message);
+  return computeAddress(call, network);
+}
+
+/** The address of any call, even one that must not be paid: it may hold money. */
+export function computeAddress(call: Call, network: Pick<Network, "passphrase" | "factory">): string {
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
     new xdr.HashIdPreimageContractId({
       networkId: hash(network.passphrase),

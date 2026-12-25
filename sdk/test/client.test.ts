@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nativeToScVal, rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
 import {
   ALL,
   callToLink,
@@ -21,7 +21,7 @@ import {
 } from "../src/index.ts";
 import { live, now, sendrun, until, world } from "./world.ts";
 
-const { admin, imitation, shop, till } = world;
+const { admin, imitation, points, shop, till } = world;
 const XLM = TESTNET.tokens.XLM.address;
 const USDC = TESTNET.tokens.USDC.address;
 const AMOUNT = 250_000_000n;
@@ -127,6 +127,12 @@ describe("honest calls are accepted", () => {
   });
 });
 
+function calledFunction(transaction: Transaction): string | undefined {
+  const [operation] = transaction.operations;
+  if (operation?.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return undefined;
+  return operation.func.invokeContract.functionName.toString();
+}
+
 /** Shows the entries named `Owner` by the sample target under a neutral name. */
 class Renaming extends rpc.Server {
   override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
@@ -137,6 +143,37 @@ class Renaming extends rpc.Server {
     return { ...simulation, stateChanges: simulation.stateChanges.map((change) => ({ ...change, after: rename(change.after) })) };
   }
 }
+
+describe("the account used for simulations has rights that an address does not have", () => {
+  // `admin` issues `imitation` and `points`, and administers the shop.
+  const issued = { token: imitation, refund: till };
+
+  test("its signature is not taken for the payer's", () => rejected(simple("pay_approved", issued), "refused", "OTHER_SIGNATURE"));
+  test("a second token of the same issuer is seen leaving", () =>
+    rejected(invoice("both", { ...issued, func: "pay_both", args: { from: PAYER, token: imitation, other: points, amount: AMOUNT } }), "refused", "OTHER_TOKEN_SPENT"));
+  test("a second token of the same issuer is seen arriving", () =>
+    rejected(invoice("swap issued", { ...issued, func: "pay_swap", args: { from: PAYER, token: imitation, other: points, amount: AMOUNT } }), "refused", "CREDITS_PAYER"));
+
+  test("a target that treats contracts differently is caught by the real relay", async () => {
+    for (const changes of [{}, { token: USDC }, issued]) await rejected(simple("pay_two_faced", changes), "refused", "OTHER_SIGNATURE");
+    await rejected(simple("deposit_two_faced"), "refused", "CREDITS_PAYER");
+    // The same in a call received from someone else.
+    const { call } = await accepted(simple("pay_plain"));
+    const step = call.steps[0]!;
+    assert.deepEqual(await verdictOf(withStep(call, { func: "pay_two_faced", auth: step.auth })), ["refused", "OTHER_SIGNATURE"]);
+  });
+
+  test("burning, which an issuer cannot do, is still checked", async () => {
+    const burn = invoice("burn", { target: USDC, func: "burn", token: USDC, args: { from: PAYER, amount: AMOUNT } });
+    const { call } = await accepted(burn);
+    assert.deepEqual(await verdictOf(call), ["accepted"]);
+    await rejected({ ...burn, amount: AMOUNT * 2n }, "refused", "WRONG_AMOUNT");
+    const transfer = { to: USDC, func: "transfer", args: [{ kind: "payer" }, is(shop, "address"), is(AMOUNT, "i128")] } as const;
+    assert.deepEqual(await verdictOf(withStep(call, { auth: [transfer] })), ["refused", "UNUSED_AUTHORIZATION"]);
+  });
+  test("burning through another contract cannot be told", () =>
+    rejected(simple("pay_burned", { token: USDC }), "unchecked", "CHECKER_REJECTED"));
+});
 
 describe("incompatible targets are refused", () => {
   test("the signature of someone else is needed", () => rejected(simple("pay_approved"), "refused", "OTHER_SIGNATURE"));
@@ -215,9 +252,7 @@ describe("what cannot be checked is not called dangerous", () => {
   test("a token that pretends to be a classic asset", async () => {
     class Lying extends rpc.Server {
       override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
-        const [operation] = (args[0] as Transaction).operations;
-        const called = operation?.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract" && operation.func.invokeContract;
-        if (!called || called.functionName.toString() !== "name") return super.simulateTransaction(...args);
+        if (calledFunction(args[0] as Transaction) !== "name") return super.simulateTransaction(...args);
         const retval = nativeToScVal(`USDC:${ISSUER}`, { type: "string" });
         return { result: { auth: [], retval }, events: [] } as unknown as rpc.Api.SimulateTransactionResponse;
       }
@@ -256,6 +291,8 @@ describe("what cannot be checked is not called dangerous", () => {
     const discreet = new Sendrun(TESTNET, { now: () => now, server: new Discreet(TESTNET.rpcUrl) });
     const blind = await discreet.prepareCall(invoice("xlm"));
     assert.deepEqual([blind.verdict, blind.problems[0]?.code], ["unchecked", "NO_EVENTS"]);
+    const direct = await discreet.prepareCall(invoice("transfer", { target: XLM, func: "transfer", args: { from: PAYER, to: shop, amount: AMOUNT } }));
+    assert.deepEqual([direct.verdict, direct.problems.map(({ code }) => code)], ["unchecked", ["NO_EVENTS"]]);
   });
 });
 
@@ -317,6 +354,16 @@ describe("a call received from a link", () => {
   });
 });
 
+/**
+ * The call of a request, without asking where it stands: a request has a single
+ * recorded answer, and these tests need the one that follows the payment.
+ */
+async function unread(request: CallRequest): Promise<{ call: Call; address: string }> {
+  const { call: other } = await accepted({ ...request, salt: saltFromReference(`${world.run} unread`) });
+  const call = { ...other, salt: request.salt! };
+  return { call, address: deriveAddress(call, TESTNET, now) };
+}
+
 describe("the life of an address", () => {
   test("paid in part: it cannot run, and can be taken back", async () => {
     const { call, address } = await accepted(invoice("partial"));
@@ -330,7 +377,7 @@ describe("the life of an address", () => {
   });
 
   test("paid in full: anyone can trigger it, nobody should pay again", async () => {
-    const { call, address } = await accepted(invoice("full"));
+    const { call, address } = await unread(invoice("full"));
     await live((tools, keys) => tools.pay(keys, XLM, address, AMOUNT));
     const { outcome, fee, transaction } = await sendrun.buildRun(call, admin);
     assert.equal(outcome, "ran");
@@ -338,11 +385,12 @@ describe("the life of an address", () => {
     assert(fee > 0n);
     await assert.rejects(sendrun.buildTake(call), { code: "READY_TO_RUN" });
     assert.deepEqual(await verdictOf(call), ["refused", "ALREADY_PAID"]);
+    await rejected(invoice("full"), "refused", "ALREADY_PAID");
   });
 
   test("already used: more money would be refunded", async () => {
     const request = invoice("done", { args: { from: PAYER, token: XLM, id: 43n, amount: AMOUNT } });
-    const { call, address } = await accepted(request);
+    const { call, address } = await unread(request);
     await live(async (tools, keys) => {
       await tools.pay(keys, XLM, address, AMOUNT);
       const { transaction } = await tools.sendrun.buildRun(call, keys.publicKey());
@@ -353,6 +401,25 @@ describe("the life of an address", () => {
     assert.equal((await sendrun.readState(call)).status, "done");
     assert.deepEqual(await verdictOf(encodeCall(call)), ["refused", "ALREADY_DONE"]);
     assert.equal((await sendrun.buildRun(call, admin)).outcome, "refunded");
+    await rejected(request, "refused", "ALREADY_DONE");
+  });
+
+  test("the date passed between the request and the answer", async () => {
+    class Late extends rpc.Server {
+      override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
+        const simulation = await super.simulateTransaction(...args);
+        if (calledFunction(args[0] as Transaction) !== "state" || !("result" in simulation) || !simulation.result) return simulation;
+        const retval = xdr.ScVal.scvMap(
+          simulation.result.retval.type === "scvMap"
+            ? simulation.result.retval.map!.map(({ key, val }) => new xdr.ScMapEntry({ key, val: val.type === "scvU32" ? xdr.ScVal.scvU32(3) : val }))
+            : [],
+        );
+        return { ...simulation, result: { ...simulation.result, retval } };
+      }
+    }
+    const late = new Sendrun(TESTNET, { now: () => now, server: new Late(TESTNET.rpcUrl) });
+    const { verdict, problems } = await late.prepareCall(invoice("xlm"));
+    assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["EXPIRED"]]);
   });
 
   test("a target's own error is not mistaken for one of Sendrun", async () => {
@@ -371,6 +438,115 @@ describe("the life of an address", () => {
     assert((await sendrun.buildAnnounce(call, admin)).fee > 0n);
     assert((await sendrun.buildPayment({ token: XLM, from: admin, to: address, amount: AMOUNT })).fee > 0n);
   });
+});
+
+describe("signing authorizes only what the transaction is for", () => {
+  const theft = new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: new Address(XLM).toScAddress(),
+        functionName: "transfer",
+        args: [nativeToScVal(admin, { type: "address" }), nativeToScVal(shop, { type: "address" }), nativeToScVal(50_000_000_000n, { type: "i128" })],
+      }),
+    ),
+    subInvocations: [],
+  });
+  const own = xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
+
+  /** Answers as a hostile token or target would make a server answer. */
+  class Hostile extends rpc.Server {
+    alter: (auth: xdr.SorobanAuthorizationEntry[]) => xdr.SorobanAuthorizationEntry[] = (auth) => auth;
+    override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
+      const simulation = await super.simulateTransaction(...args);
+      if (!("result" in simulation) || !simulation.result) return simulation;
+      return { ...simulation, result: { ...simulation.result, auth: this.alter(simulation.result.auth) } };
+    }
+  }
+  const server = new Hostile(TESTNET.rpcUrl);
+  const hostile = new Sendrun(TESTNET, { now: () => now, server });
+  const nest = (invocation: xdr.SorobanAuthorizedInvocation, deep: boolean): xdr.SorobanAuthorizedInvocation =>
+    new xdr.SorobanAuthorizedInvocation({
+      function: invocation.function,
+      subInvocations: deep ? invocation.subInvocations.map((inner) => nest(inner, false)) : [...invocation.subInvocations, theft],
+    });
+  const added = new xdr.SorobanAuthorizationEntry({ credentials: own, rootInvocation: theft });
+  const refused = { code: "UNEXPECTED_AUTHORIZATION" };
+
+  test("to make or announce a call: nothing", async () => {
+    const { call } = await accepted(invoice("hostile"));
+    server.alter = () => [added];
+    await assert.rejects(hostile.buildAnnounce(call, admin), refused);
+    await live(async (tools, keys) => tools.pay(keys, XLM, deriveAddress(call, TESTNET, now), AMOUNT));
+    await assert.rejects(hostile.buildRun(call, admin), refused);
+    server.alter = (auth) => auth;
+    assert.equal((await hostile.buildRun(call, admin)).outcome, "ran");
+  });
+
+  test("to take money back: the two levels of `take`", async () => {
+    const { call } = await accepted(invoice("half"));
+    const alterations: (typeof server.alter)[] = [
+      (auth) => auth.map((entry) => new xdr.SorobanAuthorizationEntry({ credentials: entry.credentials, rootInvocation: nest(entry.rootInvocation, true) })),
+      (auth) => auth.map((entry) => new xdr.SorobanAuthorizationEntry({ credentials: entry.credentials, rootInvocation: nest(entry.rootInvocation, false) })),
+      (auth) => [...auth, added],
+      () => [added],
+      () => [],
+    ];
+    for (const alter of alterations) {
+      server.alter = alter;
+      await assert.rejects(hostile.buildTake(call), refused);
+    }
+  });
+
+  test("to pay: that transfer", async () => {
+    const payment = { token: XLM, from: admin, to: shop, amount: AMOUNT };
+    server.alter = (auth) => auth.map((entry) => new xdr.SorobanAuthorizationEntry({ credentials: entry.credentials, rootInvocation: nest(entry.rootInvocation, false) }));
+    await assert.rejects(hostile.buildPayment(payment), refused);
+    server.alter = () => [added];
+    await assert.rejects(hostile.buildPayment(payment), refused);
+    // The right transfer, but to be signed by someone else.
+    const other = new xdr.SorobanAddressCredentials({
+      address: new Address(ISSUER).toScAddress(),
+      nonce: 1n,
+      signatureExpirationLedger: 1,
+      signature: xdr.ScVal.scvVoid(),
+    });
+    const credentials = xdr.SorobanCredentials.sorobanCredentialsAddress(other);
+    server.alter = (auth) => auth.map(({ rootInvocation }) => new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation }));
+    await assert.rejects(hostile.buildPayment(payment), refused);
+    server.alter = (auth) => auth;
+    assert((await hostile.buildPayment(payment)).fee > 0n);
+  });
+});
+
+test("a payment that makes no sense is refused with a reason", async () => {
+  const payment = { token: XLM, from: admin, to: shop, amount: AMOUNT };
+  for (const wrong of [{ to: "junk" }, { from: "junk" }, { from: shop }, { token: "junk" }, { token: admin }]) {
+    await assert.rejects(sendrun.buildPayment({ ...payment, ...wrong }), { name: "SendrunError", code: "INVALID_ARGUMENT" });
+  }
+  await assert.rejects(sendrun.buildPayment({ ...payment, amount: 0n }), { code: "BAD_AMOUNT" });
+});
+
+test("the factory reads every map the SDK accepts, and no other", async () => {
+  const { call } = await accepted(invoice("xlm"));
+  const v = xdr.ScVal;
+  const pairs: [xdr.ScVal, xdr.ScVal][] = [
+    [v.scvU32(1), v.scvU32(256)],
+    [v.scvI32(-1), v.scvI32(1)],
+    [nativeToScVal(-5n, { type: "i128" }), nativeToScVal(3n, { type: "i128" })],
+    [nativeToScVal("b", { type: "string" }), nativeToScVal("ba", { type: "string" })],
+    [nativeToScVal("Zz", { type: "string" }), nativeToScVal("a", { type: "string" })],
+    [v.scvBytes(new Uint8Array([1, 2])), v.scvBytes(new Uint8Array([2]))],
+    [nativeToScVal(admin, { type: "address" }), nativeToScVal(shop, { type: "address" })],
+    [v.scvBool(false), v.scvBool(true)],
+  ];
+  const withKeys = (...keys: xdr.ScVal[]) =>
+    withStep(call, { args: [{ kind: "is", value: v.scvMap(keys.map((key) => new xdr.ScMapEntry({ key, val: v.scvVoid() }))) }] });
+  for (const [low, high] of pairs) {
+    const [sorted, unsorted] = [withKeys(low, high), withKeys(high, low)];
+    assert.equal((await sendrun.readState(sorted)).address, deriveAddress(sorted, TESTNET, now));
+    assert.throws(() => deriveAddress(unsorted, TESTNET, now), { code: "BAD_VALUE" });
+    await assert.rejects(sendrun.readState(unsorted), { code: "TARGET_FAILED" });
+  }
 });
 
 test("an unreadable interface gives a warning, not a danger", async () => {

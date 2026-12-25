@@ -1,6 +1,6 @@
 import type { Arg, Call, Sub } from "./call.ts";
 import type { ContractInterface } from "./interface.ts";
-import { typeName, valueText } from "./values.ts";
+import { typedText, typeName, valueText } from "./values.ts";
 
 /** An argument for display. Always show `type`: `42` and `"42"` differ. */
 export interface DescribedArg {
@@ -54,6 +54,12 @@ function describeArg(arg: Arg): { type: string; value: string } {
     case "held":
       return { type: "i128", value: `the balance of ${arg.token}` };
     case "list":
-      return { type: "Vec", value: `[${arg.items.map((item) => describeArg(item).value).join(", ")}]` };
+      return { type: "Vec", value: `[${arg.items.map(itemText).join(", ")}]` };
   }
+}
+
+function itemText(item: Arg): string {
+  if (item.kind === "is") return typedText(item.value);
+  const { type, value } = describeArg(item);
+  return `${type} ${value}`;
 }
