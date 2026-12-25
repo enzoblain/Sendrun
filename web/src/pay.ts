@@ -20,7 +20,7 @@ import { actionButton, announce, busy, copyButton, fill, focusOn, h, outside } f
 import { field, input } from "./field.ts";
 import { isAddress } from "./form.ts";
 import { readHistory, type Happening } from "./history.ts";
-import { contractUrl, sendrun, server, TOKENS, transactionUrl } from "./network.ts";
+import { contractUrl, sendrun, TOKENS, transactionUrl } from "./network.ts";
 import { findings, notice, showError, skeleton, slowNotice, slowSteps, WALLET } from "./notice.ts";
 import { SAMPLE_CONTRACT } from "./samples.ts";
 import { lookUp, send, sentOf, type Sent } from "./send.ts";
@@ -119,8 +119,6 @@ class PaymentPage {
   #review: Verification | undefined;
   #interfaces = new Map<string, ContractInterface>();
   #history: readonly Happening[] = [];
-  /** Amount the sample contract has recorded for its invoice. */
-  #recorded: bigint | undefined;
   /** Refund address that the payer said is theirs. */
   #confirmed: string | undefined;
   /** The payer asked to go on without a complete check. */
@@ -347,28 +345,17 @@ class PaymentPage {
     }
   }
 
-  /** Transactions to link to, and what the sample contract recorded. */
+  /** Transactions to link to. */
   async #readTraces(): Promise<void> {
-    const [history, recorded] = await Promise.all([
-      readHistory(this.#call, this.#address!).catch(() => undefined),
-      this.#readRecord().catch(() => undefined),
-    ]);
+    const history = await readHistory(this.#call, this.#address!).catch(() => undefined);
     if (history) this.#history = history;
-    this.#recorded = recorded;
     this.#showStatus();
   }
 
-  async #readRecord(): Promise<bigint | undefined> {
-    const id = this.#invoice();
-    if (id === undefined || this.#state?.status !== "done") return undefined;
-    const { result } = await server.queryContract<bigint>(SAMPLE_CONTRACT, "paid", { id }, sendrun.network.passphrase);
-    return result;
-  }
-
-  /** What the visitor came for, when the sample contract can prove it. */
+  /** What the visitor came for. The sample contract takes any token: only real money pays an invoice. */
   #headline({ tone, title }: Standing): string {
     const invoice = this.#invoice();
-    return tone === "done" && this.#state!.balance === 0n && invoice !== undefined ? `Invoice ${invoice} is paid` : title;
+    return tone === "done" && this.#state!.balance === 0n && invoice !== undefined && isKnownToken(this.#call.token) ? `Invoice ${invoice} is paid` : title;
   }
 
   #showStatus(): void {
@@ -378,7 +365,7 @@ class PaymentPage {
     const waiting = this.#pending?.kind === "move";
     const announced = this.#announced || savedCall(this.#address!)?.announced !== undefined;
     const strays = this.#strays.map(({ token, balance }) => [token.address, String(balance)]);
-    const shown = JSON.stringify([view.title, view.text, view.moves, this.#history, String(this.#recorded), announced, strays, me, waiting, this.#pending?.landed]);
+    const shown = JSON.stringify([view.title, view.text, view.moves, this.#history, announced, strays, me, waiting, this.#pending?.landed]);
     if (shown === this.#shownStatus) return;
     this.#shownStatus = shown;
     const heading = h("h2", {}, this.#headline(view));
@@ -389,7 +376,6 @@ class PaymentPage {
       heading,
       // The sentence at the top already says what happens without a payment.
       h("div", { class: `standing ${view.tone}` }, heading, proof && h("p", {}, outside(transactionUrl(proof.hash), "View the transaction that made the call")), (this.#state.status !== "open" || this.#state.balance > 0n) && h("p", {}, view.text)),
-      this.#recorded !== undefined && h("p", {}, `The sample contract now records ${money(this.#recorded, this.#token)} for this invoice.`),
       waiting && this.#pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => this.#moveButton(move, index === 0))),
       this.#statusMessage,
@@ -502,6 +488,13 @@ class PaymentPage {
     const me = account();
     if (!me) {
       openAccount(reason);
+      return;
+    }
+    // Another tab may have paid since this one was opened.
+    const earlier = kind === "pay" ? readSent(this.#address!) : undefined;
+    if (earlier) {
+      this.#pending = { sent: earlier, kind, message, reached };
+      this.#draw();
       return;
     }
     this.#lock();

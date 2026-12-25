@@ -119,6 +119,23 @@ test("the answer to an announcement is next to its button", async ({ page }) => 
   await expect(button).toHaveCount(0);
 });
 
+test("a tab opened earlier does not pay what another tab has sent", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  let sent = 0;
+  world.intercept = (method, answer) => {
+    if (method === "sendTransaction") sent++;
+    return answer;
+  };
+  const record = JSON.stringify({ hash: "ab".repeat(32), expires: world.now + 3_600 });
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`sendrun.sent.${address}`, record]);
+  const pay = page.getByRole("button", { name: "Pay 5 XLM" });
+  await pay.click();
+  await expect(page.getByText("The result is unknown")).toBeVisible();
+  await expect(pay).toHaveCount(0);
+  expect(sent).toBe(0);
+});
+
 test("one click sends one transaction, and its button stays busy", async ({ page }) => {
   const world = await toPayment(page);
   await page.getByRole("button", { name: "Pay 5 XLM" }).click();
@@ -203,7 +220,7 @@ const call = (terms: Partial<Call> = {}): Call => ({
 });
 
 /** A server that knows a token and an address, and nothing else. */
-async function openCall(page: Page, asked: Call, token: { symbol: string; decimals: number }, held: { balance?: bigint; usdc?: bigint } = {}): Promise<string> {
+async function openCall(page: Page, asked: Call, token: { symbol: string; decimals: number }, held: { balance?: bigint; usdc?: bigint; status?: number } = {}): Promise<string> {
   const address = deriveAddress(asked, TESTNET);
   const world = new World("invoice-xlm");
   await world.attach(page, { answers: false });
@@ -212,7 +229,7 @@ async function openCall(page: Page, asked: Call, token: { symbol: string; decima
     if (func === "symbol") return simulated(nativeToScVal(token.symbol).toXdr("base64"));
     if (func === "decimals") return simulated(nativeToScVal(token.decimals, { type: "u32" }).toXdr("base64"));
     if (func === "balance") return simulated(nativeToScVal(held.usdc ?? 0n, { type: "i128" }).toXdr("base64"));
-    return func === "state" ? simulated(state(address, held.balance ?? 0n, 0)) : undefined;
+    return func === "state" ? simulated(state(address, held.balance ?? 0n, held.status ?? 0)) : undefined;
   };
   await page.goto(callToLink(new URL("http://localhost:4173/Sendrun/").href, asked));
   return address;
@@ -236,6 +253,14 @@ test("an imitation of USDC is never called USDC", async ({ page }) => {
   await expect(step.getByText(TOKEN)).toBeVisible();
   await expect(step.getByRole("button", { name: `Pay ${amount}` })).toBeVisible();
   await expect(page.getByText(/25 USDC/)).toHaveCount(0);
+});
+
+test("an invoice is not called paid in an unknown token", async ({ page }) => {
+  const args: Call["steps"][number]["args"] = [{ kind: "is", value: nativeToScVal(1n, { type: "i128" }) }, { kind: "is", value: nativeToScVal(1n, { type: "i128" }) }, { kind: "is", value: nativeToScVal(7n, { type: "u64" }) }];
+  await openCall(page, call({ steps: [{ to: SAMPLE_CONTRACT, func: "pay", args, auth: [] }] }), { symbol: "USDC", decimals: 7 }, { status: 2 });
+  await expect(page.getByText("invoice 7 on the sample contract")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Call made", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Invoice 7 is paid/)).toHaveCount(0);
 });
 
 test("a token cannot write sentences on the page, nor freeze it", async ({ page }) => {

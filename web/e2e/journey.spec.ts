@@ -68,7 +68,6 @@ for (const { symbol, invoice, amount } of [
     await expect(page.locator("#paid-address")).toHaveCount(0);
     await page.getByRole("button", { name: "Trigger the call" }).click();
     await expect(page.getByRole("heading", { name: `Invoice ${invoice} is paid` })).toBeVisible();
-    await expect(page.getByRole("main").getByText(/The sample contract now records .* for this invoice/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Payment received" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Call made" })).toBeVisible();
     await printTransactions(page, symbol);
