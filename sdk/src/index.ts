@@ -29,7 +29,7 @@ export type {
   Verdict,
   Verification,
   VerifyOptions,
-} from "./client.ts";
+} from "./types.ts";
 export { describeSteps } from "./describe.ts";
 export type { DescribedArg, DescribedStep, DescribedSub } from "./describe.ts";
 export { SendrunError } from "./errors.ts";

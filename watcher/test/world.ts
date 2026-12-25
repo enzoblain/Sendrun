@@ -2,7 +2,8 @@
 import { hash, StrKey } from "@stellar/stellar-sdk";
 import { SendrunError, TESTNET, type Call, type CallState, type Outcome } from "sendrun";
 import { MAX_HOLDINGS, MAX_LOOKUP, LOOKUP_LEDGERS, targetOf, type Attempt, type Chain, type Clock, type Holding, type PastFee, type Payment, type Receipt } from "../src/chain.ts";
-import { Watcher, type Policy, type WatcherOptions } from "../src/watcher.ts";
+import type { Policy } from "../src/policy.ts";
+import { Watcher, type WatcherOptions } from "../src/watcher.ts";
 
 export const XLM = TESTNET.tokens.XLM.address;
 export const USDC = TESTNET.tokens.USDC.address;

@@ -1,0 +1,89 @@
+import { formatAmount, SendrunError, type CallState } from "sendrun";
+import { account } from "../account.ts";
+import { actionButton, copyButton, h } from "../dom.ts";
+import { sendrun } from "../network.ts";
+import { notice } from "../notice.ts";
+import { standing } from "../standing.ts";
+import { saveCall, savedCall } from "../store.ts";
+import { AccountError, isKnownToken, money, type Unit } from "../text.ts";
+import { linkOf } from "./call.ts";
+import type { Reading } from "./reading.ts";
+import { madeNotice } from "./refund.ts";
+import type { Transactions } from "./transactions.ts";
+
+/** Right where the money leaves: a familiar name would cost real money. */
+export function tokenWarning(token: Unit, claimed: string): HTMLElement | false {
+  if (isKnownToken(token.address)) return false;
+  return notice(
+    "warn",
+    "This is not the real XLM or USDC",
+    h("p", {}, "The link asks for an unknown token, whose contract is ", h("span", { class: "address" }, token.address), "."),
+    claimed !== "" && `It calls itself "${claimed}", but anyone can choose any name.`,
+    "XLM or USDC sent to this address does not pay the call: only the refund address could take it back.",
+  );
+}
+
+/** Whoever just paid must not find the same button again. */
+export function repeatStep(status: CallState["status"], show: () => void): HTMLElement {
+  return h(
+    "div",
+    { class: "panel stack" },
+    h("p", {}, status === "ready" ? "This address has received enough for one call. Another payment is for one more call." : "Already paid? You have nothing more to do. Another payment is for one more call."),
+    h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: show }, "Prepare another payment")),
+  );
+}
+
+interface Payment {
+  readonly reading: Reading;
+  readonly transactions: Transactions;
+  /** Where the result is written. */
+  readonly message: HTMLElement;
+  /** Title of the page, kept with the call. */
+  readonly title: HTMLElement;
+  readonly announced: boolean;
+  /** Called after an attempt, whatever its result. */
+  readonly onDone: () => void;
+}
+
+/** The amount and the address to pay, and the button that pays from here. */
+export function paymentStep(toPay: bigint, { reading, transactions, message, title, announced, onDone }: Payment): HTMLElement {
+  const { call } = reading;
+  const token = reading.token!;
+  const address = reading.address!;
+  const amount = money(toPay, token);
+  const me = account();
+  // Whoever pays can lose this tab: the call is kept before the money leaves.
+  const kept = savedCall(address) !== undefined || saveCall({ link: linkOf(call), address, title: title.textContent, savedAt: Date.now() });
+  const before = reading.state!.balance;
+  const payButton = actionButton(`Pay ${amount}`, async (say) => {
+    await transactions.act(say, {
+      kind: "pay",
+      message,
+      reason: "Choose the account that pays.",
+      build: async (from) => {
+        // Someone may have paid since this was shown.
+        const now = await reading.fetchState();
+        if (standing(call, now, token).toPay !== toPay) throw new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+        try {
+          return await sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
+        } catch (error) {
+          if (!(error instanceof SendrunError) || error.code !== "TARGET_FAILED") throw error;
+          throw new AccountError("The token refused this payment", `Nothing was sent. Check that your account holds more than ${amount}, then try again.`, error.message);
+        }
+      },
+      reached: () => reading.owed() === undefined || reading.state!.balance >= before + toPay,
+    });
+    onDone();
+  });
+  payButton.dataset.key = "pay";
+  return h(
+    "div",
+    { class: "panel stack" },
+    madeNotice(call, address, announced),
+    h("p", {}, "Send exactly ", h("strong", {}, amount), " to this address, from any wallet that can send to a contract. No memo is needed."),
+    h("p", { class: "address strong", id: "paid-address" }, address),
+    h("div", { class: "actions" }, payButton, copyButton("Copy address", address), copyButton("Copy amount", formatAmount(toPay, token.decimals))),
+    h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call."),
+    !kept && notice("warn", "This browser cannot keep the link", "Copy it before you pay, under \"Link and encoded call\": it is needed to trigger the call or the refund."),
+  );
+}

@@ -93,3 +93,17 @@ export async function busy(button: HTMLButtonElement, action: (say: (text: strin
     button.textContent = label;
   }
 }
+
+/**
+ * Replaces the content of a panel that may have focus, and gives it to the
+ * same button in the new content, or else to its title.
+ */
+export function refill(panel: HTMLElement, heading: HTMLElement, ...children: Parameters<typeof fill>[1][]): void {
+  const active = document.activeElement;
+  const key = panel.contains(active) && active instanceof HTMLElement ? (active.dataset.key ?? "") : undefined;
+  fill(panel, ...children);
+  if (key === undefined || panel.contains(document.activeElement)) return;
+  const same = key === "" ? undefined : [...panel.querySelectorAll<HTMLElement>("[data-key]")].find((element) => element.dataset.key === key);
+  if (same) same.focus({ preventScroll: true });
+  else focusOn(heading);
+}
