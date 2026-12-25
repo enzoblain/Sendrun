@@ -77,6 +77,8 @@ for (const { symbol, invoice, amount } of [
     await expect(page.getByRole("heading", { name: `Invoice ${invoice} is paid` })).toBeVisible();
     await expect(page.getByRole("link", { name: "Payment received" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Call made" })).toBeVisible();
+    await page.getByRole("button", { name: "Copy the transaction link" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.getByRole("link", { name: "Call made" }).getAttribute("href"));
     await printTransactions(page, symbol);
 
     // Everything needed is in the link: a reload finds the same address.
@@ -176,7 +178,7 @@ test("a merchant's link is paid by another account, at an address that refunds i
   await page.getByRole("link", { name: "Open the payment page" }).click();
   await expect(page.getByText("This link sends refunds to GBRP…OX2H. If this address is not yours, do not pay the address of this link: give your own refund address, and you will get another address to pay")).toBeVisible();
   // This page would wait for ever if the payer gets another address.
-  await expect(page.getByText(/^If you sent this link to someone/)).toBeVisible();
+  await expect(page.getByText(/^This page only follows its own address/)).toBeVisible();
   await page.getByText("Show details of the call").click();
   await expect(page.getByRole("row", { name: 'reference String "INV-42"' })).toBeVisible();
   await expect(page.locator("#paid-address")).toHaveCount(0);
@@ -196,7 +198,7 @@ test("a merchant's link is paid by another account, at an address that refunds i
   const saved = await page.evaluate(() => localStorage.getItem("sendrun.calls"));
   expect((JSON.parse(saved!) as { address: string }[]).map((call) => call.address)).toContain(address);
   await expect(page.getByText("This address was made for you")).toBeVisible();
-  await expect(page.getByText(/^If you sent this link to someone/)).toHaveCount(0);
+  await expect(page.getByText(/^This page only follows its own address/)).toHaveCount(0);
   await expect(page.getByText(/Nothing tells who is behind the contract/).first()).toBeVisible();
   await expect(page.getByText(/This link sends refunds to/)).toHaveCount(0);
   await checkPage(page);

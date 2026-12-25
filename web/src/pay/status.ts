@@ -1,18 +1,42 @@
 import type { Call } from "sendrun";
 import { openAccount } from "../account-view.ts";
 import { announceCall } from "../create.ts";
-import { actionButton, h } from "../dom.ts";
+import { actionButton, copyButton, h } from "../dom.ts";
 import type { Happening } from "../history.ts";
 import { sendrun, transactionUrl } from "../network.ts";
 import { notice } from "../notice.ts";
 import type { Move } from "../standing.ts";
 import { AccountError, dateText, money, shorten } from "../text.ts";
+import { linkOf } from "./call.ts";
 import type { Reading, Stray } from "./reading.ts";
 import { myRefund } from "./refund.ts";
-import type { Transactions } from "./transactions.ts";
+import type { Pending, Transactions } from "./transactions.ts";
 
 /** Links the buttons that wait for a payment to the reason. */
 export const WAIT_ID = "waits-for-payment";
+const ANNOUNCE_WAIT_ID = "announcement-waits";
+
+/** Why nothing else can be sent while a transaction has no result. */
+export function waitReason({ kind, landed }: Pick<Pending, "kind" | "landed">): string {
+  const what = kind === "pay" ? "payment" : "transaction";
+  return landed ? `Your ${what} landed: wait until the address shows it.` : `Wait for the result of your ${what} first: this page is still looking for it.`;
+}
+
+/**
+ * What the payer can send to the merchant once the call is made. It proves no
+ * payment: whoever pays picks the call. A permanent address forgets its calls,
+ * so its page is not offered.
+ *
+ * @param proof transaction of the call, while it is known
+ */
+export function traces(call: Call, proof: string | undefined): HTMLElement {
+  return h(
+    "div",
+    { class: "stack" },
+    h("div", { class: "actions" }, proof !== undefined && copyButton("Copy the transaction link", transactionUrl(proof)), call.once && copyButton("Copy the link of this page", linkOf(call))),
+    h("p", { class: "hint" }, "For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours."),
+  );
+}
 
 /** Money in another token than the payment: its refund address can take it back. */
 export function strayNotice({ token, balance }: Stray, call: Call, moveButton: (move: Move) => HTMLElement): HTMLElement {
@@ -86,10 +110,20 @@ export function moveButton({ kind, label, outcome, token }: Move, main: boolean,
 
 /** Offers to publish the call. `message` is where the answer is written. */
 export function announceOffer(reading: Reading, transactions: Transactions, message: HTMLElement, onAnnounced: () => void): HTMLElement {
+  const { pending } = transactions;
+  if (pending) {
+    // It could take the place of a payment that has not landed yet.
+    return h(
+      "div",
+      { class: "stack" },
+      h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", "data-key": "announce", "aria-disabled": "true", "aria-describedby": ANNOUNCE_WAIT_ID }, "Announce the call")),
+      h("p", { class: "hint", id: ANNOUNCE_WAIT_ID }, waitReason(pending)),
+    );
+  }
   const button = actionButton(
     "Announce the call",
     async (say) => {
-      if (transactions.acting) return;
+      if (transactions.acting || transactions.pending) return;
       transactions.lock();
       try {
         if ((await announceCall(reading.call, reading.address!, say, message)) !== undefined) onAnnounced();

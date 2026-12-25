@@ -26,7 +26,11 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Description**
 
-> For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the "Send" screen of a wallet, not the merchant's app. Sendrun turns the call that pays the invoice, or any other call open to anyone, into a Stellar address: the target contract is not modified, anyone can trigger the call once the money is there, and otherwise the money can be refunded.
+> An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract from the Send screen of a wallet. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. If that server is down, the client has paid and the contract does not know.
+>
+> With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
+>
+> Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen that accepts contract addresses.
 >
 > The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
 >
@@ -78,12 +82,12 @@ Record the browser at 1280 x 720, with a new private window so that no personal 
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | the live page | "A merchant's invoice contract is already deployed. The client only has a wallet with a Send button. On Stellar, sending money to a contract does not run it. Sendrun gives the call its own address." |
+| 0:00 | the live page | "Take a small shop with an invoice contract. A client sends 25 XLM from their wallet. The money arrives, but the invoice stays open until the shop's server reports it. If it is down, the contract does not know. Sendrun gives the call its own address." |
 | 0:15 | click **Try it with a test account**; wait for "Accepted" | "I choose a call: pay this invoice, five XLM. The page simulates it with a payment, and accepts it. The address is a hash of the whole call." |
 | 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, and until when. The refund already comes to this account. With a merchant's link, the page asks for the payer's address first." |
 | 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
 | 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
-| 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and we opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
+| 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and our own merchant opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
 | 1:30 | back to the form: **Deposit into a vault (gets refused)**, **Create the address** | "Some contracts would lose the money. When the simulation shows it, no address is given." |
 | 1:45 | the "Limits" section of the README | "It runs on testnet and is not audited. Someone has to trigger each call. Everything is in the README, with a proof for each claim." |
 
