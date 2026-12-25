@@ -26,7 +26,9 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Description**
 
-> Sendrun gives a contract call its own Stellar address. A merchant picks a contract, a function and an amount, and gets a payment link. The payer sends money to the address like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment goes back to the refund address once someone triggers it. The target contract is not modified.
+> For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the "Send" screen of a wallet, not the merchant's app. Sendrun turns the call that pays the invoice, or any other call open to anyone, into a Stellar address: the target contract is not modified, anyone can trigger the call once the money is there, and otherwise the money can be refunded.
+>
+> The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment goes back to the refund address once someone triggers it.
 >
 > Try it without a wallet: https://enzoblain.github.io/Sendrun/
 > Or run it from a clean clone, with Node 22.18+ only: npm run demo
@@ -76,9 +78,9 @@ Record the browser at 1280 x 720, with a new private window so that no personal 
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | the live page | "On Stellar, if you send money to a contract, the contract does not run. It does not know that your invoice was paid. Sendrun gives each contract call its own address." |
+| 0:00 | the live page | "A merchant's invoice contract is already deployed. The client only has a wallet with a Send button. On Stellar, sending money to a contract does not run it. Sendrun gives the call its own address." |
 | 0:15 | click **Try it with a test account**; wait for "Accepted" | "I choose a call: pay this invoice, five XLM. The page simulates it with a payment, and accepts it. The address is a hash of the whole call." |
-| 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, until when, and who gets a refund." |
+| 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, and until when. The refund already comes to this account. With a merchant's link, the page asks for the payer's address first." |
 | 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
 | 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
 | 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and we opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |

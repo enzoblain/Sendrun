@@ -16,9 +16,12 @@ npm run dev
 
 ## What it does
 
-1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. "Try it with a test account" does it in one click, without a wallet. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
-2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. Every argument with its type is under "Show details", open when the call could not be checked. The address only appears once the payer's own refund address matches the call. If it does not, the page can make the same call with another refund address, which is another address: pay only one of the two.
-3. **Follow.** Balance, state and transactions. Anyone can trigger the call or, after the date, the refund, from this page and with any account.
+1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. "Try it with a test account" does it in one click, without a wallet. An argument of type `MuxedAddress` also takes an address with a number (`W…` or `M…`), such as a payment link of OrbitPay. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
+2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. Each warning is one short sentence; its code and exact text are under "Show technical details". Every argument with its type is under "Show details of the call", open when the call could not be checked.
+   - **The link is a request, not a final address.** The page asks once, "Where should a refund go?", with the connected account filled in. If the link already refunds that address, it is the one to pay. Otherwise the page makes the same call with the payer's refund address, which gives another address, saves it in the browser, checks it again and shows it. Pay only one of the two.
+   - A link that already refunds the connected account shows its address without the question.
+   - The announcement of the merchant only covers the merchant's address. The payer can trigger the call from the page, or announce the new one under "Link and encoded call".
+3. **Follow.** Balance, state and transactions. Anyone can trigger the call or, after the date, the refund, from this page and with any account. A permanent address goes back to "open" after its call: the page then says "Call made" first, with the transaction, and that the address is ready for another payment. Paying again takes a click on "Prepare another payment". It knows this from the last 14 hours of events: later, the page says "Waiting for payment" again.
 
 The call is in the link after `#`, which browsers do not send to the server. The state comes from the factory, so a link works for as long as the contracts do. Only the list of transactions depends on events: it covers about the last 14 hours, then the explorer link remains.
 
@@ -43,11 +46,11 @@ A wallet on another network is detected, and the page explains how to switch. If
 - It does the same for a balance that cannot be true, such as a negative one: the amount asked never exceeds the one in the link. A network fee above 5 XLM is not signed.
 - Only the contracts of the real XLM and USDC are shown by name. Any other token is "an unknown token" with its contract ID, next to every amount, and with a warning in the payment step. The name it gives itself is quoted once, cleaned and cut to 12 characters. If it declares an absurd number of decimals, amounts are in raw units.
 - XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
-- An accepted call says nothing about who made the link, and `UNKNOWN_TARGET` is always shown, even for the sample contract, which is named as such. Once the call is made, the checks are folded.
+- An accepted call says nothing about who made the link, and the warning about the unknown contract (`UNKNOWN_TARGET`) is always shown, even for the sample contract, which is named as such. Once the call is made, the checks are folded.
 
 ## Limits
 
-- The form makes one-time calls of one step. Permanent addresses and calls of several steps are shown and can be paid from a link, but not created here.
+- The form makes one-time calls of one step. Permanent addresses and calls of several steps are shown and can be paid from a link, with the payer's refund address, but the form does not create them.
 - The form uses a random salt: if the link is lost, the call cannot be rebuilt.
 - XLM and USDC only in the form.
 - Money in another token is only looked for in XLM and USDC. Another token can be taken back with the [SDK](sdk.md).
@@ -57,7 +60,7 @@ A wallet on another network is detected, and the page explains how to switch. If
 
 ## Tests
 
-`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `web/.browsers`, which `setup` keeps, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a payer with another refund address, a server that is down, slow, loses its answers or lies about the address, the balance or the fee, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
+`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `web/.browsers`, which `setup` keeps, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, a first visit without a wallet, refusals, a merchant's link paid by another account, a payment link of OrbitPay paid from the form, a permanent address after its call, a server that is down, slow, loses its answers or lies about the address, the balance or the fee, imitation tokens, repeated clicks, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
 
 The network is replayed from `web/e2e/recordings/`; a request that was not recorded fails. `npm run e2e:record` plays the same tests on testnet, prints the transactions and rewrites the recordings. The test keys follow the name and time of each recording, so they are public.
 

@@ -2,33 +2,42 @@
 
 > Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
+For example, a merchant's invoice contract is already deployed and cannot change, and the client only has the "Send" screen of a wallet, not the merchant's app. Sendrun turns the call that pays the invoice, or any other call open to anyone, into an address: the target contract is not modified, anyone can trigger the call once the money is there, and otherwise the money can be refunded.
+
 **Try it: <https://enzoblain.github.io/Sendrun/>** (Stellar testnet, no wallet needed)
 
 ![Creating an address, paying it and triggering the call in the web app](docs/images/web-app.gif)
 
-Or, from a clean clone, with Node 22.18+ and nothing else:
+Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
+
+## For judges
+
+| Criterion | Where to look |
+|---|---|
+| Working product | the live page, from a test account to a call on testnet; `npm run demo` ends with `PASS` or `FAIL` |
+| Innovation | [the code of similar projects](docs/comparison.md), and what each does better |
+| Market fit | [sixteen other entries](docs/comparison.md#who-may-credit-a-plain-transfer) credit plain transfers, each through a chosen key. We have no users yet |
+| Code quality | [CI](https://github.com/enzoblain/Sendrun/actions/workflows/ci.yml) tests every component; [another job](docs/api.md#check-what-is-deployed) compares the deployed contracts with their source |
+
+## Try it in two minutes
+
+**In the browser**, on the live page:
+
+1. **Try it with a test account** makes a throwaway key with test money.
+2. **Open the payment page**, then **Pay 5 XLM**: an ordinary transfer.
+3. **Trigger the call**: the page shows "Invoice … is paid".
+
+**In a terminal**, with Node 22.18+ only:
 
 ```bash
 npm run demo
 ```
 
-Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
-
-## Try it in two minutes
-
-**In the browser**, on the [web app](https://enzoblain.github.io/Sendrun/):
-
-1. **Try it with a test account** makes a throwaway key with test money, simulates the call, and shows "Accepted: keep the payment link".
-2. **Open the payment page**, then **Pay 5 XLM**: an ordinary transfer to an address where no contract exists yet.
-3. **Trigger the call**: the page shows "Invoice … is paid", with both transactions.
-
-**In a terminal**, `npm run demo` pays contracts that two other teams deployed, in invoices we open there. It plays an overpaid invoice, a second payment, a late one and one in USDC, prints every transaction, and ends with `PASS` or `FAIL`. It took 64 seconds from a clean clone. [Details](docs/demo.md)
+It pays contracts of two other teams, in invoices we open there: overpaid, paid twice, late, in USDC. [Details](docs/demo.md)
 
 ## The problem
 
-On Stellar, sending tokens to a contract does not run it: the contract does not learn which invoice was paid. A transfer can carry a number since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), but only in its event, which contracts cannot read. We read sixteen entries of this hackathon that credit such transfers: in each, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) by the project or the merchant can do it. Until one of them acts, the payment is not credited.
-
-This matters to whoever wants a contract to be paid from the "Send" screen of a wallet, above all when that contract is already deployed and cannot change.
+On Stellar, sending tokens to a contract does not run it. A transfer can carry a number since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), but only in its event, which contracts cannot read. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it: until one of them acts, the payment is not credited.
 
 ## How it works
 
@@ -42,17 +51,19 @@ flowchart LR
 ```
 
 1. **Create.** The address is a hash of the whole call: changing anything gives another address.
-2. **Pay.** Nothing is deployed yet, and nothing runs by itself.
+2. **Pay.** Nothing is deployed yet; nothing runs by itself.
 3. **Trigger.** Anyone can ask the [factory](docs/api.md) to deploy a relay at the address. The relay can only make the call or refund.
 
-The [SDK](docs/sdk.md) builds a call and simulates it with a payment before giving an address. The [web app](docs/web.md) has no server: the call is in the payment link. The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right.
+The refund address is part of the call, so a merchant shares a request, not a final address: each payer says where a refund should go, and gets their own address for the same call.
+
+The [SDK](docs/sdk.md) simulates a call with a payment before giving an address. The [web app](docs/web.md) has no server. The [watcher](docs/watcher.md) triggers paid addresses, with no special right.
 
 ### Built with Stellar
 
-- **Derived contract addresses**: the factory [knows the address](soroban/factory/src/lib.rs#L153) before deploying anything there.
-- **Stellar Asset Contracts**: they hold [XLM and USDC](sdk/src/network.ts#L31) for an address that has no contract yet.
+- **Derived contract addresses**: the factory [knows the address](soroban/factory/src/lib.rs#L153) before deploying there.
+- **Stellar Asset Contracts** hold [XLM and USDC](sdk/src/network.ts#L31) for an address without a contract.
 - **Authorization trees**: the relay [authorizes the target's nested transfer](soroban/relay/src/lib.rs#L82) as the payer, so the target needs no change.
-- **Simulation**: the SDK [plays the call](sdk/src/client.ts#L558) without a signature, and reads what the target would take, need and write.
+- **Simulation**: the SDK [plays the call](sdk/src/client.ts#L558) without a signature.
 
 ## Claims and proofs
 
@@ -76,11 +87,11 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 **You can lose money**
 - The contracts are not audited.
 - **If the payment link is lost, the money is stuck.** The address does not give the call back.
-- Refunds go to the address written in the call, which may not be the payer's. If it cannot receive the token, the money waits.
+- Refunds go to the address written in the call. The web app asks the payer for it; an address received another way may refund someone else. If it cannot receive the token, the money waits.
 - A target that credits its payer would give the deposit to an address nobody controls. The SDK refuses [those it detects](docs/sdk.md#limits); the contracts [do not](soroban/factory/src/test.rs#L728).
 - A simulation shows the present. A hostile target can recognize it, and if the target changes before the trigger, the money follows. Whoever triggers also picks the moment, so a swap can be [sandwiched](docs/api.md#what-the-contracts-cannot-check).
-- Two links for one invoice are two addresses: only the target can refuse the second payment.
-- A permanent address can run again whenever its balance reaches the amount, so two payments can end in one run. Its refund address can take everything at any time, other people's payments included. The form of the web app does not make any.
+- Two refund addresses, or two links, for one invoice are two addresses: only the target can refuse the second payment.
+- A permanent address can run again whenever its balance reaches the amount, so two payments can end in one run. Its refund address can take everything at any time, other people's payments included. The form of the web app creates none.
 
 **It may not fit**
 - If the payer is already in your app, a "Pay" button is enough.
@@ -107,12 +118,12 @@ Read in their code on 2026-12-25.
 | [Hindsight](https://github.com/codeswithroh/hindsight): proves to a contract that a payment happened | works with classic payments | the contract has to be written for its proofs |
 | [Daimo Pay](https://github.com/daimo-eth/sdk): the same mechanism on EVM chains | pays from other chains and tokens | not on Stellar |
 
-So an address that stands for a call is not a new idea. We found no Stellar repository that combines an arbitrary call, an unmodified target, a trigger open to anyone and a refund ([how we searched](docs/comparison.md#how-we-searched)). [Gloam, Stello, Doorbell, Inlet, Waypoint and the code of all of them](docs/comparison.md)
+An address that stands for a call is not a new idea. We found no Stellar repository that combines an arbitrary call, an unmodified target, a trigger open to anyone and a refund ([how we searched](docs/comparison.md#how-we-searched)). [Others, and the code of all](docs/comparison.md)
 
 ## Layout and credits
 
 `soroban/` contracts, `sdk/`, `watcher/`, `web/`, `examples/` the demo, `docs/` guides. [Build and test](docs/development.md)
 
-Everything here was written during the hackathon; the contracts started from trials made on 23 December 2026. The demo pays [Inlet](https://github.com/nurettebayosa/inlet) (Apache-2.0) and [OrbitPay](https://github.com/GPOLNFT/orbitpay) (MIT), two other entries. Thanks to both teams, who did not take part and do not endorse Sendrun.
+Everything here was written during the hackathon; the contracts started from trials made on 23 December 2026. The demo pays [Inlet](https://github.com/nurettebayosa/inlet) (Apache-2.0) and [OrbitPay](https://github.com/GPOLNFT/orbitpay) (MIT), two other entries, whose teams did not take part and do not endorse Sendrun.
 
 Made by [enzoblain](https://github.com/enzoblain). [Apache License 2.0](LICENSE).
