@@ -17,6 +17,8 @@ Sending tokens to a Stellar contract does not run it. Teams work around this wit
 
 A factory derives an address from a complete contract call. Money sent there can only run that call or be refunded. Anyone can trigger it, and the target contract is not modified.
 
+In the [web app](docs/web.md), a merchant picks a sample contract or enters their own, and gets a payment link. The payer reads what will be called, pays from a wallet, and anyone can trigger the call or, after the date, the refund. Without a wallet, a throwaway testnet account made in the browser does the same.
+
 ## How it works
 
 ```mermaid
@@ -40,7 +42,9 @@ Interface, rules and limits of the contracts: [docs/api.md](docs/api.md). They r
 
 The [TypeScript SDK](docs/sdk.md) builds the call from the target's own interface, simulates it, and refuses targets that would fail, take another amount or keep the money in the name of the paid address. It works in Node and in browsers, with XLM and USDC.
 
-The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right: anyone else can do the same. It starts from the money received, keeps no database, and spends at most a daily budget in fees. The web app is not built yet.
+The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no special right: anyone else can do the same. It starts from the money received, keeps no database, and spends at most a daily budget in fees. It only finds calls that were announced or given to it.
+
+The [web app](docs/web.md) is a static page with no server: the whole call is in the payment link, after the `#`. No watcher is hosted, so the page itself offers to trigger the call or the refund.
 
 ## Built with Stellar
 
@@ -48,11 +52,23 @@ The [watcher](docs/watcher.md) is one way to trigger paid addresses, with no spe
 - **Simulation**: the [SDK](sdk/src/inspect.ts) reads the authorizations, token events and state changes of a simulated call to learn what a target needs and what it leaves behind, without any signature.
 - **RPC events and ledger entries**: the [watcher](watcher/src/stellar.ts) finds paid addresses from token transfers, reads their balances 100 at a time, and rebuilds its fee budget from the fee events of its own account.
 
+- **Wallet**: the [web app](web/src/account.ts) pays and triggers through `@stellar/varial-sdk`, for Varial, formerly Freighter.
+
 ## Getting started
 
 ### Prerequisites
 
-Node 22.18+ for the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+Node 22.18+ for the web app, the SDK and the watcher. For the contracts, Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+
+### Run the web app
+
+```bash
+cd web
+npm run setup
+npm run dev
+```
+
+It uses contracts already deployed on testnet. Tests, wallets and limits: [docs/web.md](docs/web.md).
 
 ### Build and test the contracts
 
@@ -92,8 +108,9 @@ npm start
 | `soroban/` | the `factory` and `relay` contracts, the `call` types they share, `rehearsal`, which the SDK simulates to try a call before anyone pays, and `shop`, sample targets for tests |
 | `sdk/` | TypeScript SDK: build, check and verify calls |
 | `watcher/` | triggers paid addresses, with a bounded fee budget and no database |
+| `web/` | web app: create an address, pay it, trigger it, follow it |
 | `contracts/` | example data tested by both the contracts and the SDK |
-| `docs/` | contract interface, SDK and watcher guides, roadmap, contributor rules |
+| `docs/` | contract interface, SDK, watcher and web app guides, roadmap, contributor rules |
 
 ## Roadmap
 

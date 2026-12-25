@@ -1,0 +1,64 @@
+# Web app
+
+Creates, pays, triggers and follows Sendrun addresses on testnet. Code: [`web/`](../web). It has no server: static files, the public testnet RPC server and friendbot. Every check is the [SDK](sdk.md)'s, shown as it is.
+
+## Run it
+
+Needs Node 22.18+.
+
+```bash
+cd web
+npm run setup      # builds the SDK, then installs; again after a change in sdk/
+npm run dev
+```
+
+`npm run build` writes `web/dist/`, which works under any path. [`pages.yml`](../.github/workflows/pages.yml) publishes it on GitHub Pages from `main`.
+
+## What it does
+
+1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
+2. **Pay.** The link shows every argument with its type, the amount, the date, the refund address and the warnings. The address only appears once the payer's own refund address matches the call. If it does not, the page can make the same call with another refund address, which is another address: pay only one of the two.
+3. **Follow.** Balance, state and transactions. Anyone can trigger the call or, after the date, the refund, from this page and with any account.
+
+The call is in the link after `#`, which browsers do not send to the server. The state comes from the factory, so a link works for as long as the contracts do. Only the list of transactions depends on events: it covers about the last 14 hours, then the explorer link remains.
+
+## Wallets
+
+[Varial](https://varialwallet.com/), formerly Freighter, through `@stellar/varial-sdk` 7.0.0. [Its documentation](https://docs.varialwallet.com/) presents it as the same SDK as `@stellar/freighter-api` under a new name, and both use the same messages: older Freighter extensions answer it. Only `disconnect()` needs extension 5.50.0, and this app does not call it: "Disconnect wallet" makes the page forget the wallet, whose own permission stays until it is removed there. This was read in the documentation and the package, not tried with an old extension.
+
+A wallet on another network is detected, and the page explains how to switch.
+
+**Test account.** Without a wallet, the page can make a key in the browser and fund it with friendbot. It is kept unencrypted in the browser's storage and never sent anywhere. It is for test money only.
+
+## Security
+
+- The build has a content security policy: scripts and styles of the page only, and connections to the RPC server and friendbot only. There is no tracker, remote font or remote script.
+- GitHub Pages cannot send headers, so the policy is in a `meta` tag, which cannot forbid framing. The page refuses to work inside a frame instead.
+- Before sending, the page checks that a signed transaction is the one it asked for.
+- An accepted call says nothing about who made the link, and `UNKNOWN_TARGET` is always shown.
+
+## Limits
+
+- The form makes one-time calls of one step. Permanent addresses and calls of several steps are shown and can be paid from a link, but not created here.
+- The form uses a random salt: if the link is lost, the call cannot be rebuilt.
+- XLM and USDC only in the form.
+- The sample contract keeps one total per invoice number, and anyone can pay any number.
+- The public RPC server is the only one used. When it is down, the page says so, and only what is in the link can be read.
+- Testnet only. The contracts have not been audited.
+
+## Tests
+
+`npm run check` and `npm test` need no browser. `npm run e2e:install` downloads Chromium into `node_modules`, then `npm run e2e` plays the built page: create, announce, pay and trigger in XLM and USDC, refund after the date, refusals, a payer with another refund address, a server that is down or slow, and a simulated wallet extension. Accessibility (axe) and overflow at 360 and 1280 px are checked on the main states.
+
+The network is replayed from `web/e2e/recordings/`; a request that was not recorded fails. `npm run e2e:record` plays the same tests on testnet, prints the transactions and rewrites the recordings. The test keys follow the name and time of each recording, so they are public.
+
+### By hand, with the real extension
+
+The simulated extension covers the connection, not the signature. To check before a release:
+
+1. Connect Varial: the header shows the right address. Decline once: the page says so.
+2. Switch the wallet to Main Net: the page warns. Switch back to Test Net: the warning goes.
+3. Pay in XLM, then in USDC, and approve in the extension. Decline one: nothing is sent.
+4. Trigger a call, then a refund after its date, and announce a call.
+5. Copy the address and pay it from the send screen of a wallet that accepts contract addresses (C...).
+6. If possible, repeat step 1 with a Freighter extension older than 5.50.
