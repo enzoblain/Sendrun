@@ -1,0 +1,111 @@
+import type { Call } from "sendrun";
+import type { Payment } from "./chain.ts";
+
+/** A paid address the watcher still has something to do for. */
+export interface Paid extends Payment {
+  /** Unknown until its announcement is found. */
+  call?: Call;
+  /** Given by the operator: never dropped. */
+  readonly pinned: boolean;
+  /** What it held when last read. */
+  balance: bigint;
+  /** The same in stroops of XLM, by the configured rates. */
+  worth: number;
+  /** Not to be looked at before, in milliseconds. */
+  due: number;
+  /** Has had its chance: only such an address can make room for a new one. */
+  tried: boolean;
+  /** Waits for more money or for the date: a payment changes that. */
+  waiting: boolean;
+  /** Failures in a row, for the delay before the next try. */
+  failures: number;
+  /** Events left to search for the announcement. */
+  search?: Search;
+}
+
+/** Announcements are searched from the newest ledgers to the oldest. */
+export interface Search {
+  /** Nothing older is left to read. */
+  floor: number;
+  /** Newest ledger when it began; undefined between two searches. */
+  top?: number;
+  /** Block of ledgers to read next. */
+  block?: number;
+}
+
+const keyOf = ({ address, token }: Payment): string => `${address}:${token}`;
+
+/**
+ * Paid addresses, in bounded number.
+ *
+ * An address that was never tried is never dropped: when there is no room, the
+ * watcher stops reading payments, which wait on the chain. Only addresses that
+ * were tried in vain make room, the least paid first.
+ */
+export class Queue {
+  readonly #entries = new Map<string, Paid>();
+  readonly #capacity: number;
+
+  /** @param capacity does not count the addresses given by the operator */
+  constructor(capacity: number) {
+    this.#capacity = capacity;
+  }
+
+  get size(): number {
+    return this.#entries.size;
+  }
+
+  get(payment: Payment): Paid | undefined {
+    return this.#entries.get(keyOf(payment));
+  }
+
+  remove(payment: Payment): void {
+    this.#entries.delete(keyOf(payment));
+  }
+
+  values(): Paid[] {
+    return [...this.#entries.values()];
+  }
+
+  /** How many new addresses can enter, by making others leave if needed. */
+  room(): number {
+    let kept = 0;
+    for (const entry of this.#entries.values()) if (!entry.pinned && !entry.tried) kept++;
+    return Math.max(0, this.#capacity - kept);
+  }
+
+  /**
+   * Adds new addresses, at most `room()`.
+   *
+   * @returns the addresses that had to leave
+   */
+  add(entries: readonly Paid[]): Paid[] {
+    const others = this.values().filter(({ pinned }) => !pinned);
+    const excess = others.length + entries.filter(({ pinned }) => !pinned).length - this.#capacity;
+    const leaving = excess > 0 ? others.filter(({ tried }) => tried).sort((a, b) => a.worth - b.worth).slice(0, excess) : [];
+    for (const entry of leaving) this.remove(entry);
+    for (const entry of entries) this.#entries.set(keyOf(entry), entry);
+    return leaving;
+  }
+}
+
+/**
+ * Takes up to `count` entries, one from each line in turn, so that no line can
+ * keep the others waiting.
+ */
+export function pick(lines: readonly (readonly Paid[])[], count: number): Paid[] {
+  const picked = new Set<Paid>();
+  const next = lines.map((line) => line[Symbol.iterator]());
+  for (let open = next.length; picked.size < count && open > 0; ) {
+    open = 0;
+    for (const line of next) {
+      if (picked.size === count) break;
+      let step = line.next();
+      while (!step.done && picked.has(step.value)) step = line.next();
+      if (step.done) continue;
+      picked.add(step.value);
+      open++;
+    }
+  }
+  return [...picked];
+}

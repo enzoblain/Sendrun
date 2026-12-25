@@ -123,11 +123,32 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Watcher. It installs the SDK as built here; its tests need no network.
+  watcher:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: watcher
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            watcher/package-lock.json
+      - run: npm run setup
+      - run: npm run check
+      - run: npm test
+
   # The only required status check. Fails if any job above failed or was
   # cancelled; skipped jobs (unchanged components, pr-title on push) pass.
   ci:
     if: always()
-    needs: [pr-title, secrets, soroban, sdk]  # add every component job
+    needs: [pr-title, secrets, soroban, sdk, watcher]  # add every component job
     runs-on: ubuntu-latest
     steps:
       - name: Check every job passed or was skipped

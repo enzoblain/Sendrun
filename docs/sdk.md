@@ -2,7 +2,7 @@
 
 Builds, checks and follows Sendrun calls, from Node 22.18+ or a browser. Code: [`sdk/`](../sdk). Contract interface: [api.md](api.md).
 
-The package is not published on npm. From another component: `npm install ../sdk`, after `npm ci && npm run build` in `sdk/`.
+The package is not published on npm. From another component: `npm install ../sdk`, after `npm ci && npm run build` in `sdk/`. Add `install-links=true` to its `.npmrc` if it also uses `@stellar/stellar-sdk`, as [`watcher/`](../watcher/.npmrc) does: a link would load that library twice, and the two copies refuse each other's values.
 
 ## Create an address
 
