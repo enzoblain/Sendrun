@@ -43,8 +43,9 @@ One component per folder, created by its own task; the folder name is the commit
 
 ## Stack and commands
 
-- Stack: Rust (soroban-sdk 30), TypeScript SDK, static web app (Vite), Node watcher, Stellar testnet
-- Install, run and test, per component: `TBD`
+- Stack: Rust (soroban-sdk 28), TypeScript SDK, static web app (Vite), Node watcher, Stellar testnet
+- `soroban/`: needs Rust 1.91+ with the `wasm32v1-none` target and the Stellar CLI 28.1 (soroban-sdk 30 does not build with it). From that folder: `stellar contract build`, then `cargo test` (the tests load the built relay), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`. Interface: [`docs/api.md`](docs/api.md).
+- Install, run and test the other components: `TBD`
 
 ## Rules
 
