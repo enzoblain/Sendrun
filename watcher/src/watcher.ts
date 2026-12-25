@@ -103,6 +103,12 @@ export class Watcher {
   #missed = false;
   #lastReplay: number;
   #lines = new Map<string, number>();
+  /**
+   * Paid addresses without a known call. Most have nothing to do with Sendrun,
+   * so they are counted rather than listed.
+   */
+  #unknown = { small: 0, silent: 0 };
+  #nextSummary = 0;
   #stopped = false;
 
   constructor(options: WatcherOptions) {
@@ -157,6 +163,7 @@ export class Watcher {
         continue;
       }
       if (busy) continue;
+      this.#summarize();
       if (once) return;
       await this.#clock.sleep(INTERVAL);
     }
@@ -277,7 +284,7 @@ export class Watcher {
         if (foreign) return this.#remember(payment.address);
         if (balance === 0n) return;
         const entry = this.#newEntry(payment, balance);
-        if (entry.worth < this.#policy.minWorth) return this.#say("payment too small to be worth a fee", `${payment.address} holds ${units(balance)}`);
+        if (entry.worth < this.#policy.minWorth) return void this.#unknown.small++;
         if (!call) entry.search = { floor: 0 };
         else if (!this.#adopt(entry, call)) return;
         entries.push(entry);
@@ -353,7 +360,7 @@ export class Watcher {
       search.block--;
       return;
     }
-    if (search.floor === 0) this.#say("paid but not announced", `${entry.address}: if it is a Sendrun address, give its call with --call`);
+    if (search.floor === 0) this.#unknown.silent++;
     // The address may be announced later, or not be a Sendrun address at all.
     entry.search = { floor: search.top + 1 };
     this.#later(entry);
@@ -553,6 +560,16 @@ export class Watcher {
     // Without a date, only a payment can change anything: it will be seen.
     if (date === Infinity && !entry.pinned) this.#queue.remove(entry);
     if (entry.pinned) entry.due = Math.min(date, this.#clock.now() + HOUR);
+  }
+
+  /** Once all is read, then every hour if there is something new. */
+  #summarize(): void {
+    const { small, silent } = this.#unknown;
+    const now = this.#clock.now();
+    if (small + silent === 0 || now < this.#nextSummary) return;
+    this.#log(`other paid addresses, mostly unrelated to Sendrun: ${silent} without an announced call, ${small} worth too little. If one is yours, give its call with --call`);
+    this.#unknown = { small: 0, silent: 0 };
+    this.#nextSummary = now + HOUR;
   }
 
   #report({ limit, subject, until }: Block): void {

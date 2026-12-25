@@ -176,7 +176,7 @@ describe("events older than what the server keeps", () => {
     const { watcher, lines } = watch(world);
     await watcher.run({ once: true });
     assert.deepEqual(world.runsOf(it), []);
-    assert.ok(lines.some((line) => line.includes(it.address) && line.includes("--call")), "says what is missing");
+    assert.ok(lines.some((line) => line.includes("1 without an announced call") && line.includes("--call")), "says what is missing");
     await watch(world, { calls: [it] }).watcher.run({ once: true });
     assert.deepEqual(world.runsOf(it), ["ran"]);
   });

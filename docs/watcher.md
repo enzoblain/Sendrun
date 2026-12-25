@@ -15,7 +15,7 @@ npm start                # runs until Ctrl+C
 npm start -- --once --since 10m --calls calls.txt
 ```
 
-`--once` does all there is to do now, then exits: code 0, or 1 if the server cannot be reached. `--since` limits how far back payments are read; without it, seven days of testnet take about five minutes, the newest first. `npm start -- --help` lists every option.
+`--once` does all there is to do now, then exits: code 0, or 1 if the server cannot be reached. `--since` limits how far back payments are read; without it, seven days of testnet take about six minutes, the newest first. `npm start -- --help` lists every option.
 
 It asks the server which network it serves, and refuses to start on any other than testnet.
 
@@ -44,7 +44,7 @@ Public servers keep events for about **seven days**. A file of known calls (`--c
 | Situation | With the call given | Without it |
 |---|---|---|
 | paid and announced less than 7 days ago | triggered | triggered |
-| paid recently, announced too long ago or never | triggered | reported as "paid but not announced" |
+| paid recently, announced too long ago or never | triggered | counted among the paid addresses "without an announced call" |
 | paid more than 7 days ago, watcher restarted since | triggered, or refunded after the date | not found, not reported |
 | second payment to an address already used | refunded | refunded if paid less than 7 days ago |
 
