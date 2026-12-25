@@ -12,7 +12,7 @@ Built for **Stellar Hacks: Full Orbit**.
 
 ## The problem
 
-Sending tokens to a Stellar contract does not run it. Teams work around this with a trusted server key that tells the contract which payment was for what.
+Sending tokens to a Stellar contract does not run it: the contract does not learn that an invoice was paid until someone calls it. Teams work around this with a trusted server key that watches payments and tells the contract about them.
 
 ## The solution
 
@@ -52,7 +52,6 @@ The [web app](docs/web.md) is a static page with no server: the whole call is in
 - **Soroban contracts**: the [factory](soroban/factory/src/lib.rs) derives an address with the deployer API before anything is deployed there; the [relay](soroban/relay/src/lib.rs) authorizes the target's nested token transfer as the paying contract.
 - **Simulation**: the [SDK](sdk/src/inspect.ts) reads the authorizations, token events and state changes of a simulated call to learn what a target needs and what it leaves behind, without any signature.
 - **RPC events and ledger entries**: the [watcher](watcher/src/stellar.ts) finds paid addresses from token transfers, reads their balances 100 at a time, and rebuilds its fee budget from the fee events of its own account.
-
 - **Wallet**: the [web app](web/src/account.ts) pays and triggers through `@stellar/varial-sdk`, for Varial, formerly Freighter.
 
 ## Getting started

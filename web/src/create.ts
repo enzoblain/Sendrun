@@ -394,7 +394,7 @@ export function createPage(): HTMLElement[] {
   const list = h("div", { class: "stack" }, ...savedList());
   return [
     h("h1", {}, "Turn a contract call into a Stellar address"),
-    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it, so a payment cannot say which invoice it is for. Sendrun gives each call its own address: any wallet that can send to a contract address can pay it, then anyone can trigger the call or, after the date, the refund."),
+    h("p", { class: "lead" }, "On Stellar, sending money to a contract does not run it: the contract does not learn that an invoice was paid until someone calls it. Sendrun gives each call its own address: any wallet that can send to a contract address can pay it, then anyone can trigger the call or, after the date, the refund."),
     trial,
     h(
       "div",
