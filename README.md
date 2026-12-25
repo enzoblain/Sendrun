@@ -74,7 +74,7 @@ The tests replay recorded testnet answers and need no network. `npm run testnet`
 
 | Folder | Content |
 |---|---|
-| `soroban/` | the `factory` and `relay` contracts, the `call` types they share, and `shop`, sample targets for tests |
+| `soroban/` | the `factory` and `relay` contracts, the `call` types they share, `rehearsal`, which the SDK simulates to try a call before anyone pays, and `shop`, sample targets for tests |
 | `sdk/` | TypeScript SDK: build, check and verify calls |
 | `contracts/` | example data tested by both the contracts and the SDK |
 | `docs/` | contract interface, SDK guide, roadmap, contributor rules |

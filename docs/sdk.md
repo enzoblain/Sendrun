@@ -34,7 +34,11 @@ if (prepared.verdict === "accepted") {
 
 Arguments are named as in the contract and converted to its declared types. `PAYER` marks where the target expects the payer. For a permanent address (`once: false`), `ALL` stands for everything received and `NO_END` for no date.
 
-`prepareCall` never throws because of the request or the network. It reads the target's interface, simulates the call, works out the nested authorizations, computes the address, and checks that the factory gives the same one.
+`prepareCall` never throws because of the request or the network. It reads the target's interface, simulates the call, works out the nested authorizations, computes the address, and checks that the factory gives the same one. Then it plays the payment and the run together, with the real relay.
+
+The same request gives the same address: once it is paid or used, `prepareCall` refuses it with `ALREADY_PAID`, `ALREADY_DONE` or `EXPIRED`. To show a known order again, keep `encoded` and use `verifyCall` or `readState`.
+
+`parseAmount` takes a point or a comma as the decimal separator, but refuses `1,000`, which can be read in two ways. `1.000` is 1.
 
 ### Save the call before showing the address
 
@@ -56,7 +60,7 @@ const { verdict, problems, warnings, call, address, state } = await sendrun.veri
 });
 ```
 
-It accepts a link, an encoded call or a `Call`. It simulates the call again, requires exactly the authorizations it needs, and reads the state of the address. It cannot know whether this is the payer's own invoice: show `describeSteps(call)`, which gives each argument with its type, and the refund address.
+It accepts a link, an encoded call or a `Call`. It simulates the call again, requires exactly the authorizations it needs, and reads the state of the address. It cannot know whether this is the payer's own invoice: show `describeSteps(call)`, which gives each argument with its type, inside lists too, and the refund address.
 
 ## Verdicts
 
@@ -89,6 +93,7 @@ Every problem and warning is `{ code, message }`: test the code, show the messag
 | `NOT_ENOUGH_TEST_FUNDS` | more XLM than any known account holds |
 | `USES_ALLOWANCE` | the target takes the money with `approve`, whose expiry changes with time |
 | `CHECKER_IN_CALL` | the call involves the account that simulations are made with |
+| `CHECKER_REJECTED` | the token refuses the call from its own issuer, for instance a `burn` made by the target: it might accept it from an address |
 | `NO_EVENTS` `NETWORK` | the RPC server did not give what is needed |
 
 | Warning | When |
@@ -113,24 +118,28 @@ Anyone can trigger a paid address.
 | `submit(signed)` | `{ hash, outcome }` once the transaction is final |
 | `readToken(address)`, `readBalance(token, address)`, `readInterface(target)` | symbol and decimals, a balance, the functions of a contract |
 
-These throw a `SendrunError` with a `code`: `NOTHING_RECEIVED`, `NOT_ENOUGH`, `READY_TO_RUN` or `WRONG_SPEND` from Sendrun's contracts, `TARGET_FAILED` for any other contract, `NETWORK`, `TRANSACTION_FAILED`, `TRANSACTION_PENDING`. When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.
+These throw a `SendrunError` with a `code`: `NOTHING_RECEIVED`, `NOT_ENOUGH`, `READY_TO_RUN` or `WRONG_SPEND` from Sendrun's contracts, `TARGET_FAILED` for any other contract, `INVALID_ARGUMENT`, `UNEXPECTED_AUTHORIZATION`, `NETWORK`, `TRANSACTION_FAILED`, `TRANSACTION_PENDING`. When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.
+
+Before returning a transaction, the SDK compares what signing it would authorize with what it is for: nothing for `buildRun` and `buildAnnounce`, that transfer alone for `buildPayment`, the two levels of `take` for `buildTake`. Anything else, such as the transfer of another token hidden inside a hostile one, throws `UNEXPECTED_AUTHORIZATION`.
 
 Without the network: `deriveAddress`, `findInvalid`, `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `formatAmount`, `parseAmount`.
 
 ## How a target is checked
 
-The call is simulated in the name of a public account that can pay: the issuer for an asset such as USDC, a large holder for XLM. Nothing is signed or sent for it. The SDK then reads:
+**First, to learn what the call needs.** It is simulated in the name of a public account that can pay: the issuer for an asset such as USDC, a large holder for XLM. Nothing is signed or sent for it. The SDK then reads:
 - the **authorizations** recorded, which show who must sign and which nested calls to authorize;
 - the **token events**, which show what the payer spent and got back;
 - the **state changes**, which show whether the payer now owns something.
 
 With `ALL`, a second amount is simulated to find which values follow the amount received.
 
+**Then, to know whether an address can make it.** That account may have rights the address will not have: an issuer signs for itself, and creates its asset instead of spending it. So nothing is accepted before a second simulation, in which the account pays the address and the factory triggers it ([`soroban/rehearsal`](../soroban/rehearsal/src/lib.rs)). The payer is then the real relay, with the exact call. It must succeed, need no signature but that of the payment, and leave the relay with nothing else.
+
 ## Limits
 
-- A simulation shows what the target does now. It can behave differently later, or on purpose for the account used in the simulation: an accepted call is not a promise about an unknown contract.
+- A simulation shows what the target does now. It can behave differently later, for instance after a date or another payment: an accepted call is not a promise about an unknown contract.
 - `CREDITS_PAYER` looks for the payer in what the target writes. Names decide the doubtful cases: `owner` or `depositor` is refused, `payer` gives a warning. A contract that stores a hash of the payer's address, or uses other words, is not detected.
-- The simulated payer is an account, the real one a contract. A target that treats them differently is not detected.
+- Lists and structures nested over 64 levels are refused, as are maps whose keys are themselves lists or maps: the network could be unable to read them.
 - Calls with several steps can be encoded and verified in part, but not built by `prepareCall`.
 - Testnet only. The XLM accounts are listed in `TESTNET.xlmHolders` and may change after a testnet reset.
 

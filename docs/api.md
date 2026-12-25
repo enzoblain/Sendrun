@@ -15,6 +15,8 @@ Deployed WASM, built on macOS (arm64). The hash depends on the build machine: th
 | factory | `3a6e5b8a25cbc693fbffdcfd814a16bcf8e1029220403384021577c797a8fb77` |
 | relay | `b826e138d23cc2426813003bcd977bb14019d181a9ee236e60ec46af090a1d8e` |
 
+A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing. Testnet: `CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q`, WASM `b5bbccead27094c5637f112471175b42f440491e4781ed180623fcae7622a46d` built as above.
+
 ## The call
 
 | Field of `Call` | Type | Meaning |
