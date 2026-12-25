@@ -45,6 +45,8 @@ test-ledger/
 coverage/
 .nyc_output/
 .pytest_cache/
+test-results/
+playwright-report/
 
 # Logs
 *.log

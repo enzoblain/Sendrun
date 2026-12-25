@@ -4,6 +4,12 @@ Builds, checks and follows Sendrun calls, from Node 22.18+ or a browser. Code: [
 
 The package is not published on npm. From another component: `npm install ../sdk`, after `npm ci && npm run build` in `sdk/`. Add `install-links=true` to its `.npmrc` if it also uses `@stellar/stellar-sdk`, as [`watcher/`](../watcher/.npmrc) does: a link would load that library twice, and the two copies refuse each other's values.
 
+Copy the `overrides` of [`sdk/package.json`](../sdk/package.json) into the `package.json` of that project: npm ignores those of a dependency, and without them `npm audit` reports the axios version that `@stellar/stellar-sdk` asks for.
+
+```json
+"overrides": { "axios": "1.23.0" }
+```
+
 ## Create an address
 
 ```ts
@@ -26,6 +32,8 @@ const prepared = await sendrun.prepareCall({
 
 if (prepared.verdict === "accepted") {
   await save(order, prepared.encoded); // before anyone sees the address
+  const { transaction } = await sendrun.buildAnnounce(prepared.call, merchant);
+  await sendrun.submit(await sign(transaction)); // lets watchers find the call
   show(prepared.address);
 } else {
   explain(prepared.verdict, prepared.problems);
@@ -39,6 +47,10 @@ Arguments are named as in the contract and converted to its declared types. `PAY
 The same request gives the same address: once it is paid or used, `prepareCall` refuses it with `ALREADY_PAID`, `ALREADY_DONE` or `EXPIRED`. To show a known order again, keep `encoded` and use `verifyCall` or `readState`.
 
 `parseAmount` takes a point or a comma as the decimal separator, but refuses `1,000`, which can be read in two ways. `1.000` is 1.
+
+### Announce the call, or give it to a watcher
+
+An address does not tell which call it stands for. A [watcher](watcher.md) that sees money arrive on it can only trigger a call it knows: send the transaction of `buildAnnounce`, which any account can sign, or give the encoded call to the watcher with `--call` or `--calls`. Otherwise nothing happens until someone who has the call triggers it. Announcements are read back for about seven days: for a later date, use `--calls` or keep the payment link.
 
 ### Save the call before showing the address
 
@@ -118,7 +130,24 @@ Anyone can trigger a paid address.
 | `submit(signed)` | `{ hash, outcome }` once the transaction is final |
 | `readToken(address)`, `readBalance(token, address)`, `readInterface(target)` | symbol and decimals, a balance, the functions of a contract |
 
-These throw a `SendrunError` with a `code`: `NOTHING_RECEIVED`, `NOT_ENOUGH`, `READY_TO_RUN` or `WRONG_SPEND` from Sendrun's contracts, `TARGET_FAILED` for any other contract, `INVALID_ARGUMENT`, `UNEXPECTED_AUTHORIZATION`, `NETWORK`, `TRANSACTION_FAILED`, `TRANSACTION_PENDING`. When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.
+These throw a `SendrunError` with a `code`:
+
+| Code | Thrown by |
+|---|---|
+| `NETWORK` | all of them: the RPC server did not answer as expected, or the account that sends does not exist |
+| `NOTHING_RECEIVED` `NOT_ENOUGH` `WRONG_SPEND` | `buildRun`; `NOTHING_RECEIVED` also by `buildTake` |
+| `READY_TO_RUN` | `buildTake`: the call can be made, so its money cannot be taken back |
+| `NO_STEP` `BAD_AMOUNT` `OPEN_AMOUNT` `BAD_VALUE` `TOO_LARGE` `TOO_FAR` | `readState` and `buildAnnounce`, when the factory refuses the call |
+| `EXPIRED` | `buildAnnounce`, after the date |
+| `TARGET_FAILED` | any other contract that fails: the target, or a token |
+| `INVALID_ARGUMENT` | the `build…` methods, for an address of the wrong kind |
+| `BAD_AMOUNT` | `buildPayment` and `parseAmount` |
+| `NO_CONTRACT` | `readInterface` |
+| `UNEXPECTED_AUTHORIZATION` | the `build…` methods, see below |
+| `TRANSACTION_FAILED` `TRANSACTION_PENDING` | `submit`, with the `hash`. After `TRANSACTION_PENDING`, look the transaction up before sending another |
+| `MALFORMED` `TOO_LARGE` | `callFromLink`, `decodeCall` and `callFromScVal` |
+
+When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.
 
 Before returning a transaction, the SDK compares what signing it would authorize with what it is for: nothing for `buildRun` and `buildAnnounce`, that transfer alone for `buildPayment`, the two levels of `take` for `buildTake`. Anything else, such as the transfer of another token hidden inside a hostile one, throws `UNEXPECTED_AUTHORIZATION`.
 
@@ -147,3 +176,5 @@ With `ALL`, a second amount is simulated to find which values follow the amount 
 ## Tests
 
 `npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build`.
+
+`npm run samples` deploys the sample contract of the [web app](web.md) and extends the life of Sendrun's contracts on testnet to about six months; `npm run samples -- --keep <contract>` only extends. An idle contract is otherwise archived.

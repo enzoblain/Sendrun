@@ -1,0 +1,38 @@
+{
+  "name": "sendrun-web",
+  "version": "0.1.0",
+  "description": "Web app of Sendrun: create an address for a contract call, pay it, trigger it, follow it",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "setup": "npm --prefix ../sdk ci --ignore-scripts && npm --prefix ../sdk run build && npm ci --ignore-scripts",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\"",
+    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install --only-shell chromium",
+    "e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
+    "e2e:record": "SENDRUN_RECORD=1 npm run e2e"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellar/varial-sdk": "7.0.0",
+    "sendrun": "file:../sdk"
+  },
+  "overrides": {
+    "axios": "1.23.0",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}
