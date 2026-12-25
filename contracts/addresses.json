@@ -1,0 +1,705 @@
+{
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "factory": "CDNOKQ7VMU3LZ46MKU3E6X7VB32ORQQEMXQ5QRSZOCX7Y4EBCKPEFCD3",
+  "vectors": [
+    {
+      "name": "one-time invoice in XLM",
+      "call": {
+        "map": [
+          {
+            "key": {
+              "symbol": "amount"
+            },
+            "val": {
+              "i128": "250000000"
+            }
+          },
+          {
+            "key": {
+              "symbol": "once"
+            },
+            "val": {
+              "bool": true
+            }
+          },
+          {
+            "key": {
+              "symbol": "refund"
+            },
+            "val": {
+              "address": "GAIRHQPLGDB7LLXN7FCQUQN5KTJ7LPNE2I4JJRRSPH6NZPBJPFSMPEYC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "steps"
+            },
+            "val": {
+              "vec": [
+                {
+                  "map": [
+                    {
+                      "key": {
+                        "symbol": "args"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Payer"
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "u64": "42"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "i128": "250000000"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "auth"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "map": [
+                              {
+                                "key": {
+                                  "symbol": "args"
+                                },
+                                "val": {
+                                  "vec": [
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Payer"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Is"
+                                        },
+                                        {
+                                          "vec": [
+                                            {
+                                              "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Is"
+                                        },
+                                        {
+                                          "vec": [
+                                            {
+                                              "i128": "250000000"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "func"
+                                },
+                                "val": {
+                                  "symbol": "transfer"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "to"
+                                },
+                                "val": {
+                                  "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "func"
+                      },
+                      "val": {
+                        "symbol": "pay"
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "to"
+                      },
+                      "val": {
+                        "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "key": {
+              "symbol": "token"
+            },
+            "val": {
+              "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "until"
+            },
+            "val": {
+              "u64": "1798761600"
+            }
+          }
+        ]
+      },
+      "call_xdr": "AAAAEQAAAAEAAAAGAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAO5rKAAAAADwAAAARvbmNlAAAAAAAAAAEAAAAPAAAABnJlZnVuZAAAAAAAEgAAAAAAAAAAERPB6zDD9a7t+UUKQb1U0/W9pNI4lMYyefzcvCl5ZMcAAAAPAAAABXN0ZXBzAAAAAAAAEAAAAAEAAAABAAAAEQAAAAEAAAAEAAAADwAAAARhcmdzAAAAEAAAAAEAAAAEAAAAEAAAAAEAAAABAAAADwAAAAVQYXllcgAAAAAAABAAAAABAAAAAgAAAA8AAAACSXMAAAAAABAAAAABAAAAAQAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAFAAAAAAAAACoAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAKAAAAAAAAAAAAAAAADuaygAAAAA8AAAAEYXV0aAAAABAAAAABAAAAAQAAABEAAAABAAAAAwAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAAAZDfTggcshwN48+UV1zl5WNUoCxHEeW2R7U/1h4t5cq1AAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAACgAAAAAAAAAAAAAAAA7msoAAAAAPAAAABGZ1bmMAAAAPAAAACHRyYW5zZmVyAAAADwAAAAJ0bwAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAEZnVuYwAAAA8AAAADcGF5AAAAAA8AAAACdG8AAAAAABIAAAABkN9OCByyHA3jz5RXXOXlY1SgLEcR5bZHtT/WHi3lyrUAAAAPAAAABXRva2VuAAAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAFdW50aWwAAAAAAAAFAAAAAGs27IA=",
+      "salt": "6830103132f6181eea9892cbf92d05081f215a4c78252e8e3b3e1b8a687ad00a",
+      "address": "CCXESUUUWXYFSV4TV776NP4VFR2G7NWJN2W2TU4YPATOVZKUYCTXTJOI"
+    },
+    {
+      "name": "same digits as strings: another address",
+      "call": {
+        "map": [
+          {
+            "key": {
+              "symbol": "amount"
+            },
+            "val": {
+              "i128": "250000000"
+            }
+          },
+          {
+            "key": {
+              "symbol": "once"
+            },
+            "val": {
+              "bool": true
+            }
+          },
+          {
+            "key": {
+              "symbol": "refund"
+            },
+            "val": {
+              "address": "GAIRHQPLGDB7LLXN7FCQUQN5KTJ7LPNE2I4JJRRSPH6NZPBJPFSMPEYC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "steps"
+            },
+            "val": {
+              "vec": [
+                {
+                  "map": [
+                    {
+                      "key": {
+                        "symbol": "args"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Payer"
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "string": "42"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "string": "250000000"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "auth"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "map": [
+                              {
+                                "key": {
+                                  "symbol": "args"
+                                },
+                                "val": {
+                                  "vec": [
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Payer"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Is"
+                                        },
+                                        {
+                                          "vec": [
+                                            {
+                                              "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Is"
+                                        },
+                                        {
+                                          "vec": [
+                                            {
+                                              "i128": "250000000"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "func"
+                                },
+                                "val": {
+                                  "symbol": "transfer"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "to"
+                                },
+                                "val": {
+                                  "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "func"
+                      },
+                      "val": {
+                        "symbol": "pay"
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "to"
+                      },
+                      "val": {
+                        "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "key": {
+              "symbol": "token"
+            },
+            "val": {
+              "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "until"
+            },
+            "val": {
+              "u64": "1798761600"
+            }
+          }
+        ]
+      },
+      "call_xdr": "AAAAEQAAAAEAAAAGAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAO5rKAAAAADwAAAARvbmNlAAAAAAAAAAEAAAAPAAAABnJlZnVuZAAAAAAAEgAAAAAAAAAAERPB6zDD9a7t+UUKQb1U0/W9pNI4lMYyefzcvCl5ZMcAAAAPAAAABXN0ZXBzAAAAAAAAEAAAAAEAAAABAAAAEQAAAAEAAAAEAAAADwAAAARhcmdzAAAAEAAAAAEAAAAEAAAAEAAAAAEAAAABAAAADwAAAAVQYXllcgAAAAAAABAAAAABAAAAAgAAAA8AAAACSXMAAAAAABAAAAABAAAAAQAAABIAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAOAAAAAjQyAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAAOAAAACTI1MDAwMDAwMAAAAAAAAA8AAAAEYXV0aAAAABAAAAABAAAAAQAAABEAAAABAAAAAwAAAA8AAAAEYXJncwAAABAAAAABAAAAAwAAABAAAAABAAAAAQAAAA8AAAAFUGF5ZXIAAAAAAAAQAAAAAQAAAAIAAAAPAAAAAklzAAAAAAAQAAAAAQAAAAEAAAASAAAAAZDfTggcshwN48+UV1zl5WNUoCxHEeW2R7U/1h4t5cq1AAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAACgAAAAAAAAAAAAAAAA7msoAAAAAPAAAABGZ1bmMAAAAPAAAACHRyYW5zZmVyAAAADwAAAAJ0bwAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAEZnVuYwAAAA8AAAADcGF5AAAAAA8AAAACdG8AAAAAABIAAAABkN9OCByyHA3jz5RXXOXlY1SgLEcR5bZHtT/WHi3lyrUAAAAPAAAABXRva2VuAAAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAFdW50aWwAAAAAAAAFAAAAAGs27IA=",
+      "salt": "ea64241f20c22b71c524d6d30759fbca712a37119370f80c25e93b41c869a726",
+      "address": "CAOP27C6FH3TRH6LMGPZUFFEN3WKWXMFDWPHCTBXJVE5ZZXRT6WV46ZD"
+    },
+    {
+      "name": "permanent address, two steps, every placeholder",
+      "call": {
+        "map": [
+          {
+            "key": {
+              "symbol": "amount"
+            },
+            "val": {
+              "i128": "10000000"
+            }
+          },
+          {
+            "key": {
+              "symbol": "once"
+            },
+            "val": {
+              "bool": false
+            }
+          },
+          {
+            "key": {
+              "symbol": "refund"
+            },
+            "val": {
+              "address": "GAIRHQPLGDB7LLXN7FCQUQN5KTJ7LPNE2I4JJRRSPH6NZPBJPFSMPEYC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "steps"
+            },
+            "val": {
+              "vec": [
+                {
+                  "map": [
+                    {
+                      "key": {
+                        "symbol": "args"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "vec": [
+                              {
+                                "symbol": "List"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "vec": [
+                                      {
+                                        "symbol": "All"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "vec": [
+                                      {
+                                        "i128": "0"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Payer"
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "bool": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "auth"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "map": [
+                              {
+                                "key": {
+                                  "symbol": "args"
+                                },
+                                "val": {
+                                  "vec": [
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Payer"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "Is"
+                                        },
+                                        {
+                                          "vec": [
+                                            {
+                                              "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "vec": [
+                                        {
+                                          "symbol": "All"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "func"
+                                },
+                                "val": {
+                                  "symbol": "transfer"
+                                }
+                              },
+                              {
+                                "key": {
+                                  "symbol": "to"
+                                },
+                                "val": {
+                                  "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "func"
+                      },
+                      "val": {
+                        "symbol": "deposit"
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "to"
+                      },
+                      "val": {
+                        "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "map": [
+                    {
+                      "key": {
+                        "symbol": "args"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Payer"
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Is"
+                              },
+                              {
+                                "vec": [
+                                  {
+                                    "address": "GB6FHFLX5FTOAWIN5MUDVL2Y5RIPVTGRCXQXFIYBNILPWEFLQ37TLFLB"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "vec": [
+                              {
+                                "symbol": "Held"
+                              },
+                              {
+                                "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "auth"
+                      },
+                      "val": {
+                        "vec": []
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "func"
+                      },
+                      "val": {
+                        "symbol": "transfer"
+                      }
+                    },
+                    {
+                      "key": {
+                        "symbol": "to"
+                      },
+                      "val": {
+                        "address": "CCIN6TQIDSZBYDPDZ6KFOXHF4VRVJIBMI4I6LNSHWU75MHRN4XFLLV5V"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "key": {
+              "symbol": "token"
+            },
+            "val": {
+              "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+            }
+          },
+          {
+            "key": {
+              "symbol": "until"
+            },
+            "val": {
+              "u64": "1798761600"
+            }
+          }
+        ]
+      },
+      "call_xdr": "AAAAEQAAAAEAAAAGAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAmJaAAAAADwAAAARvbmNlAAAAAAAAAAAAAAAPAAAABnJlZnVuZAAAAAAAEgAAAAAAAAAAERPB6zDD9a7t+UUKQb1U0/W9pNI4lMYyefzcvCl5ZMcAAAAPAAAABXN0ZXBzAAAAAAAAEAAAAAEAAAACAAAAEQAAAAEAAAAEAAAADwAAAARhcmdzAAAAEAAAAAEAAAAEAAAAEAAAAAEAAAACAAAADwAAAARMaXN0AAAAEAAAAAEAAAABAAAAEAAAAAEAAAABAAAADwAAAANBbGwAAAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAAEAAAAAEAAAABAAAACgAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAEAAAAPAAAABVBheWVyAAAAAAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAAAAAAAAEAAAAPAAAABGF1dGgAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAMAAAAPAAAABGFyZ3MAAAAQAAAAAQAAAAMAAAAQAAAAAQAAAAEAAAAPAAAABVBheWVyAAAAAAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAAEgAAAAGQ304IHLIcDePPlFdc5eVjVKAsRxHltke1P9YeLeXKtQAAABAAAAABAAAAAQAAAA8AAAADQWxsAAAAAA8AAAAEZnVuYwAAAA8AAAAIdHJhbnNmZXIAAAAPAAAAAnRvAAAAAAASAAAAAdeSi3LCcDzP6vfrn/TvTVBKVai5efybRQ6iyEK00c5hAAAADwAAAARmdW5jAAAADwAAAAdkZXBvc2l0AAAAAA8AAAACdG8AAAAAABIAAAABkN9OCByyHA3jz5RXXOXlY1SgLEcR5bZHtT/WHi3lyrUAAAARAAAAAQAAAAQAAAAPAAAABGFyZ3MAAAAQAAAAAQAAAAMAAAAQAAAAAQAAAAEAAAAPAAAABVBheWVyAAAAAAAAEAAAAAEAAAACAAAADwAAAAJJcwAAAAAAEAAAAAEAAAABAAAAEgAAAAAAAAAAfFOVd+lm4FkN6yg6r1jsUPrM0RXhcqMBahb7EKuG/zUAAAAQAAAAAQAAAAIAAAAPAAAABEhlbGQAAAASAAAAAZDfTggcshwN48+UV1zl5WNUoCxHEeW2R7U/1h4t5cq1AAAADwAAAARhdXRoAAAAEAAAAAEAAAAAAAAADwAAAARmdW5jAAAADwAAAAh0cmFuc2ZlcgAAAA8AAAACdG8AAAAAABIAAAABkN9OCByyHA3jz5RXXOXlY1SgLEcR5bZHtT/WHi3lyrUAAAAPAAAABXRva2VuAAAAAAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQAAAA8AAAAFdW50aWwAAAAAAAAFAAAAAGs27IA=",
+      "salt": "02daf7456467dbb3daa8bb61c95fe0b153ff198e3ff83b5b8198d397ecbf4d09",
+      "address": "CBOGAJMPW7745OR7ZZFOE42ZCMDNYWDR2ITM7N4BYNTDUWFO7I3CEYQL"
+    }
+  ]
+}
