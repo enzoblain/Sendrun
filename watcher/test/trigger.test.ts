@@ -73,6 +73,20 @@ describe("after a transaction", () => {
 });
 
 describe("limits", () => {
+  it("never simulates nor sends for a payment below the minimum", async () => {
+    // Its fee is within the largest share: only the minimum refuses it.
+    const found = new World();
+    const paid = found.paid({ amount: UNIT / 2n });
+    await watch(found).watcher.run({ once: true });
+    assert.deepEqual([found.requests.prepare, found.runsOf(paid)], [0, []]);
+    assert.equal(found.requests.holdings, 1, "it is not even kept in memory");
+
+    const given = new World();
+    const it = given.paid({ amount: UNIT / 2n });
+    await watch(given, { calls: [it] }).watcher.run({ once: true });
+    assert.deepEqual([given.requests.prepare, given.runsOf(it)], [0, []]);
+  });
+
   it("accepts exactly the least payment, the largest share and the highest fee", async () => {
     const world = new World();
     const [least, highest] = [world.paid({ amount: UNIT }), world.paid({ amount: 1_000n * UNIT })];
