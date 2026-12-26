@@ -96,8 +96,14 @@ export function readValue(type: string, typed: string): Read<unknown> {
   }
 }
 
+/** What the payment is made of, for the arguments that repeat it. */
+export interface Order {
+  readonly token: string;
+  readonly amount: bigint;
+}
+
 /** The value of an argument from its source and what was typed. */
-export function readArg(field: ArgField, source: string, typed: string, order: { token: string; amount: bigint }): Read<unknown> {
+export function readArg(field: ArgField, source: string, typed: string, order: Order): Read<unknown> {
   switch (source) {
     case "payer":
       return { value: PAYER };

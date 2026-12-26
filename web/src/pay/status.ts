@@ -1,6 +1,6 @@
 import type { Call } from "sendrun";
 import { openAccount } from "../account-view.ts";
-import { announceCall } from "../create.ts";
+import { announceCall } from "../announce.ts";
 import { actionButton, copyButton, h, outside } from "../dom.ts";
 import type { Happening } from "../history.ts";
 import { sendrun, transactionUrl } from "../network.ts";
