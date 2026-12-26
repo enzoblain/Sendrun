@@ -3,13 +3,13 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
-import { decodeCall } from "sendrun";
+import { decodeCall, TESTNET } from "sendrun";
 import { decodeFunctionData, encodeFunctionData, parseAbi, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Arc, arcAccount, MESSENGER } from "../src/cctp/arc.ts";
 import { ARC_USDC, contractBytes, decodeHook, encodeBurn, encodeHook, FORWARDER, readBurn, toStellar, toUnits } from "../src/cctp/burn.ts";
 import { checkFee, MINTER, waitForAttestation, type Get } from "../src/cctp/circle.ts";
-import { finish, prepareCctp, resumeCommand } from "../src/cctp/payment.ts";
+import { finish, FORWARDER_CODE, prepareCctp, resumeCommand, TRANSMITTER } from "../src/cctp/payment.ts";
 import { readCctpOptions } from "../src/options.ts";
 import { Story, Unusable } from "../src/report.ts";
 import { readShowcase } from "../src/showcase.ts";
@@ -190,13 +190,21 @@ describe("the account on Arc", () => {
     assert.equal(fake.sent.length, 1);
   });
 
-  it("says that the result is unknown when the burn is never seen, and sends nothing else", async () => {
-    const fake = Object.assign(new FakeArc(), { fault: "never lands" as const });
-    let announced: Hex | undefined;
-    await assert.rejects(
-      new Arc(fake.transport, 100).burn(payer, input, (hash) => (announced = hash)),
-      (error: Error) => error.message.includes(announced!) && /is unknown.*Do not start another payment/.test(error.message),
-    );
+  for (const [what, fault] of [["is never seen", "never lands"], ["lost its number to another transaction", "replaced"]] as const) {
+    it(`says that the result is unknown when the burn ${what}, and sends nothing else`, async () => {
+      const fake = Object.assign(new FakeArc(), { fault });
+      let announced: Hex | undefined;
+      await assert.rejects(
+        new Arc(fake.transport, 1_000).burn(payer, input, (hash) => (announced = hash)),
+        (error: Error) => error.message.includes(announced!) && /is unknown.*Do not start another payment/.test(error.message),
+      );
+      assert.equal(fake.sent.length, 1);
+    });
+  }
+
+  it("says that a burn refused by the chain moved nothing, and does not try again", async () => {
+    const fake = Object.assign(new FakeArc(), { status: "0x0" as const });
+    await assert.rejects(new Arc(fake.transport, 1_000).burn(payer, input, silent), /failed: it moved nothing/);
     assert.equal(fake.sent.length, 1);
   });
 
@@ -241,6 +249,72 @@ class FakeStellar {
     return { hash: "d".repeat(64), value: xdr.ScVal.scvU32(1), moved: () => 0n };
   }
 }
+
+describe("a new payment", () => {
+  const REFUND = Keypair.random().publicKey();
+  /** What Circle's contracts and the USDC of Stellar answer when all is well. */
+  const good = (): Record<string, unknown> => ({
+    [`${FORWARDER} paused`]: false,
+    [`${TRANSMITTER} paused`]: false,
+    [`${MINTER} paused`]: false,
+    [`${FORWARDER} get_token_messenger_minter`]: MINTER,
+    [`${FORWARDER} get_message_transmitter`]: TRANSMITTER,
+    [`${TRANSMITTER} get_local_domain`]: 27,
+    [`${MINTER} get_local_token`]: TESTNET.tokens.USDC.address,
+    [`${TESTNET.tokens.USDC.address} balance`]: 0n,
+  });
+
+  /** Prepares it, and tells whether anything was sent or created. */
+  async function prepare(change: { answers?: Record<string, unknown>; code?: string; arc?: Partial<FakeArc>; fee?: number } = {}) {
+    const fake = Object.assign(new FakeArc(), change.arc);
+    const answers = { ...good(), ...change.answers };
+    let accounts = 0;
+    const net = {
+      check: async () => {},
+      codeOf: async () => change.code ?? FORWARDER_CODE,
+      read: async (target: string, func: string) => {
+        const value = answers[`${target} ${func}`];
+        if (value === undefined) throw new Unusable(`"${func}" fails`);
+        return value;
+      },
+      accounts: async (count: number) => Array.from({ length: (accounts = count) }, () => Keypair.random()),
+    };
+    const ask: Get = async () => answer([{ finalityThreshold: 2_000, minimumFee: change.fee ?? 0 }]);
+    const before = process.env.ARC_PRIVATE_KEY;
+    process.env.ARC_PRIVATE_KEY = generatePrivateKey();
+    try {
+      const cases = await prepareCctp({ amount: "1", refund: REFUND }, { net: net as unknown as Testnet, arc: new Arc(fake.transport, 1_000), log: silent, ask });
+      return { cases: cases.length, accounts };
+    } catch (error) {
+      assert.deepEqual([fake.sent.length, accounts], [0, 0], "something was sent or created before the refusal");
+      throw error;
+    } finally {
+      if (before === undefined) delete process.env.ARC_PRIVATE_KEY;
+      else process.env.ARC_PRIVATE_KEY = before;
+    }
+  }
+
+  it("is prepared when every check passes", async () => {
+    assert.deepEqual(await prepare(), { cases: 1, accounts: 4 });
+  });
+
+  it("is refused when Circle's contracts on Stellar are not as expected", async () => {
+    await assert.rejects(prepare({ code: "0".repeat(64) }), /another code/);
+    for (const contract of [FORWARDER, TRANSMITTER, MINTER]) await assert.rejects(prepare({ answers: { [`${contract} paused`]: true } }), /is paused/);
+    await assert.rejects(prepare({ answers: { [`${FORWARDER} get_message_transmitter`]: MINTER } }), /contracts known here/);
+    await assert.rejects(prepare({ answers: { [`${TRANSMITTER} get_local_domain`]: 26 } }), /domain 26/);
+    await assert.rejects(prepare({ answers: { [`${MINTER} get_local_token`]: TESTNET.tokens.XLM.address } }), /USDC of Stellar/);
+  });
+
+  it("is refused when the refund address cannot receive USDC", async () => {
+    await assert.rejects(prepare({ answers: { [`${TESTNET.tokens.USDC.address} balance`]: undefined } }), /USDC trustline/);
+  });
+
+  it("is refused by the checks on Arc, and by Circle's fee", async () => {
+    await assert.rejects(prepare({ arc: { balance: 0n } }), /holds 0 USDC/);
+    await assert.rejects(prepare({ fee: 1 }), /fee is 1 instead of 0/);
+  });
+});
 
 describe("from the burn to the paid invoice", () => {
   const mintCall = `mint_and_forward ${FORWARDER}`;

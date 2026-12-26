@@ -162,7 +162,8 @@ export class Arc {
     await this.#client.sendRawTransaction({ serializedTransaction: raw }).catch((error: unknown) => (failure = error));
     let status: string;
     try {
-      ({ status } = await this.#client.waitForTransactionReceipt({ hash, timeout: failure ? this.#patience / 4 : this.#patience }));
+      // Not the receipt of another transaction that took the same number.
+      ({ status } = await this.#client.waitForTransactionReceipt({ hash, checkReplacement: false, timeout: failure ? this.#patience / 4 : this.#patience }));
     } catch (error) {
       throw new Error(`the result of ${arcUrl(hash)} is unknown (${plain(failure ?? error).message}). Do not start another payment before that page tells`, { cause: error });
     }

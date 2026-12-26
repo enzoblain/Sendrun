@@ -15,9 +15,9 @@ import { ARC_DOMAIN, ARC_USDC, encodeBurn, FORWARDER, readBurn, STELLAR_DOMAIN, 
 import { checkFee, MINTER, waitForAttestation, type Attested, type Get } from "./circle.ts";
 
 /** SHA-256 of the forwarder's code when it was read. With another code, nothing is burned. */
-const FORWARDER_CODE = "caa4d100b5d102c07db3ff08d4c53f1f89562e8bbbf45e8bab593b1d99c1dec5";
+export const FORWARDER_CODE = "caa4d100b5d102c07db3ff08d4c53f1f89562e8bbbf45e8bab593b1d99c1dec5";
 /** Circle's contract on Stellar that checks signatures. */
-const TRANSMITTER = "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY";
+export const TRANSMITTER = "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY";
 /** Long enough to resume after a stop: once the date has passed, the money goes to the refund address. */
 const WAIT = 30n * 86_400n;
 const { USDC } = TESTNET.tokens;
@@ -130,14 +130,14 @@ async function mint(story: Story, net: Testnet, courier: Keypair, attested: Atte
 async function checkStellar(net: Testnet): Promise<void> {
   const code = await net.codeOf(FORWARDER);
   if (code !== FORWARDER_CODE) throw new Error(`Circle's forwarder, ${FORWARDER}, ${code ? "has another code than the one checked" : "is not on testnet"}: nothing was sent`);
-  const [paused, minter, transmitter, domain, token] = await Promise.all([
-    net.read(FORWARDER, "paused"),
+  const paused = await Promise.all([FORWARDER, TRANSMITTER, MINTER].map((contract) => net.read(contract, "paused")));
+  check(paused.every((one) => one === false), "a contract of Circle is paused on Stellar: nothing was sent");
+  const [minter, transmitter, domain, token] = await Promise.all([
     net.read(FORWARDER, "get_token_messenger_minter"),
     net.read(FORWARDER, "get_message_transmitter"),
     net.read(TRANSMITTER, "get_local_domain"),
     net.read(MINTER, "get_local_token", { remote_domain: ARC_DOMAIN, remote_token: Buffer.from(ARC_USDC.slice(2).padStart(64, "0"), "hex") }),
   ]);
-  check(paused === false, "Circle's forwarder is paused: nothing was sent");
   check(minter === MINTER && transmitter === TRANSMITTER, "Circle's forwarder does not use the contracts known here: nothing was sent");
   check(domain === STELLAR_DOMAIN, `Stellar has the domain ${domain} in Circle's contract, not ${STELLAR_DOMAIN}: nothing was sent`);
   check(token === USDC.address, "Circle's contract does not turn the USDC of Arc into the USDC of Stellar: nothing was sent");

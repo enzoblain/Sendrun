@@ -14,6 +14,8 @@ const ABI = parseAbi([
   "function localMessageTransmitter() view returns (address)",
   "function localDomain() view returns (uint32)",
 ]);
+/** A transaction that took the number of the burn. */
+const OTHER: Hex = `0x${"e".repeat(64)}`;
 const number = (value: bigint | number): Hex => `0x${BigInt(value).toString(16)}`;
 const word = (type: string, value: unknown): Hex => encodeAbiParameters([{ type }], [value]);
 
@@ -26,8 +28,8 @@ export class FakeArc {
   minter = contractBytes(MINTER);
   allowance = 0n;
   pending = 0;
-  /** Takes a transaction, then answers an error, or loses it. */
-  fault: "answer lost" | "never lands" | undefined;
+  /** Takes a burn, then answers an error, loses it, or includes another transaction with its number. */
+  fault: "answer lost" | "never lands" | "replaced" | undefined;
   status: "0x1" | "0x0" = "0x1";
   readonly sent: { hash: Hex; to: string; data: Hex; chainId: number | undefined }[] = [];
 
@@ -49,22 +51,27 @@ export class FakeArc {
       case "eth_blockNumber":
         return number(100);
       case "eth_getBlockByNumber":
-        return { number: number(100), baseFeePerGas: number(20n * 10n ** 9n), timestamp: number(1), transactions: [], gasLimit: number(30_000_000), gasUsed: number(0) };
+        return { number: number(100), baseFeePerGas: number(20n * 10n ** 9n), timestamp: number(1), transactions: this.fault === "replaced" ? [this.#transaction({ hash: OTHER, to: MESSENGER, data: "0x" })] : [], gasLimit: number(30_000_000), gasUsed: number(0) };
       case "eth_call":
         return this.#read(params[0].data);
       case "eth_sendRawTransaction":
         return this.#take(params[0]);
       case "eth_getTransactionByHash": {
         const found = this.#find(params[0]);
-        return found && { hash: found.hash, to: found.to, input: found.data, blockNumber: number(100), blockHash: found.hash, from: MESSENGER, type: "0x2", nonce: "0x0", value: "0x0", gas: "0x1", transactionIndex: "0x0" };
+        // Still waiting when another transaction takes its number.
+        return found && { ...this.#transaction(found), ...(this.fault === "replaced" && { blockNumber: null, blockHash: null }) };
       }
       case "eth_getTransactionReceipt": {
-        const found = this.#find(params[0]);
+        const found = this.fault !== "replaced" ? this.#find(params[0]) : params[0] === OTHER ? { hash: OTHER } : null;
         return found && { transactionHash: found.hash, status: this.status, blockNumber: number(100), blockHash: found.hash, logs: [], type: "0x2", gasUsed: "0x1", cumulativeGasUsed: "0x1", effectiveGasPrice: "0x1", transactionIndex: "0x0" };
       }
       default:
         throw new Error(`unexpected request ${method}`);
     }
+  }
+
+  #transaction({ hash, to, data }: { hash: Hex; to: string; data: Hex }) {
+    return { hash, to, input: data, blockNumber: number(100), blockHash: hash, from: MESSENGER, type: "0x2", nonce: "0x0", value: "0x0", gas: "0x1", transactionIndex: "0x0" };
   }
 
   #find(hash: Hex) {
