@@ -113,6 +113,16 @@ describe("floods", () => {
 });
 
 describe("a full memory", () => {
+  it("is said by a single round, which left payments unread", async () => {
+    const world = new World();
+    for (let index = 0; index < 250; index++) world.paid();
+    // Only the total budget is spent: the addresses keep their place.
+    const limits = { total: 1n, refunds: UNIT, perTarget: UNIT, perAddress: UNIT };
+    const { watcher, lines } = watch(world, { policy: { capacity: 100, limits } });
+    await assert.rejects(watcher.run({ once: true }), /and some payments unread/);
+    assert.ok(lines.some((line) => line.startsWith("some payments were not read")));
+  });
+
   it("lets payments wait on the chain without hammering the server, then handles them all", async () => {
     const world = new World();
     const limits = { total: UNIT / 20n, refunds: UNIT, perTarget: 10n * UNIT, perAddress: UNIT };

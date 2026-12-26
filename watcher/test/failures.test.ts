@@ -44,6 +44,19 @@ describe("one round then exit", () => {
     assert.deepEqual([world.runsOf(first), world.runsOf(second)], [["ran"], ["ran"]]);
   });
 
+  it("waits for a server that is down at first instead of giving up", async () => {
+    const world = new World();
+    const paid = world.paid();
+    world.down = true;
+    const { sleep } = world;
+    world.sleep = async (ms) => {
+      await sleep(ms);
+      world.down = false;
+    };
+    await watch(world).watcher.run({ once: true });
+    assert.deepEqual(world.runsOf(paid), ["ran"]);
+  });
+
   it("fails within a time limit, and names what it left", async () => {
     const world = new World();
     const paid = world.paid();

@@ -225,7 +225,11 @@ describe("sending", () => {
     const busy = { status: "TRY_AGAIN_LATER" };
     const done = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1), ...result(5_500n) };
     assert.equal((await attempt(server([done], busy, busy, { status: "PENDING" }))).status, "done");
-    assert.deepEqual(await attempt(server([done], busy)), { status: "dropped", reason: "the network did not take it: TRY_AGAIN_LATER" });
+    const always = server([done], busy);
+    let sends = 0;
+    const sendTransaction = () => (sends++, always.sendTransaction());
+    assert.deepEqual(await attempt({ ...always, sendTransaction }), { status: "dropped", reason: "the network did not take it: TRY_AGAIN_LATER" });
+    assert.equal(sends, 5);
     // Taken before, by an answer that was lost: it is followed like any other.
     assert.equal((await attempt(server([done], { status: "DUPLICATE" }))).status, "done");
   });
