@@ -109,7 +109,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
   - **Cannot, or not listed:** a [classic payment](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). Kraken lists [only `G` and `M` addresses](https://support.kraken.com/articles/360001474826-supported-address-formats-for-cryptocurrency-withdrawal) for XLM: do not count on a withdrawal from an exchange.
 - The wallet shows an address nobody can read: the payer relies on the payment page.
 - The target's function must be open to anyone.
-- Connecting, signing and sending with the real Varial extension have not been tested with this version, only [connecting with a simulated one](docs/web.md#tests).
+- **No real wallet was tried with this version**: connecting, signing and sending with the Varial extension are untested, except for [connecting with a simulated one](docs/web.md#tests).
 
 **Someone has to act**
 - Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.
