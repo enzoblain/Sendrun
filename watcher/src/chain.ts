@@ -106,6 +106,15 @@ export const targetOf = (call: Call): string => [...new Set(call.steps.map(({ to
  */
 export const addressOf = (call: Call, network: Network): string => deriveAddress(call, network, call.until);
 
+/**
+ * Wait before the server is asked again: 5 s, twice as long after each failure,
+ * five minutes at most.
+ *
+ * @param failed failures in a row, one at least
+ * @returns milliseconds
+ */
+export const waitAfter = (failed: number): number => Math.min(300_000, 5_000 * 2 ** (failed - 1));
+
 /** Time, replaced in tests. */
 export interface Clock {
   /** Unix time in milliseconds. */
