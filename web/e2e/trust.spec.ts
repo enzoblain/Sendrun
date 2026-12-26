@@ -1,5 +1,5 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
-import { SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
+import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
 import { expect, test } from "@playwright/test";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
 import { toPayment } from "./steps.ts";
@@ -49,6 +49,20 @@ test("a false balance never raises what is paid", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Do not pay: the server gave an impossible balance" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await expect(page.getByText(/1000 XLM/)).toHaveCount(0);
+  expect(sent).toBe(0);
+});
+
+test("what someone else paid since the page was drawn is not paid again", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  let sent = 0;
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    return func === "state" ? simulated(state(address, 20_000_000n, 0)) : answer;
+  };
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay 3 XLM" })).toBeVisible();
   expect(sent).toBe(0);
 });
 
@@ -143,6 +157,25 @@ test("one click sends one transaction, and its button stays busy", async ({ page
   await expect(page.getByRole("heading", { name: "Invoice 42001 is paid" })).toBeVisible();
   await expect(page.locator(".notice.bad")).toHaveCount(0);
   expect(sent).toBe(1);
+});
+
+test("a call that would now be a refund is not triggered as a call", async ({ page }) => {
+  const world = await toPayment(page);
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  const trigger = page.getByRole("button", { name: "Trigger the call" });
+  await expect(trigger).toBeVisible();
+  let sent = 0;
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    if (func !== "run" || method !== "simulateTransaction") return answer;
+    const result = answer.result as { results: object[] };
+    // The date passed: the money would go back.
+    return { ...answer, result: { ...result, results: [{ ...result.results[0], xdr: nativeToScVal(2, { type: "u32" }).toXdr("base64") }] } };
+  };
+  await trigger.click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  await expect(trigger).toBeVisible();
+  expect(sent).toBe(0);
 });
 
 test("a call that someone else made meanwhile is not an error", async ({ page }) => {
