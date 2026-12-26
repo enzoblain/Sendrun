@@ -21,6 +21,18 @@ describe("floods", () => {
     assert.ok(world.requests.holdings <= 5);
   });
 
+  it("leaves other contracts alone, and does not read their balance twice", async () => {
+    const world = new World();
+    const other = contractId();
+    const { watcher } = watch(world);
+    for (let payment = 0; payment < 2; payment++) {
+      world.payForeign(other);
+      await watcher.run({ once: true });
+      await world.sleep(10_000);
+    }
+    assert.deepEqual([watcher.size, world.requests.announced, world.requests.holdings], [0, 0, 1]);
+  });
+
   it("handles honest payments among thousands of paid fakes, restarted in the middle", async () => {
     const world = new World();
     const broken = contractId();

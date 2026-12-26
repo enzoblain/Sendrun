@@ -82,6 +82,16 @@ describe("one round then exit", () => {
 });
 
 describe("reliability", () => {
+  it("sends nothing more once it is asked to stop", async () => {
+    const world = new World();
+    world.paid();
+    world.paid();
+    const { watcher } = watch(world);
+    world.meanwhile = () => watcher.stop();
+    await watcher.run();
+    assert.equal(world.runs.length, 1, "the transaction in progress, and not the next one");
+  });
+
   it("survives a server that fails for hours, then catches up", async () => {
     const world = new World();
     const { watcher, lines } = watch(world);

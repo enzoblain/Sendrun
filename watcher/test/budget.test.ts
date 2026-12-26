@@ -23,6 +23,14 @@ describe("fees", () => {
     assert.deepEqual(world.runsOf(costly), [], "over the limit of one transaction");
   });
 
+  it("counts what a transaction really cost, not the most it could", async () => {
+    const world = new World();
+    world.paid();
+    const { watcher } = watch(world);
+    await watcher.run({ once: true });
+    assert.deepEqual([world.feesPaid, watcher.spent], [200_000n, 200_000n]);
+  });
+
   it("is not drained by a permanent address that spends one stroop at a time", async () => {
     const world = new World();
     const trap = world.call({ once: false, until: NO_END, amount: 1n });
