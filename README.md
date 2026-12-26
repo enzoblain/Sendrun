@@ -43,7 +43,7 @@ It pays contracts of two other teams, overpaid, twice, late and in USDC. The mer
 
 ## The problem
 
-A team's contract takes payments, but the payer only sends money, without connecting to the team's app. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but the contract cannot read it. Unless the contract was [written for payment proofs](docs/comparison.md#hindsight), it has to trust whoever reports the payment. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it.
+In the sixteen entries of this hackathon we read that credit a plain transfer, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but the contract cannot read it. Unless it was [written for payment proofs](docs/comparison.md#hindsight), it has to trust whoever reports the payment. The payer only sends money, without connecting to the team's app.
 
 Public facts on nearby problems, read on 2026-12-26. We found no public request for Sendrun itself.
 - [Stellar protocol meeting, July 16, 2026](https://developers.stellar.org/meetings/2026/07/16/protocol#cap-84-follow-up-why-muxed-contract-addresses): "a contract invocation cannot carry a memo". A team said it ran a relayer because on and off ramps could not deposit directly to a contract address. The notes add that muxed contract addresses would remove that relayer: that case would not need Sendrun.
