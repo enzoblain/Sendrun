@@ -1,7 +1,7 @@
-# Compares the contracts on testnet with a build of this source. The deployed
-# bytes come from macOS (arm64), and Linux makes others, so this runs there.
-# Started by hand only: it needs testnet and a macOS machine of GitHub, which
-# can both be missing for reasons that say nothing about the code.
+# Compares the code of the contracts on testnet with the hashes of docs/api.md.
+# The `soroban` job of the CI compares a build of the source with the same
+# hashes. Started by hand only, and apart from the CI: testnet can be down or
+# reset, which says nothing about the code.
 name: contracts
 
 on:
@@ -12,53 +12,26 @@ permissions:
 
 jobs:
   same-bytes:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: soroban
-    env:
-      # What the deployed code was built with, as written in its metadata.
-      RUST_VERSION: 1.97.1
-      STELLAR_CLI_VERSION: 28.1.0
-      # SHA-256 of the arm64 macOS archive. Update both values together.
-      STELLAR_CLI_SHA256: accddc9a44dc51e99e5fc6d976fb87a327f8b5cd71bc72c0dab3ac685dfbc7ec
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install Rust and the Stellar CLI
+      - uses: ./.github/actions/stellar-cli
+      - name: Download the code from testnet
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32v1-none
-          rustup default "$RUST_VERSION"
-          archive="stellar-cli-${STELLAR_CLI_VERSION}-aarch64-apple-darwin.tar.gz"
-          cd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/$archive"
-          echo "$STELLAR_CLI_SHA256  $archive" | shasum -a 256 --check --strict
-          tar -xzf "$archive" stellar
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: stellar contract build --locked
-      - name: Compare with the code on testnet
-        run: |
-          failed=0
-          compare() {
-            built=$(shasum -a 256 "target/wasm32v1-none/release/sendrun_$1.wasm" | cut -d ' ' -f 1)
+          mkdir "$RUNNER_TEMP/deployed"
+          download() {
             for attempt in 1 2 3; do
-              stellar contract fetch --id "$2" --network testnet --out-file "$RUNNER_TEMP/$1.wasm" && break
+              stellar contract fetch --id "$2" --network testnet --out-file "$RUNNER_TEMP/deployed/sendrun_$1.wasm" && return
               sleep 10
             done
-            if [ ! -s "$RUNNER_TEMP/$1.wasm" ]; then
-              echo "::error::$1: its code could not be downloaded from testnet, so nothing was compared"
-              failed=1
-              return
-            fi
-            deployed=$(shasum -a 256 "$RUNNER_TEMP/$1.wasm" | cut -d ' ' -f 1)
-            echo "$1 built    $built"
-            echo "$1 deployed $deployed ($2)"
-            [ "$built" = "$deployed" ] || { echo "::error::$1: the code on testnet is not this source"; failed=1; }
+            echo "::error::$1: its code could not be downloaded from testnet, so nothing was compared"
+            exit 1
           }
-          compare factory CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
+          download factory CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
           # The address of a call already made: the factory deployed its relay there.
-          compare relay CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2
-          compare rehearsal CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q
-          compare shop CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V
-          exit "$failed"
+          download relay CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2
+          download rehearsal CBC2HJMS43LSYN24VPVXXA53WIRGMF4BKWAGSZXCTMX4TADDDMABSW7Q
+          download shop CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V
+      - run: soroban/compare-hashes.sh "$RUNNER_TEMP/deployed"

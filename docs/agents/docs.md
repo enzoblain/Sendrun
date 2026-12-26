@@ -12,7 +12,7 @@ Read when your task changes behavior, setup, architecture, environment variables
 | adds, moves or removes a top-level folder | README: *Layout and credits*; the folder table of `docs/development.md`; `CLAUDE.md` |
 | changes the hosting | README: live link; `docs/web.md`; `docs/agents/deployments.md`; `CLAUDE.md` |
 | changes a public function or contract interface | its docstring, `docs/api.md` (contracts) or `docs/sdk.md` (SDK) |
-| changes the bytes of a deployed contract | redeploy as in `docs/testnet.md`; the IDs and hashes of `docs/api.md`, `sdk/src/network.ts` and `.github/workflows/contracts.yml` |
+| changes the bytes of a deployed contract | redeploy as in `docs/testnet.md`; the IDs and hashes of `docs/api.md`, `sdk/src/network.ts` and `.github/workflows/contracts.yml`. The `soroban` job of the CI fails until the hashes of `docs/api.md` are those of the build |
 | moves lines that the README links to | the line anchors in the README |
 | finishes or drops a planned item | `docs/development.md`: *What comes next*; `docs/roadmap.md` |
 
