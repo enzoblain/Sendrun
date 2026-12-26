@@ -14,6 +14,16 @@ export function structure(fields: Record<string, xdr.ScVal>): xdr.ScVal {
 
 export const sameValue = (a: xdr.ScVal, b: xdr.ScVal): boolean => a.toXdr("base64") === b.toXdr("base64");
 
+/** A symbol as an event filter takes it, in base64: the name of an event. */
+export const symbolTopic = (name: string): string => symbol(name).toXdr("base64");
+
+/**
+ * An address as an event filter takes it, in base64.
+ *
+ * @throws Error if it is not an address
+ */
+export const addressTopic = (address: string): string => addressValue(address).toXdr("base64");
+
 /** The address in a value, or undefined if the value is something else. */
 export function readAddress(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvAddress" ? Address.fromScVal(value).toString() : undefined;
