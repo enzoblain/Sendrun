@@ -1,6 +1,7 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
 import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
 import { expect, test } from "@playwright/test";
+import { NO_END } from "sendrun";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
 import { toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
@@ -28,6 +29,16 @@ test("an address given by the server is never shown nor paid", async ({ page }) 
   await page.waitForTimeout(6_000);
   await expect(page.locator("#paid-address")).toHaveCount(0);
   expect(address).not.toBe(OTHER);
+});
+
+test("a call that the check refuses is not offered for payment", async ({ page }) => {
+  // Without end and refunded to a contract: its money could be stuck for ever.
+  await openCall(page, call({ token: XLM, once: false, until: NO_END, refund: OTHER }), { symbol: "", decimals: 7 });
+  await expect(page.locator(".notice.bad .notice-title")).toContainText("Do not pay");
+  await expect(page.getByText("Waiting for payment")).toBeVisible();
+  await expect(page.getByLabel("Where should a refund go?")).toHaveCount(0);
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
 });
 
 test("an address that changes while the page waits stops the payment", async ({ page }) => {
