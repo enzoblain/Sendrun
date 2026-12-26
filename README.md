@@ -65,9 +65,9 @@ The [SDK](docs/sdk.md) simulates a call with a payment before giving an address.
 ### Built with Stellar
 
 - **Derived contract addresses**: the factory [knows the address](soroban/factory/src/lib.rs#L153) before deploying there.
-- **Stellar Asset Contracts** hold [XLM and USDC](sdk/src/network.ts#L31) for an address without a contract.
+- **Stellar Asset Contracts** hold [XLM and USDC](sdk/src/network.ts#L33) for an address without a contract.
 - **Authorization trees**: the relay [authorizes the target's nested transfer](soroban/relay/src/lib.rs#L82) as the payer, so the target needs no change.
-- **Simulation**: the SDK [plays the call](sdk/src/rehearse.ts#L125) without a signature.
+- **Simulation**: the SDK [plays the call](sdk/src/rehearse.ts#L127) without a signature.
 
 ## Claims and proofs
 
@@ -83,7 +83,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 | The money of a one-time address cannot be diverted: another call, another amount or a direct withdrawal fails | tests: [call](soroban/factory/src/test/diversion.rs#L38), [amount](soroban/factory/src/test/paying.rs#L139), [withdrawal](soroban/factory/src/test/diversion.rs#L57) |
 | Nobody administers the contracts | [factory](soroban/factory/src/lib.rs) and [relay](soroban/relay/src/lib.rs): no administrator, no upgrade |
 | It works with USDC | Circle's test USDC: [transfer](https://stellar.expert/explorer/testnet/tx/bdf06d41be4d19060744b5a45dcb75f165a76b6cb73fe8f3b917090f107a5fae), [call by the watcher](https://stellar.expert/explorer/testnet/tx/98292e100739ac2624e70ef3f38c3018064ebe6cd46bf76f43f235f223e77b43) |
-| Targets seen to fail or lose the money are refused | [tests](sdk/test/client.test.ts#L188) |
+| Targets seen to fail or lose the money are refused | [tests](sdk/test/client/refused.ts#L59) |
 | The web app computes the address itself | [test with a lying server](web/e2e/trust.spec.ts#L35); from the live page: [transfer](https://stellar.expert/explorer/testnet/tx/231deb0baebc622078eb04255ecdf42764969867765f66f2f85669e89fb41e6b), [call](https://stellar.expert/explorer/testnet/tx/c798e3730644476442d06267f50f967c4e682f517f81bd766cd3e4d977a1b7e1) |
 
 ## Limits

@@ -42,6 +42,7 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 | T9 | **UI** Fixes after a second judge's review: a link paid at another address, transaction link for the merchant, opening on one user and one loss, last points of the T8 review | Dec 25 | T8 | `fix/judge-second-pass` | README.md, docs/, web/ | An Inlet invoice paid by another account, then opened again from the merchant's link, says "Cannot be paid now" on testnet; a regression test for each change; ux-audit clean | ✅ |
 | T10 | Detailed agent rules brought up to date and checked against the repository | Dec 26 | T9 | `docs/agent-rules` | docs/agents/, docs/roadmap.md | Every statement of the rules is true for this repository | ✅ |
 | T11 | Factory tests split into one file per behaviour, tests only | Dec 26 | T10 | `test/split-factory-tests` | soroban/factory/src/test.rs, soroban/factory/src/test/ | No test file over 500 lines; same tests, same names; the four contract WASM keep the published hashes | ✅ |
+| T12 | SDK trimmed, then its files over the size limits split by responsibility, without any change of behaviour | Dec 26 | T11 | `refactor/trim-sdk` | sdk/, README.md, docs/ | No SDK source over 300 lines, no test over 500; same results, codes, texts and requests; every removal justified in the pull request; the demo passes on testnet | ✅ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.
