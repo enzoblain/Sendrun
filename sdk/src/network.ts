@@ -27,6 +27,8 @@ export interface Network {
 }
 
 const passphrase = Networks.TESTNET;
+/** Circle, for its test USDC. */
+export const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
 /** Stellar testnet, with Circle's test USDC. */
 export const TESTNET = {
@@ -42,7 +44,7 @@ export const TESTNET = {
   tokens: {
     XLM: { address: Asset.native().contractId(passphrase), symbol: "XLM", decimals: 7 },
     USDC: {
-      address: new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5").contractId(passphrase),
+      address: new Asset("USDC", USDC_ISSUER).contractId(passphrase),
       symbol: "USDC",
       decimals: 7,
     },

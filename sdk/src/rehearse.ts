@@ -1,8 +1,11 @@
 import { rpc, xdr } from "@stellar/stellar-sdk";
 import { formatAmount } from "./amounts.ts";
-import { allArgs, callToScVal, type Call, type Step } from "./call.ts";
+import { callKey, generalize, type PlainCall } from "./authorization.ts";
+import { allArgs, type Call, type Step } from "./call.ts";
+import { callToScVal } from "./encoding.ts";
 import { CONTRACT_ERRORS, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
-import { callKey, called, generalize, inspect, inspectRehearsal, readFailure, type Inspection, type PlainCall } from "./inspect.ts";
+import { called, readFailure } from "./failure.ts";
+import { inspect, inspectRehearsal, type Inspection } from "./inspect.ts";
 import { fillArgs } from "./interface.ts";
 import { issuerOf, readToken, xlmHolder, xlmOf } from "./reads.ts";
 import { readOutcome, simulate, type Access } from "./requests.ts";
@@ -49,7 +52,6 @@ export async function studyCall(access: Access, call: Call): Promise<{
   if (args.some(({ kind }) => kind === "held")) return cannot("HELD_BALANCE", "The call uses the balance of another token, unknown before it runs");
 
   // With an amount left open, two different amounts show which values follow it.
-  const open = args.some(({ kind }) => kind === "all");
   const amounts = amountsToTry(call);
   const issuer = await issuerOf(access, call.token);
   const payer = issuer ?? (await xlmHolder(access, call.token, amounts.at(-1)!));
@@ -94,7 +96,7 @@ export async function studyCall(access: Access, call: Call): Promise<{
     for (const problem of compareAuth(declared, result.auth)) authProblems.set(problem.code, problem);
     trials.push({ auth: result.auth, received });
   }
-  const auth = generalize(trials, payer, open);
+  const auth = generalize(trials, payer);
   return { ...(auth && { auth }), payer, problems: [...problems.values()], authProblems: [...authProblems.values()], warnings: [...warnings.values()] };
 }
 

@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { callToLink, deriveAddress, describeSteps, TESTNET, type Arg } from "../../src/index.ts";
+import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
+import { accepted, invoice, is, shop, till, verdictOf, withStep, XLM } from "./requests.ts";
+import { now, sendrun } from "../world.ts";
+
+describe("a call received from a link", () => {
+  test("is read, checked and described", async () => {
+    const { call, address } = await accepted(invoice("xlm"));
+    const verified = await sendrun.verifyCall(callToLink("https://example.com/pay", call), { address });
+    assert.equal(verified.verdict, "accepted");
+    assert.deepEqual(verified.call, call);
+    assert.equal(verified.state?.status, "open");
+    assert.deepEqual(verified.warnings.map(({ code }) => code), ["REFUND_NOT_CONFIRMED", "UNKNOWN_TARGET"]);
+    const [step] = describeSteps(call, new Map([[shop, verified.interface!]]));
+    assert.deepEqual(step!.args.map(({ name, type, value }) => `${name}: ${type} = ${value}`), [
+      "from: Address = the paid address",
+      `token: Address = ${XLM}`,
+      "id: u64 = 42",
+      "amount: i128 = 250000000",
+    ]);
+  });
+
+  test("with look-alike types is refused, and the types are shown", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    const [from, token, , amount] = call.steps[0]!.args as [Arg, Arg, Arg, Arg];
+    const fake = withStep(call, { args: [from, token, is("42", "string"), amount] });
+    assert.notEqual(deriveAddress(fake, TESTNET, now), deriveAddress(call, TESTNET, now));
+    const verified = await sendrun.verifyCall(fake);
+    assert.deepEqual([verified.verdict, verified.problems.map(({ code }) => code)], ["refused", ["CALL_FAILS"]]);
+    const warning = verified.warnings.find(({ code }) => code === "TYPE_MISMATCH");
+    assert.equal(warning?.message, 'Argument "id" of "pay" should be u64, but is String "42"');
+    assert.equal(describeSteps(fake)[0]!.args[2]!.value, '"42"');
+  });
+
+  test("with an authorization too many or missing is refused", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    const [transfer] = call.steps[0]!.auth;
+    const more = { ...transfer!, args: [...transfer!.args.slice(0, 2), is(1n, "i128")] };
+    assert.deepEqual(await verdictOf(withStep(call, { auth: [transfer!, more] })), ["refused", "UNUSED_AUTHORIZATION"]);
+    assert.deepEqual(await verdictOf(withStep(call, { auth: [transfer!, transfer!] })), ["refused", "UNUSED_AUTHORIZATION"]);
+    assert.deepEqual(await verdictOf(withStep(call, { auth: [] })), ["refused", "MISSING_AUTHORIZATION"]);
+  });
+
+  test("with the simulation account written in place of the payer is not accepted", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    const args = [is(TESTNET.xlmHolders[0], "address"), ...call.steps[0]!.args.slice(1)];
+    assert.deepEqual(await verdictOf(withStep(call, { args })), ["unchecked", "CHECKER_IN_CALL"]);
+  });
+
+  test("refunding someone else, or for another address, is refused", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    assert.deepEqual(await verdictOf(call, { refund: ISSUER }), ["refused", "REFUND_MISMATCH"]);
+    assert.deepEqual(await verdictOf(call, { address: till }), ["refused", "ADDRESS_MISMATCH"]);
+  });
+
+  test("damaged or malformed is refused", async () => {
+    const { call, encoded } = await accepted(invoice("xlm"));
+    assert.deepEqual(await verdictOf(encoded.slice(0, -8)), ["refused", "MALFORMED"]);
+    assert.deepEqual(await verdictOf("https://example.com/pay#"), ["refused", "MALFORMED"]);
+    assert.deepEqual(await verdictOf({ ...call, amount: 0n }), ["refused", "BAD_AMOUNT"]);
+  });
+});

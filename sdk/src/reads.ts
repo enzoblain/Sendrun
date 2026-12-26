@@ -1,7 +1,10 @@
 import { Asset, contract, scValToNative, StrKey } from "@stellar/stellar-sdk";
-import { callToScVal, deriveAddress, type Call } from "./call.ts";
+import { deriveAddress } from "./address.ts";
+import type { Call } from "./call.ts";
+import { callToScVal } from "./encoding.ts";
 import { SendrunError, type Finding, type WarningCode } from "./errors.ts";
 import { ContractInterface } from "./interface.ts";
+import type { KnownToken } from "./network.ts";
 import { ask, isMissing, view, type Access } from "./requests.ts";
 import type { CallState, Token } from "./types.ts";
 import { addressValue, visibleText } from "./values.ts";
@@ -30,9 +33,13 @@ export async function readState(access: Access, call: Call): Promise<CallState> 
   return { address: at, status: name, balance };
 }
 
+/** A token of the network's own list: its address decides, never its name. */
+export const knownToken = (access: Access, address: string): KnownToken | undefined =>
+  Object.values(access.network.tokens).find((token) => token.address === address);
+
 /** See `Sendrun.readToken`. */
 export async function readToken(access: Access, address: string): Promise<Token> {
-  const known = Object.values(access.network.tokens).find((token) => token.address === address);
+  const known = knownToken(access, address);
   if (known) return { ...known, known: true };
   const [symbol, decimals] = await Promise.all([view(access, address, "symbol"), view(access, address, "decimals")]);
   return { address, symbol: visibleText(String(scValToNative(symbol))), decimals: Number(scValToNative(decimals)), known: false };

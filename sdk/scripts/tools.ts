@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { Address, Asset, contract, Keypair, Operation, rpc, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import { Sendrun, TESTNET } from "../src/index.ts";
+import { USDC_ISSUER } from "../src/network.ts";
 
 const WASM = new URL("../../soroban/target/wasm32v1-none/release/sendrun_shop.wasm", import.meta.url);
 
@@ -58,7 +59,7 @@ export async function pay(keys: Keypair, token: string, to: string, amount: bigi
 
 /** Test USDC of Circle, bought with test XLM on the testnet exchange. */
 export async function buyUsdc(keys: Keypair, amount: string): Promise<string> {
-  const usdc = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+  const usdc = new Asset("USDC", USDC_ISSUER);
   await send(keys, Operation.changeTrust({ asset: usdc }));
   const { hash } = await send(
     keys,

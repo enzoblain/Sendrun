@@ -1,7 +1,7 @@
 {
   "name": "sendrun",
   "version": "0.1.0",
-  "description": "Turn any contract call into a Stellar address: build, check and verify the calls of Sendrun",
+  "description": "Turn a contract call into a Stellar address: build, check and verify the calls of Sendrun",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",

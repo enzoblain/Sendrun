@@ -61,7 +61,7 @@ A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is on
 | `once` | `bool` | true: runs once. False: permanent address, can run again as long as its balance reaches `amount`. Runs follow the balance, not the payments: one large payment can allow several runs, and two payments can end in one. Do not count payments by `ran` events |
 | `until` | `u64` | last second (Unix time) at which the call can run; for a one-time call, at most 366 days (31,622,400 s) away |
 | `refund` | `Address` | receives every refund; not necessarily whoever paid |
-| `salt` | `BytesN<32>` | chosen freely; no effect on the call. Two calls equal in every field, salt included, share one address, and a one-time address is paid only once: give each order its own salt, derived from its order number or random. Either way, save or share the full call **before** showing the address: see "A lost call" below |
+| `salt` | `BytesN<32>` | chosen freely; no effect on the call. Two calls equal in every field, salt included, share one address, and a one-time address is paid only once: give each order its own salt, derived from its order number or random. Save or share the full call **before** showing the address: see "A lost call" below |
 
 `Step { to: Address, func: Symbol, args: Vec<Arg>, auth: Vec<Sub> }`. `auth` lists the nested calls that need the payer's authorization, typically the token's `transfer`. `Sub { to, func, args }` has the same fields without `auth`: every nested call is listed flat, whatever its depth. A step that calls the token directly needs no `auth`.
 
@@ -160,7 +160,7 @@ Whoever builds or displays a call must handle these. The [SDK](sdk.md) refuses t
 - **What the call means.** Wrong types, an unknown target, a useless authorization, an `approve` left behind or a refund address that is not the payer's all give a valid address.
 - **What the target does later.** If what is behind an invoice number changes before `run`, the money follows. Swaps can be sandwiched, since anyone picks the moment.
 - **One invoice, two addresses.** Two refund addresses give two addresses: only the target can refuse the second payment. The same holds for two salts.
-- **A lost call.** Without the exact call, the money can be neither used nor refunded, and a random salt cannot be guessed back. Save the full call, or put it in the payment link, before showing the address. A salt derived from the order number allows a lost call to be rebuilt, but only if every other field is known too, `until` included.
+- **A lost call.** Without the exact call, the money can be neither used nor refunded, so save the full call, or put it in the payment link, **before** showing the address. A salt derived from the order number can help to rebuild it: [when](sdk.md#save-the-call-before-showing-the-address).
 - **A refund address that cannot receive the token** blocks the refund until it can.
 - **Fees.** Whoever triggers pays them, including to refund a tiny amount. `run` can be simulated first.
 

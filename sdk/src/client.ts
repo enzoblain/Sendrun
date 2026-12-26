@@ -1,5 +1,7 @@
 import { rpc, scValToNative, StrKey, type Transaction } from "@stellar/stellar-sdk";
-import { callFromLink, callToScVal, computeAddress, decodeCall, deriveAddress, encodeCall, MAX_AMOUNT, randomSalt, unixTime, type Call } from "./call.ts";
+import { computeAddress, deriveAddress, OPEN_AMOUNT } from "./address.ts";
+import { MAX_AMOUNT, randomSalt, unixTime, type Call } from "./call.ts";
+import { callFromLink, callToScVal, decodeCall, encodeCall } from "./encoding.ts";
 import { SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
 import { ALL, type ContractInterface } from "./interface.ts";
 import type { Network } from "./network.ts";
@@ -18,20 +20,19 @@ import type {
   Verification,
   VerifyOptions,
 } from "./types.ts";
-import { addressValue, amountValue } from "./values.ts";
+import { addressValue, amountValue, hex } from "./values.ts";
 import { addNew, conclude, guard, refused } from "./verdict.ts";
 
 /** Builds, checks and follows Sendrun calls on one network. */
 export class Sendrun {
   readonly network: Network;
-  readonly server: rpc.Server;
   readonly #access: Access;
   readonly #now: () => bigint;
 
   constructor(network: Network, options: SendrunOptions = {}) {
     this.network = network;
-    this.server = options.server ?? new rpc.Server(network.rpcUrl);
-    this.#access = { network, server: this.server, fee: (options.inclusionFee ?? 1_000n).toString() };
+    const server = options.server ?? new rpc.Server(network.rpcUrl);
+    this.#access = { network, server, fee: (options.inclusionFee ?? 1_000n).toString() };
     this.#now = options.now ?? unixTime;
   }
 
@@ -59,7 +60,7 @@ export class Sendrun {
       const early = checkTerms(draft, this.#now());
       if (early) return refused(early);
       if (once && Object.values(request.args).includes(ALL)) {
-        return refused({ code: "OPEN_AMOUNT", message: "A one-time call cannot use everything received as an amount: give it the exact amount" });
+        return refused(OPEN_AMOUNT);
       }
 
       const target = await readInterface(this.#access, request.target);
@@ -267,9 +268,9 @@ export class Sendrun {
    * @throws SendrunError `TRANSACTION_FAILED`, `TRANSACTION_PENDING` or `NETWORK`
    */
   async submit(transaction: Transaction): Promise<{ readonly hash: string; readonly outcome?: Outcome }> {
-    const hash = Array.from(transaction.hash(), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const hash = hex(transaction.hash());
     for (let attempt = 0; ; attempt++) {
-      const sent = await ask(() => this.server.sendTransaction(transaction));
+      const sent = await ask(() => this.#access.server.sendTransaction(transaction));
       if (sent.status === "PENDING" || sent.status === "DUPLICATE") break;
       if (sent.status === "ERROR" || attempt === 5) {
         const reason = sent.errorResult ? `: ${sent.errorResult.result.type}` : "";
@@ -277,7 +278,7 @@ export class Sendrun {
       }
       await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
-    const result = await ask(() => this.server.pollTransaction(hash, { attempts: 60 }));
+    const result = await ask(() => this.#access.server.pollTransaction(hash, { attempts: 60 }));
     if (result.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
       throw new SendrunError("TRANSACTION_PENDING", "The transaction has no result yet: look it up before sending another", { hash });
     }
