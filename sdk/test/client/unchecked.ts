@@ -33,6 +33,8 @@ describe("what cannot be checked is not called dangerous", () => {
   test("an allowance", () => rejected(simple("pay_allowed"), "unchecked", "USES_ALLOWANCE"));
   test("the account used for simulations is part of the call", () =>
     rejected(invoice("issuer", { target: USDC, func: "transfer", token: USDC, args: { from: PAYER, to: ISSUER, amount: AMOUNT } }), "unchecked", "CHECKER_IN_CALL"));
+  test("the account used for simulations gets the refunds", () =>
+    rejected(invoice("issuer refund", { token: USDC, refund: ISSUER }), "unchecked", "CHECKER_IN_CALL"));
 
   test("the target pays the account used for simulations", async () => {
     const treasury = { func: "pay_treasury", token: imitation, refund: till };

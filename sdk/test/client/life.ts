@@ -62,6 +62,18 @@ describe("the life of an address", () => {
     assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["EXPIRED"]]);
   });
 
+  test("the date passed between the request and the rehearsal", async () => {
+    const late = new Sendrun(TESTNET, { now: () => now, server: new Answering("play", () => xdr.ScVal.scvU32(2)) });
+    const { verdict, problems } = await late.prepareCall(invoice("xlm"));
+    assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["EXPIRED"]]);
+  });
+
+  test("a status that this SDK does not know is not taken for an open address", async () => {
+    const server = new Answering("state", (state) => withField(state, "status", xdr.ScVal.scvU32(4)));
+    const { verdict, problems } = await new Sendrun(TESTNET, { now: () => now, server }).prepareCall(invoice("xlm"));
+    assert.deepEqual([verdict, problems.map(({ code }) => code)], ["unchecked", ["NETWORK"]]);
+  });
+
   test("a target's own error is not mistaken for one of Sendrun", async () => {
     const { call } = await accepted(invoice("xlm"));
     // The token's own error 10, a balance too low, is also Sendrun's NO_STEP.
