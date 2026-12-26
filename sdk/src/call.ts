@@ -1,7 +1,7 @@
 import { Address, hash, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
 import { SendrunError, type Finding, type RefusalCode } from "./errors.ts";
 import type { Network } from "./network.ts";
-import { addressValue, amountValue, depthOf, invalidValue, readAddress, readSymbol, structure, symbol, vector } from "./values.ts";
+import { addressValue, amountValue, depthOf, invalidValue, readAddress, readSymbol, structure, SYMBOL, symbol, vector } from "./values.ts";
 
 /** One argument of a call. See "The call" in docs/api.md. */
 export type Arg =
@@ -235,6 +235,11 @@ export function randomSalt(): Uint8Array {
 
 const TOO_LARGE = `The call is over the limit of ${MAX_CALL_BYTES} bytes`;
 
+export const OPEN_AMOUNT: Finding<RefusalCode> = {
+  code: "OPEN_AMOUNT",
+  message: "A one-time call cannot use everything received as an amount: give it the exact amount",
+};
+
 /** Current time, in seconds. */
 export const unixTime = (): bigint => BigInt(Math.floor(Date.now() / 1000));
 
@@ -254,7 +259,7 @@ export function findInvalid(call: Call, now: bigint = unixTime()): Finding<Refus
   }
   for (const { to, func } of call.steps.flatMap((step) => [step, ...step.auth])) {
     if (!StrKey.isValidContract(to)) return no("MALFORMED", "A step does not call a contract");
-    if (!/^[A-Za-z0-9_]{1,32}$/.test(func)) return no("MALFORMED", "A step calls a function whose name is not valid");
+    if (!SYMBOL.test(func)) return no("MALFORMED", "A step calls a function whose name is not valid");
   }
   for (const arg of allArgs(call)) {
     if (arg.kind === "is") {
@@ -263,7 +268,7 @@ export function findInvalid(call: Call, now: bigint = unixTime()): Finding<Refus
     } else if (arg.kind === "held" && !StrKey.isValidContract(arg.token)) {
       return no("MALFORMED", "The token of a held balance is not a contract address");
     } else if (call.once && (arg.kind === "all" || (arg.kind === "held" && arg.token === call.token))) {
-      return no("OPEN_AMOUNT", "A one-time call cannot use everything received as an amount: give it the exact amount");
+      return OPEN_AMOUNT;
     }
   }
   if (depthOf(callToScVal(call)) > MAX_DEPTH) return no("BAD_VALUE", "The arguments hold too many lists inside one another for the network to read");

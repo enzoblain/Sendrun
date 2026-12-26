@@ -3,12 +3,11 @@ import { findInvalid, MAX_WAIT_SECONDS, type Arg, type Call } from "./call.ts";
 import type { Finding, RefusalCode, WarningCode } from "./errors.ts";
 import { readFailure } from "./inspect.ts";
 import type { ContractInterface } from "./interface.ts";
-import { issuerOf, xlmHolder } from "./reads.ts";
+import { issuerOf, knownToken, xlmHolder } from "./reads.ts";
 import { simulate, type Access } from "./requests.ts";
 import type { CallState } from "./types.ts";
 import { addressValue, amountValue } from "./values.ts";
 
-/** The date has passed. */
 export const EXPIRED: Finding<RefusalCode> = { code: "EXPIRED", message: "The date has passed: money would only go to the refund address" };
 
 /** Checks made without the network, `REFUND_LOCKED` included. */
@@ -29,7 +28,7 @@ export function checkTerms(call: Call, now: bigint): Finding<RefusalCode> | unde
 /** What to know about the token and the refund address. */
 export async function termWarnings(access: Access, call: Call): Promise<Finding<WarningCode>[]> {
   const warnings: Finding<WarningCode>[] = [];
-  if (!Object.values(access.network.tokens).some(({ address }) => address === call.token)) {
+  if (!knownToken(access, call.token)) {
     warnings.push({ code: "UNKNOWN_TOKEN", message: `${call.token} is not a token the SDK knows: its name may imitate another one` });
   }
   if (StrKey.isValidContract(call.refund)) {

@@ -329,7 +329,7 @@ const entryName = (key: xdr.ScVal): string => readSymbol(key) ?? (key.type === "
  * @returns undefined for a value that cannot be expressed, such as a fee
  * computed from what was received
  */
-export function generalize(trials: readonly { auth: readonly PlainCall[]; received: bigint }[], payer: string, open: boolean) {
+export function generalize(trials: readonly { auth: readonly PlainCall[]; received: bigint }[], payer: string) {
   const [first, ...rest] = trials;
   if (!first || rest.some(({ auth }) => auth.length !== first.auth.length)) return undefined;
 
@@ -338,7 +338,7 @@ export function generalize(trials: readonly { auth: readonly PlainCall[]; receiv
     if (readAddress(value) === payer) return { kind: "payer" };
     const same = values.every((other) => sameValue(other, value));
     if (same && !mentions(value, payer)) return { kind: "is", value };
-    if (open && values.every((item, index) => item.type === "scvI128" && scValToNative(item) === trials[index]!.received)) return { kind: "all" };
+    if (rest.length > 0 && values.every((item, index) => item.type === "scvI128" && scValToNative(item) === trials[index]!.received)) return { kind: "all" };
     if (values.every((item) => item.type === "scvVec")) {
       const lists = values.map((item) => (item.type === "scvVec" ? (item.vec ?? []) : []));
       if (lists.some(({ length }) => length !== lists[0]!.length)) return undefined;

@@ -5,6 +5,7 @@
  */
 import { TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { TESTNET } from "../src/index.ts";
+import { hex } from "../src/values.ts";
 
 type Json = Parameters<typeof xdr.ScVal.fromJson>[0];
 interface Codec {
@@ -68,4 +69,4 @@ export function requestKey(body: { method: string; params?: Record<string, unkno
 
 /** Hash of an encoded transaction, as the network names it. */
 export const hashOf = (transaction: string): string =>
-  Array.from(TransactionBuilder.fromXdr(transaction, TESTNET.passphrase).hash(), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  hex(TransactionBuilder.fromXdr(transaction, TESTNET.passphrase).hash());

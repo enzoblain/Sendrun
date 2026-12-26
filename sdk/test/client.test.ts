@@ -19,13 +19,13 @@ import {
   type PreparedCall,
   type Step,
 } from "../src/index.ts";
+import { USDC_ISSUER as ISSUER } from "../src/network.ts";
 import { live, now, sendrun, until, world } from "./world.ts";
 
 const { admin, imitation, points, shop, till } = world;
 const XLM = TESTNET.tokens.XLM.address;
 const USDC = TESTNET.tokens.USDC.address;
 const AMOUNT = 250_000_000n;
-const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
 /** An honest invoice, changed as the test needs. */
 const invoice = (order: string, changes: Partial<CallRequest> = {}): CallRequest => ({

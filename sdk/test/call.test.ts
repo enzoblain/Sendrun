@@ -5,7 +5,6 @@ import { contract, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
   callFromLink,
   callFromScVal,
-  callHash,
   callToLink,
   callToScVal,
   decodeCall,
@@ -21,6 +20,7 @@ import {
   type Arg,
   type Call,
 } from "../src/index.ts";
+import { callHash } from "../src/call.ts";
 import { ContractInterface } from "../src/interface.ts";
 import { hex, valueText } from "../src/values.ts";
 

@@ -23,7 +23,8 @@ export function readSymbol(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvSymbol" ? value.sym.toString() : undefined;
 }
 
-const SYMBOL = /^[A-Za-z0-9_]{1,32}$/;
+/** What a symbol may hold, function names included. */
+export const SYMBOL = /^[A-Za-z0-9_]{1,32}$/;
 
 /**
  * Why the network could not read this value, or undefined if it can. XDR can
