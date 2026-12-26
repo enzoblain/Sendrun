@@ -1,6 +1,6 @@
 # Secrets and production
 
-Read when your task touches config, environment variables, keys, auth, payments, wallets, CORS or frontend variables. The `pre-commit` hook blocks environment files, key material and common secret patterns, but it cannot catch everything.
+Read when your task touches config, environment variables, keys, auth, payments, wallets, CORS or frontend variables. The `pre-commit` hook blocks environment files, key material, Stellar secret keys (`S...`) and common secret patterns, and the `secrets` job of CI scans the whole history with gitleaks, but they cannot catch everything.
 
 Secrets (API keys, private keys, seed phrases, tokens, passwords, RPC URLs with embedded keys) never go in code, tests, fixtures, docs, comments, commit messages, logs or screenshots.
 

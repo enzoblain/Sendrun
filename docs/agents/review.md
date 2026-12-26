@@ -4,7 +4,7 @@ Read when your task is a review, or when your pull request needs one. The agent 
 
 ## Requesting a review
 
-- In Claude Code, run `/code-review --comment <PR number>` from a **new session** (the pilot does it for you when it runs).
+- In Claude Code, run `/code-review --comment <PR number>` from a **new session**.
 - Without that command, start a fresh agent whose only instructions are: review this pull request diff (`gh pr diff <number>`) against `CLAUDE.md` and `docs/agents/`, find bugs, security issues and rule violations, and post the findings with `gh pr review <number> --comment`.
 - Fix every blocking finding with new commits on the same branch, push, and request a new review until the latest one has no blocking finding.
 
