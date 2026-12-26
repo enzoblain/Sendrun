@@ -96,6 +96,22 @@ fn an_overpayment_is_refunded_by_the_same_trigger() {
 }
 
 #[test]
+fn a_run_publishes_what_it_spent_then_what_it_refunded() {
+    let w = world();
+    for (id, sent) in [(42, 25), (43, 30)] {
+        let call = w.invoice(id);
+        let at = w.factory.address(&call);
+        w.send(&at, sent);
+        w.factory.run(&call);
+        let mut events = std::vec![(w.ran(), 25)];
+        if sent > 25 {
+            events.push((w.refunded(&w.payer, &w.token), sent - 25));
+        }
+        w.said(&at, &events);
+    }
+}
+
+#[test]
 fn an_overpayment_that_cannot_be_refunded_does_not_block_the_call() {
     let w = world();
     // An account that never opened a trustline for this token.

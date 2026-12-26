@@ -1,32 +1,14 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
-import { SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
-import { expect, test, type Page } from "@playwright/test";
+import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
+import { expect, test } from "@playwright/test";
+import { NO_END } from "sendrun";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
-import { createTestAccount, setDate } from "./steps.ts";
+import { toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
 test.skip(RECORDING, "these tests replay or invent answers");
 
 const OTHER = StrKey.encodeContract(new Uint8Array(32).fill(7));
-
-/** Replays the recorded XLM order up to its payment page. */
-async function toPayment(page: Page, { announced } = { announced: true }): Promise<World> {
-  const world = new World("invoice-xlm");
-  await world.attach(page);
-  await page.goto("./");
-  await createTestAccount(page);
-  await page.getByLabel("Invoice number").fill("42001");
-  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
-  await page.getByRole("button", { name: "Create the address" }).click();
-  // The recorded payment comes after this transaction of the same account.
-  if (announced) {
-    await page.getByRole("button", { name: "Announce the call" }).click();
-    await expect(page.getByRole("main").getByText("The call is announced")).toBeVisible();
-  }
-  await page.getByRole("link", { name: "Open the payment page" }).click();
-  await expect(page.locator("#paid-address")).toBeVisible();
-  return world;
-}
 
 test("an address given by the server is never shown nor paid", async ({ page }) => {
   const world = await toPayment(page);
@@ -47,6 +29,16 @@ test("an address given by the server is never shown nor paid", async ({ page }) 
   await page.waitForTimeout(6_000);
   await expect(page.locator("#paid-address")).toHaveCount(0);
   expect(address).not.toBe(OTHER);
+});
+
+test("a call that the check refuses is not offered for payment", async ({ page }) => {
+  // Without end and refunded to a contract: its money could be stuck for ever.
+  await openCall(page, call({ token: XLM, once: false, until: NO_END, refund: OTHER }), { symbol: "", decimals: 7 });
+  await expect(page.locator(".notice.bad .notice-title")).toContainText("Do not pay");
+  await expect(page.getByText("Waiting for payment")).toBeVisible();
+  await expect(page.getByLabel("Where should a refund go?")).toHaveCount(0);
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
 });
 
 test("an address that changes while the page waits stops the payment", async ({ page }) => {
@@ -71,6 +63,20 @@ test("a false balance never raises what is paid", async ({ page }) => {
   expect(sent).toBe(0);
 });
 
+test("what someone else paid since the page was drawn is not paid again", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  let sent = 0;
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    return func === "state" ? simulated(state(address, 20_000_000n, 0)) : answer;
+  };
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay 3 XLM" })).toBeVisible();
+  expect(sent).toBe(0);
+});
+
 test("an absurd network fee is not signed", async ({ page }) => {
   const world = await toPayment(page);
   let sent = 0;
@@ -90,13 +96,21 @@ test("a payment that landed is not offered again while the server is late", asyn
   const address = (await page.locator("#paid-address").textContent())!;
   // As if it was announced from another browser.
   await page.evaluate(() => localStorage.setItem("sendrun.calls", "[]"));
-  world.intercept = (_method, answer, func) => (func === "state" ? simulated(state(address, 0n, 0)) : answer);
+  let readings = 0;
+  world.intercept = (_method, answer, func) => {
+    if (func !== "state") return answer;
+    readings++;
+    return simulated(state(address, 0n, 0));
+  };
   const pay = page.getByRole("button", { name: "Pay 5 XLM" });
   await pay.click();
   await expect(page.locator(".notice-title").getByText("Your payment landed")).toBeVisible({ timeout: 20_000 });
   await page.locator("summary").getByText("Link and encoded call").click();
   await expect(page.getByRole("button", { name: "Announce the call" })).toHaveAccessibleDescription("Your payment landed: wait until the address shows it.");
   await expect(page.getByRole("link", { name: "View the transaction" })).toBeVisible();
+  // However many times the server is asked again.
+  const before = readings;
+  await expect.poll(() => readings, { timeout: 20_000 }).toBeGreaterThan(before + 3);
   await expect(pay).toHaveCount(0);
   world.intercept = undefined;
   await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
@@ -164,6 +178,25 @@ test("one click sends one transaction, and its button stays busy", async ({ page
   expect(sent).toBe(1);
 });
 
+test("a call that would now be a refund is not triggered as a call", async ({ page }) => {
+  const world = await toPayment(page);
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  const trigger = page.getByRole("button", { name: "Trigger the call" });
+  await expect(trigger).toBeVisible();
+  let sent = 0;
+  world.intercept = (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    if (func !== "run" || method !== "simulateTransaction") return answer;
+    const result = answer.result as { results: object[] };
+    // The date passed: the money would go back.
+    return { ...answer, result: { ...result, results: [{ ...result.results[0], xdr: nativeToScVal(2, { type: "u32" }).toXdr("base64") }] } };
+  };
+  await trigger.click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  await expect(trigger).toBeVisible();
+  expect(sent).toBe(0);
+});
+
 test("a call that someone else made meanwhile is not an error", async ({ page }) => {
   const world = await toPayment(page);
   const address = (await page.locator("#paid-address").textContent())!;
@@ -202,6 +235,30 @@ test("a lost answer is looked up before any other payment", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
   await expect(page.getByText("The result is unknown")).toHaveCount(0);
 });
+
+for (const lost of [false, true]) {
+  test(`a payment that failed can be made again${lost ? ", once its lost answer is found" : ""}`, async ({ page }) => {
+    const world = await toPayment(page);
+    const address = (await page.locator("#paid-address").textContent())!;
+    const pay = page.getByRole("button", { name: "Pay 5 XLM" });
+    let found = !lost;
+    world.intercept = (method, answer, func) => {
+      if (method === "getTransaction") return found ? { ...answer, result: { ...(answer.result as object), status: "FAILED" } } : undefined;
+      return func === "state" ? simulated(state(address, 0n, 0)) : answer;
+    };
+    await pay.click();
+    if (lost) {
+      await expect(page.getByText("The result is unknown")).toBeVisible();
+      await expect(pay).toHaveCount(0);
+      found = true;
+      await page.getByRole("button", { name: "Look it up now" }).click();
+    }
+    await expect(page.locator(".notice.bad")).toContainText("The transaction failed");
+    await expect(pay).toBeVisible();
+    // Nothing is left to look for on the next visit.
+    expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
+  });
+}
 
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
   await page.addInitScript(keepNothing);

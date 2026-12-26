@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Address, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { deriveAddress, Sendrun, TESTNET } from "../../src/index.ts";
 import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
-import { accepted, admin, AMOUNT, invoice, shop, XLM } from "./requests.ts";
+import { accepted, admin, AMOUNT, Hostile, invoice, shop, XLM } from "./requests.ts";
 import { live, now, sendrun } from "../world.ts";
 
 describe("signing authorizes only what the transaction is for", () => {
@@ -19,15 +19,6 @@ describe("signing authorizes only what the transaction is for", () => {
   });
   const own = xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
 
-  /** Answers as a hostile token or target would make a server answer. */
-  class Hostile extends rpc.Server {
-    alter: (auth: xdr.SorobanAuthorizationEntry[]) => xdr.SorobanAuthorizationEntry[] = (auth) => auth;
-    override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
-      const simulation = await super.simulateTransaction(...args);
-      if (!("result" in simulation) || !simulation.result) return simulation;
-      return { ...simulation, result: { ...simulation.result, auth: this.alter(simulation.result.auth) } };
-    }
-  }
   const server = new Hostile(TESTNET.rpcUrl);
   const hostile = new Sendrun(TESTNET, { now: () => now, server });
   const nest = (invocation: xdr.SorobanAuthorizedInvocation, deep: boolean): xdr.SorobanAuthorizedInvocation =>
@@ -89,5 +80,6 @@ test("a payment that makes no sense is refused with a reason", async () => {
   for (const wrong of [{ to: "junk" }, { from: "junk" }, { from: shop }, { token: "junk" }, { token: admin }]) {
     await assert.rejects(sendrun.buildPayment({ ...payment, ...wrong }), { name: "SendrunError", code: "INVALID_ARGUMENT" });
   }
-  await assert.rejects(sendrun.buildPayment({ ...payment, amount: 0n }), { code: "BAD_AMOUNT" });
+  await assert.rejects(sendrun.buildPayment({ ...payment, amount: 0n }), { code: "BAD_AMOUNT", message: /greater than zero/ });
+  await assert.rejects(sendrun.buildPayment({ ...payment, amount: 2n ** 127n }), { code: "BAD_AMOUNT", message: /the most that a token can move/ });
 });

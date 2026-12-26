@@ -140,7 +140,7 @@ These throw a `SendrunError` with a `code`:
 | `NO_STEP` `BAD_AMOUNT` `OPEN_AMOUNT` `BAD_VALUE` `TOO_LARGE` `TOO_FAR` | `readState` and `buildAnnounce`, when the factory refuses the call |
 | `EXPIRED` | `buildAnnounce`, after the date |
 | `TARGET_FAILED` | any other contract that fails: the target, or a token |
-| `INVALID_ARGUMENT` | the `build…` methods, for an address of the wrong kind |
+| `INVALID_ARGUMENT` | the `build…` methods, for an address of the wrong kind; `saltFromReference`, for an empty reference |
 | `BAD_AMOUNT` | `buildPayment` and `parseAmount` |
 | `NO_CONTRACT` | `readInterface` |
 | `UNEXPECTED_AUTHORIZATION` | the `build…` methods, see below |
@@ -151,7 +151,7 @@ When a `run` fails, build it again instead of sending the same one. A successful
 
 Before returning a transaction, the SDK compares what signing it would authorize with what it is for: nothing for `buildRun` and `buildAnnounce`, that transfer alone for `buildPayment`, the two levels of `take` for `buildTake`. Anything else, such as the transfer of another token hidden inside a hostile one, throws `UNEXPECTED_AUTHORIZATION`.
 
-Without the network: `deriveAddress`, `findInvalid`, `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `readOutcome` (the value returned by a `run`), `formatAmount`, `parseAmount`. `USDC_ISSUER` is the account that issues the test USDC, for a trustline.
+Without the network: `deriveAddress` (throws the code of a call that the factory refuses), `findInvalid`, `callToScVal` (the value that the factory's functions take), `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `readOutcome` (the value returned by a `run`), `formatAmount`, `parseAmount`. `USDC_ISSUER` is the account that issues the test USDC, for a trustline.
 
 ## How a target is checked
 

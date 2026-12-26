@@ -2,7 +2,7 @@
 
 What the SDK, the watcher and the web app need to use the contracts in [`soroban/`](../soroban), without reading the Rust code. The types are also in the contract spec embedded in the factory's WASM.
 
-Two contracts:
+Two contracts hold the logic; a third, `rehearsal`, is only simulated:
 - **factory**: one per network. Turns a call into an address. No administrator, no upgrade.
 - **relay**: one per paid address, deployed there by the factory at the first `run` or `take`. Before that, the address has no contract and can already receive tokens.
 

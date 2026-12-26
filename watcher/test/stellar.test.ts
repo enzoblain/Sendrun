@@ -221,6 +221,15 @@ describe("sending", () => {
     assert.deepEqual(receipt, { status: "dropped", reason: "the network did not take it: txInsufficientBalance" });
   });
 
+  it("hands it again to a network that is busy, five times at most", async () => {
+    const busy = { status: "TRY_AGAIN_LATER" };
+    const done = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1), ...result(5_500n) };
+    assert.equal((await attempt(server([done], busy, busy, { status: "PENDING" }))).status, "done");
+    assert.deepEqual(await attempt(server([done], busy)), { status: "dropped", reason: "the network did not take it: TRY_AGAIN_LATER" });
+    // Taken before, by an answer that was lost: it is followed like any other.
+    assert.equal((await attempt(server([done], { status: "DUPLICATE" }))).status, "done");
+  });
+
   it("does not take a charged transaction for a free one when a server is behind", async () => {
     const behind = { status: "NOT_FOUND", latestLedgerCloseTime: Number(now()) };
     const failed = { status: "FAILED", ...result(5_400n) };

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { ACCOUNT } from "./invented.ts";
 import { checkPage } from "./steps.ts";
+import { fakeWallet } from "./wallet.ts";
 
 const RPC = "https://soroban-testnet.stellar.org/**";
 
@@ -68,25 +70,6 @@ test("the form says what is missing, and keeps what was typed", async ({ page })
   await expect(page.getByLabel("Amount")).toHaveValue("5");
 });
 
-/** Answers like the wallet extension, which talks through window messages. */
-function fakeWallet(): void {
-  const wallet = { passphrase: "Public Global Stellar Network ; September 2015", network: "PUBLIC", declines: true };
-  Object.assign(window, { wallet });
-  addEventListener("message", ({ data }) => {
-    if (data?.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
-    const publicKey = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
-    const declined = { publicKey: "", apiError: { code: -4, message: "The user rejected this request." } };
-    const answers: Record<string, object> = {
-      REQUEST_CONNECTION_STATUS: { isConnected: true },
-      REQUEST_ALLOWED_STATUS: { isAllowed: true },
-      REQUEST_ACCESS: wallet.declines ? declined : { publicKey },
-      REQUEST_PUBLIC_KEY: { publicKey },
-      REQUEST_NETWORK_DETAILS: { networkDetails: { network: wallet.network, networkPassphrase: wallet.passphrase, networkUrl: "" } },
-    };
-    postMessage({ source: "FREIGHTER_EXTERNAL_MSG_RESPONSE", messagedId: data.messageId, ...answers[data.type] }, location.origin);
-  });
-}
-
 test("no wallet, a refusal, then a wallet on another network", async ({ page }) => {
   await page.route(RPC, (route) => route.abort());
   await page.goto("./");
@@ -99,7 +82,7 @@ test("no wallet, a refusal, then a wallet on another network", async ({ page }) 
   await expect(panel).toBeHidden();
   await expect(opener).toBeFocused();
 
-  await page.addInitScript(fakeWallet);
+  await page.addInitScript(fakeWallet, { publicKey: ACCOUNT, passphrase: "Public Global Stellar Network ; September 2015", declines: true });
   await page.reload();
   await opener.click();
   await panel.getByRole("button", { name: "Connect wallet" }).click();

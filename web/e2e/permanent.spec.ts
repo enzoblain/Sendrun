@@ -59,6 +59,48 @@ test("a permanent address says that its call was made before it asks for another
   await again.click();
   await page.getByRole("button", { name: "Show the address without a check" }).click();
   await expect(pay).toBeVisible();
+  // That choice was for one payment.
+  [balance, status] = [250_000_000n, 1];
+  await expect(again).toBeVisible();
+  await expect(pay).toHaveCount(0);
+});
+
+test("a permanent address emptied without a trace does not ask for the same payment again", async ({ page }) => {
+  const asked = call({ token: XLM, once: false });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  let [balance, status] = [250_000_000n, 1];
+  // The history cannot be read: only the balance tells that something happened.
+  world.intercept = (_method, _answer, func) => {
+    if (func === "balance") return units(0n);
+    return func === "state" ? simulated(state(address, balance, status)) : undefined;
+  };
+  await page.goto(linkTo(asked));
+  await page.getByLabel("Where should a refund go?").fill(ACCOUNT);
+  await page.getByRole("button", { name: "Show the address to pay" }).click();
+  await expect(page.getByText("This address has received enough for one call")).toBeVisible({ timeout: 20_000 });
+  [balance, status] = [0n, 0];
+  await expect(page.getByText("Already paid? You have nothing more to do.")).toBeVisible();
+  await expect(page.locator("#paid-address")).toHaveCount(0);
+});
+
+test("a payment too old for the server is not said to have failed", async ({ page }) => {
+  const asked = call({ token: XLM });
+  const address = deriveAddress(asked, TESTNET);
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  world.intercept = (method, _answer, func) => {
+    if (method === "getTransaction") return expiredAt(world.now + 7_200, world.now + 3_600);
+    if (func === "balance") return units(0n);
+    return func === "state" ? simulated(state(address, 0n, 0)) : undefined;
+  };
+  await page.goto("./");
+  await rememberPayment(page, address, world);
+  await page.goto(linkTo(asked));
+  await expect(page.getByText("The result is still unknown")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Look at it in the explorer before you send another one.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction" })).toBeVisible();
 });
 
 test("a lost payment to a permanent address is remembered, even if the address holds enough", async ({ page }) => {
