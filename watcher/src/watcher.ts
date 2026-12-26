@@ -1,5 +1,5 @@
 import type { Call } from "sendrun";
-import type { Chain, Clock } from "./chain.ts";
+import { waitAfter, type Chain, type Clock } from "./chain.ts";
 import { newEntry } from "./entry.ts";
 import { Finder } from "./finder.ts";
 import { Journal } from "./journal.ts";
@@ -99,7 +99,7 @@ export class Watcher {
           this.#listUndone();
           throw error;
         }
-        const wait = Math.min(300_000, INTERVAL * 2 ** (failed - 1));
+        const wait = waitAfter(failed);
         this.#log(`network trouble, next try in ${wait / 1_000} s: ${plain(error)}`);
         waited += wait;
         await this.#clock.sleep(wait);

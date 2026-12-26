@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -24,6 +27,31 @@ const refused = (args: string[], reason: RegExp, environment: Record<string, str
     () => readConfig(args, environment),
     (error: Error) => error instanceof ConfigError && reason.test(error.message),
   );
+
+describe("start", () => {
+  it("ends when the server is on another network, whatever the settings say", async () => {
+    const asked: string[] = [];
+    const server = createServer(async (request, response) => {
+      const { id, method } = JSON.parse(Buffer.concat(await request.toArray()).toString()) as { id: number; method: string };
+      asked.push(method);
+      const result = { passphrase: "Public Global Stellar Network ; September 2015", protocolVersion: "28" };
+      response.setHeader("Content-Type", "application/json").end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const environment = { ...env, STELLAR_NETWORK_PASSPHRASE: TESTNET.passphrase, STELLAR_RPC_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+      const main = join(import.meta.dirname, "../src/main.ts");
+      const { code, errors } = await new Promise<{ code: unknown; errors: string }>((resolve) =>
+        execFile(process.execPath, [main, "--once"], { env: environment, timeout: 60_000 }, (error, _, stderr) => resolve({ code: error?.code, errors: stderr })),
+      );
+      assert.equal(code, 1);
+      assert.match(errors, /The RPC server is not on testnet/);
+      assert.deepEqual(asked, ["getNetwork"], "nothing else is read, nothing is sent");
+    } finally {
+      server.close();
+    }
+  });
+});
 
 describe("configuration", () => {
   it("needs a key, and never repeats it", () => {

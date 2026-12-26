@@ -5,6 +5,7 @@ What the SDK, the watcher and the web app need to use the contracts in [`soroban
 Two contracts hold the logic; a third, `rehearsal`, is only simulated:
 - **factory**: one per network. Turns a call into an address. No administrator, no upgrade.
 - **relay**: one per paid address, deployed there by the factory at the first `run` or `take`. Before that, the address has no contract and can already receive tokens.
+- **rehearsal** ([source](../soroban/rehearsal/src/lib.rs)): only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing.
 
 ## Contracts on testnet
 
@@ -48,8 +49,6 @@ Deployed WASM, built on macOS (arm64) with Rust 1.97.1 and Stellar CLI 28.1.0:
 **Limit.** The hash depends on the versions: another Rust version makes other bytes from the same source. Other systems than these two were not tried.
 
 If both steps give the same hashes, the deployed code comes from this source. This does not show that the source is free of bugs.
-
-A third contract, `rehearsal` ([source](../soroban/rehearsal/src/lib.rs)), is only ever simulated, by the [SDK](sdk.md#how-a-target-is-checked). `play(factory, call, at, funder, amount)` sends `amount` from `funder` to `at`, then runs the call: the simulation shows what the real relay would do. It has no rights and holds nothing.
 
 ## The call
 

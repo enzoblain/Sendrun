@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SendrunError } from "sendrun";
+import { waitAfter } from "../src/chain.ts";
 import { contractId, HOUR, MINUTE, UNIT, watch, work, World } from "./world.ts";
 
 describe("one round then exit", () => {
@@ -195,5 +196,11 @@ describe("reliability", () => {
     assert.deepEqual(world.runsOf(paid), ["ran"], "not twice");
     assert.ok(lines.some((line) => line.startsWith("not taken")) && lines.some((line) => line.startsWith("no news")));
     assert.equal(watcher.spent, 250_000n, "nothing for the first, the most possible for the second");
+  });
+});
+
+describe("the wait after failures in a row", () => {
+  it("starts at five seconds, doubles, and stops at five minutes", () => {
+    assert.deepEqual([1, 2, 3, 6, 7, 100].map(waitAfter), [5_000, 10_000, 20_000, 160_000, 300_000, 300_000]);
   });
 });

@@ -127,8 +127,15 @@ export class Reading {
   /** Looks for XLM or USDC sent by mistake to an address that expects another token. */
   async readStrays(): Promise<void> {
     if (this.address === undefined || this.#readings++ % STRAY_EVERY !== 0) return;
-    const others = TOKENS.filter(({ address }) => address !== this.call.token);
-    const found = await Promise.all(others.map(async (token) => ({ token, balance: await sendrun.readBalance(token.address, this.address!).catch(() => this.strays.find((stray) => stray.token === token)?.balance ?? 0n) })));
+    const address = this.address;
+    const others = TOKENS.filter((token) => token.address !== this.call.token);
+    const found = await Promise.all(
+      others.map(async (token): Promise<Stray> => {
+        // Without an answer, what was known stays.
+        const known = () => this.strays.find((stray) => stray.token === token)?.balance ?? 0n;
+        return { token, balance: await sendrun.readBalance(token.address, address).catch(known) };
+      }),
+    );
     this.strays = found.filter(({ balance }) => balance > 0n);
   }
 

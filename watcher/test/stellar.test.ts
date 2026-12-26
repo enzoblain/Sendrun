@@ -42,10 +42,9 @@ describe("payments", () => {
 
   it("reads one ledger entirely, however full", async () => {
     const last = contractId();
-    const chain = chainWith({
-      _getEvents: async (request: { cursor?: string }) =>
-        request.cursor ? { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2", latestLedger: 500 } : { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1", latestLedger: 500 },
-    });
+    const full = { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1", latestLedger: 500 };
+    const next = { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2", latestLedger: 500 };
+    const chain = chainWith({ _getEvents: async (request: { cursor?: string }) => (request.cursor ? next : full) });
     const { payments, through } = await chain.payments(10, 500);
     assert.equal(through, 10);
     assert.deepEqual([payments.length, payments.at(-1)!.address], [10_001, last]);
@@ -231,6 +230,12 @@ describe("sending", () => {
     const done = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(2), ...result(5_500n) };
     assert.deepEqual(await attempt(server([done])), { status: "done", fee: 5_500n, outcome: "refunded" });
     assert.deepEqual(await attempt(server([{ status: "FAILED", ...result(5_400n) }])), { status: "failed", fee: 5_400n });
+  });
+
+  it("does not say that a call was made when the server does not give its outcome", async () => {
+    for (const returnValue of [undefined, xdr.ScVal.scvVoid()]) {
+      assert.deepEqual(await attempt(server([{ status: "SUCCESS", returnValue, ...result(5_500n) }])), { status: "done", fee: 5_500n });
+    }
   });
 
   it("waits for the end of a transaction with no news before giving up", async () => {

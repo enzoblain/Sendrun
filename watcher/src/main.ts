@@ -1,6 +1,6 @@
 import { rpc, xdr } from "@stellar/stellar-sdk";
 import { TESTNET } from "sendrun";
-import type { Clock } from "./chain.ts";
+import { waitAfter, type Clock } from "./chain.ts";
 import { ConfigError, HELP, readConfig, type Config } from "./config.ts";
 import { consoleLog as log, plain, units } from "./log.ts";
 import { StellarChain } from "./stellar.ts";
@@ -44,7 +44,7 @@ async function checkNetwork(server: rpc.Server, { keys, once }: Config): Promise
       return BigInt(entry.account.balance);
     } catch (error) {
       if (error instanceof ConfigError || (once && failed === FIRST_TRIES)) throw error;
-      const wait = Math.min(300_000, 5_000 * 2 ** (failed - 1));
+      const wait = waitAfter(failed);
       log(`the RPC server does not answer, next try in ${wait / 1_000} s: ${plain(error)}`);
       await clock.sleep(wait);
     }

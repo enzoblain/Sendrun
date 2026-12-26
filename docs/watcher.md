@@ -96,4 +96,4 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 
 ## Tests
 
-`npm test` uses a chain and a clock kept in memory: floods, restarts, expired events, drains, server failures. `npm run testnet` plays payments, a killed watcher, one round with a file of calls and a refund on testnet, with keys that are never written; build the contracts first with `stellar contract build` in `soroban/`.
+`npm test` uses a chain and a clock kept in memory: floods, restarts, expired events, drains, server failures. `npm run testnet` plays payments, a killed watcher, one round with a file of calls and a refund on testnet, with keys that are never written; build the contracts first with `stellar contract build --locked` in `soroban/`.

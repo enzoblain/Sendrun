@@ -40,7 +40,8 @@ export interface PastFee {
 
 /** What became of a transaction. */
 export type Receipt =
-  | { readonly status: "done"; readonly hash: string; readonly fee: bigint; readonly outcome: Outcome }
+  /** Without `outcome`, the server did not give what the transaction returned. */
+  | { readonly status: "done"; readonly hash: string; readonly fee: bigint; readonly outcome?: Outcome }
   /** It landed, failed, and still cost its fee. */
   | { readonly status: "failed"; readonly hash: string; readonly fee: bigint }
   /** It never landed and cost nothing. */
@@ -104,6 +105,15 @@ export const targetOf = (call: Call): string => [...new Set(call.steps.map(({ to
  * @throws SendrunError if the call is malformed
  */
 export const addressOf = (call: Call, network: Network): string => deriveAddress(call, network, call.until);
+
+/**
+ * Wait before the server is asked again: 5 s, twice as long after each failure,
+ * five minutes at most.
+ *
+ * @param failed failures in a row, one at least
+ * @returns milliseconds
+ */
+export const waitAfter = (failed: number): number => Math.min(300_000, 5_000 * 2 ** (failed - 1));
 
 /** Time, replaced in tests. */
 export interface Clock {

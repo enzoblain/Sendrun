@@ -199,7 +199,7 @@ export class Sendrun {
    *
    * @returns also what it would do if it landed now
    * @throws SendrunError `NOTHING_RECEIVED`, `NOT_ENOUGH`, `WRONG_SPEND`,
-   * `TARGET_FAILED`, `UNEXPECTED_AUTHORIZATION` or `NETWORK`
+   * `TARGET_FAILED`, `INVALID_ARGUMENT`, `UNEXPECTED_AUTHORIZATION` or `NETWORK`
    */
   async buildRun(call: Call, source: string): Promise<Prepared & { readonly outcome: Outcome }> {
     const { result, ...prepared } = await build(this.#access, source, this.network.factory, "run", [callToScVal(call)], undefined, call);
@@ -233,7 +233,8 @@ export class Sendrun {
    * watchers find it. Public servers forget events after about seven days: this
    * does not replace saving the call.
    *
-   * @throws SendrunError with the factory's reason, or `NETWORK`
+   * @throws SendrunError with the factory's reason, `INVALID_ARGUMENT`,
+   * `UNEXPECTED_AUTHORIZATION` or `NETWORK`
    */
   async buildAnnounce(call: Call, source: string): Promise<Prepared> {
     const { transaction, fee } = await build(this.#access, source, this.network.factory, "announce", [callToScVal(call)], undefined, call);
