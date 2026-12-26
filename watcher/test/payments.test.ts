@@ -102,6 +102,23 @@ describe("triggering", () => {
   });
 });
 
+describe("another token than the one of the call", () => {
+  it("is not taken for the payment of the call", async () => {
+    const world = new World();
+    const paid = world.paid();
+    const { payments, holdings } = world;
+    // The address received USDC, and holds as much of it as of XLM.
+    world.holdings = async (asked) => holdings.call(world, asked.map((payment) => ({ ...payment, token: paid.call.token })));
+    world.payments = async (from, to) => {
+      const page = await payments.call(world, from, to);
+      return { ...page, payments: page.payments.map((payment) => ({ ...payment, token: USDC })) };
+    };
+    const { watcher } = watch(world);
+    await watcher.run({ once: true });
+    assert.deepEqual([world.requests.announced, world.requests.prepare, world.runsOf(paid), watcher.size], [1, 0, [], 0]);
+  });
+});
+
 describe("restarting without a database", () => {
   it("finds again what was paid, stopped anywhere", async () => {
     const world = new World();
