@@ -7,7 +7,8 @@ import { ALL, type ContractInterface } from "./interface.ts";
 import type { Network } from "./network.ts";
 import { confirmedState, interfaceOrWarning, readBalance, readInterface, readState, readToken } from "./reads.ts";
 import { rehearse, studyCall } from "./rehearse.ts";
-import { ask, build, isRun, requireOutcome, type Access } from "./requests.ts";
+import { build, requireOutcome, type Access } from "./requests.ts";
+import { submit } from "./submit.ts";
 import { checkTerms, stateProblem, termWarnings, typeWarnings } from "./terms.ts";
 import type {
   CallRequest,
@@ -20,7 +21,7 @@ import type {
   Verification,
   VerifyOptions,
 } from "./types.ts";
-import { addressValue, amountValue, hex } from "./values.ts";
+import { addressValue, amountValue } from "./values.ts";
 import { addNew, conclude, guard, refused } from "./verdict.ts";
 
 /** Builds, checks and follows Sendrun calls on one network. */
@@ -267,28 +268,14 @@ export class Sendrun {
    *
    * For a `run`, success only means that the money moved: read `outcome`.
    *
-   * @throws SendrunError `TRANSACTION_FAILED`, `TRANSACTION_PENDING` or `NETWORK`
+   * @throws SendrunError `TRANSACTION_FAILED` if it was refused, or failed and
+   * only paid its fee. `TRANSACTION_PENDING` if it may have landed, or still
+   * can: look its hash up before sending anything, even the same transaction,
+   * whose refusal would then prove nothing. `NETWORK` if a `run` landed but its
+   * outcome cannot be read
    */
   async submit(transaction: Transaction): Promise<{ readonly hash: string; readonly outcome?: Outcome }> {
-    const hash = hex(transaction.hash());
-    for (let attempt = 0; ; attempt++) {
-      const sent = await ask(() => this.#access.server.sendTransaction(transaction));
-      if (sent.status === "PENDING" || sent.status === "DUPLICATE") break;
-      if (sent.status === "ERROR" || attempt === 5) {
-        const reason = sent.errorResult ? `: ${sent.errorResult.result.type}` : "";
-        throw new SendrunError("TRANSACTION_FAILED", `The network did not take the transaction${reason}`, { hash });
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
-    const result = await ask(() => this.#access.server.pollTransaction(hash, { attempts: 60 }));
-    if (result.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
-      throw new SendrunError("TRANSACTION_PENDING", "The transaction has no result yet: look it up before sending another", { hash });
-    }
-    if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
-      throw new SendrunError("TRANSACTION_FAILED", "The transaction failed and moved nothing: build it again", { hash });
-    }
-    const outcome = isRun(transaction, this.network.factory) && result.returnValue ? requireOutcome(result.returnValue) : undefined;
-    return { hash, ...(outcome && { outcome }) };
+    return submit(this.#access, transaction);
   }
 }
 

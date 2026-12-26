@@ -1,7 +1,7 @@
 import type { CallRequest, Preparation } from "sendrun";
 import { onAccount } from "./account.ts";
 import { accepted, rejected, savedList } from "./create/answer.ts";
-import { howItWorks, lead } from "./create/explanations.ts";
+import { comparison, howItWorks, lead } from "./create/explanations.ts";
 import { ownContract, type Chosen, type Take } from "./create/own-contract.ts";
 import { terms } from "./create/terms.ts";
 import { trial } from "./create/trial.ts";
@@ -190,6 +190,7 @@ export function createPage(): HTMLElement[] {
     h("h1", {}, "Turn a contract call into a Stellar address"),
     lead(),
     attempt.root,
+    comparison(),
     h(
       "div",
       { class: "columns" },

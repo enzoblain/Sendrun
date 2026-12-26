@@ -35,6 +35,28 @@ test("another transaction signed by the wallet is not sent", async ({ page }) =>
   expect([wallet.asked, sent]).toEqual([2, 1]);
 });
 
+test("a new wallet is told to get test XLM, but not when the server is down", async ({ page }) => {
+  const world = await toPayment(page, { announced: false });
+  await moveToWallet(page);
+  await page.locator("summary").getByText("Link and encoded call").click();
+  let down = false;
+  world.intercept = (method, answer) => {
+    if (method !== "getLedgerEntries") return answer;
+    return down ? undefined : { jsonrpc: "2.0", result: { entries: [], latestLedger: 20_000 } };
+  };
+  const main = page.getByRole("main");
+  for (const name of ["Pay 5 XLM", "Announce the call"]) {
+    down = false;
+    await page.getByRole("button", { name }).click();
+    await expect(main.getByText("Your account does not exist on testnet yet")).toBeVisible();
+    await expect(main.getByText(/choose "Get test XLM"/)).toBeVisible();
+    down = true;
+    await page.getByRole("button", { name }).click();
+    await expect(main.getByText("The testnet server did not answer as expected")).toBeVisible();
+    await expect(main.getByText("Your account does not exist on testnet yet")).toHaveCount(0);
+  }
+});
+
 test("a wallet that changed since the page was opened signs nothing", async ({ page }) => {
   await toPayment(page);
   const wallet = await moveToWallet(page);

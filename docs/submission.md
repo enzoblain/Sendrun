@@ -22,7 +22,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 >
 > With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 >
-> Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a wallet that accepts contract addresses. None was tried with this version.
+> Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a wallet that accepts contract addresses.
 >
 > Muxed addresses label a payment. A Sendrun address makes the call, once someone triggers it.
 >
@@ -56,6 +56,10 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 > Demo guide: https://github.com/enzoblain/Sendrun/blob/main/docs/demo.md
 > Comparison with similar projects: https://github.com/enzoblain/Sendrun/blob/main/docs/comparison.md
 
+Only if there is a video, add this line with its link:
+
+> Video:
+
 **Contracts on testnet**
 
 > Factory: CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK6Y4WXA45IMMFWWG72R3DRJ
@@ -68,7 +72,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. Signing and sending with the real wallet extension have not been tested with this version.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. No real wallet was tried with this version: connecting, signing and sending with the wallet extension are untested, except for connecting with a simulated one. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment.
 
 ## Video script, two minutes
 

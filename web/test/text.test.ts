@@ -3,8 +3,16 @@ import { test } from "node:test";
 import { NO_END, SendrunError, TESTNET } from "sendrun";
 import { AccountError, dateText, explain, money, plain, ResultUnknown, sentence, strangerName } from "../src/text.ts";
 
-test("a date names its time zone, and a date without end is not a number", () => {
-  assert.equal(dateText(1_798_000_000n, "en-GB", "Europe/Paris"), "23 December 2026 at 05:26 CET");
+test("a date is in English whatever the browser's language, and names its time zone", (t) => {
+  // What a browser in French does when no language is asked for.
+  const { DateTimeFormat } = Intl;
+  t.mock.method(Intl, "DateTimeFormat", function (locale?: string, options?: Intl.DateTimeFormatOptions) {
+    return new DateTimeFormat(locale ?? "fr-FR", options);
+  });
+  assert.equal(dateText(1_798_000_000n, "Europe/Paris"), "23 December 2026 at 05:26 CET");
+});
+
+test("a date without end is not a number", () => {
   assert.equal(dateText(NO_END), "never");
 });
 

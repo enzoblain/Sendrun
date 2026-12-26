@@ -4,7 +4,7 @@ import { openAccount } from "./account-view.ts";
 import { fill, outside } from "./dom.ts";
 import { sendrun } from "./network.ts";
 import { notice, showError, slowSteps, WALLET } from "./notice.ts";
-import { send } from "./send.ts";
+import { buildFrom, send } from "./send.ts";
 import { saveCall, savedCall } from "./store.ts";
 
 /**
@@ -21,7 +21,7 @@ export async function announceCall(call: Call, address: string, say: (text: stri
   const steps = slowSteps(region, say);
   try {
     steps.say("Preparing…");
-    const { transaction } = await sendrun.buildAnnounce(call, me.address);
+    const { transaction } = await buildFrom(me.address, (from) => sendrun.buildAnnounce(call, from));
     steps.say(me.kind === "wallet" ? WALLET : "Signing…");
     const signed = await sign(transaction, me.address);
     steps.say("Sending…");
