@@ -29,7 +29,7 @@ export const howItWorks = (): HTMLElement =>
     h(
       "ul",
       { class: "plain-list" },
-      h("li", {}, "The wallet must be able to send to a contract address (C…). One that only makes classic payments cannot. No real wallet was tried with this version. Do not count on a withdrawal from an exchange."),
+      h("li", {}, "The wallet must be able to send to a contract address (C…). One that only makes classic payments cannot. No real wallet was tried with this version. We tested no exchange: do not count on a withdrawal from one."),
       h("li", {}, "If the full call is lost, the money of its address is stuck: keep the payment link."),
       h("li", {}, "A contract can change its behavior after the check."),
     ),

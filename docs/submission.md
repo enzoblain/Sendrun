@@ -33,7 +33,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Problem**
 
-> For a team whose contract takes payments, when the payer only sends money and is not connected to the team's app. On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So someone has to report the payment to a contract that was not written for payment proofs. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it. We have no users yet, and found no public request for Sendrun itself.
+> For a team whose contract takes payments, when the payer only sends money and is not connected to the team's app. On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So a contract that was not written for payment proofs has to trust whoever reports the payment. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it. We have no users yet, and found no public request for Sendrun itself.
 
 **Solution**
 
