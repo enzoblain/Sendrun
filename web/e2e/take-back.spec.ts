@@ -1,17 +1,15 @@
 /** The refund account takes its money back before any call is made. */
-import { Address, Keypair, nativeToScVal, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
 import { expect, test, type Page } from "@playwright/test";
 import { deriveAddress, TESTNET } from "sendrun";
 import { hashOf } from "../../sdk/test/codec.ts";
 import { call, linkTo, simulated, state, units, XLM } from "./invented.ts";
+import { accountEntry, argumentsOf, connectOwner, landed, OWNER, prepared, taken } from "./signing.ts";
 import { RECORDING, World, type Answer } from "./world.ts";
 
 test.skip(RECORDING, "these tests invent answers");
 
 const USDC = TESTNET.tokens.USDC.address;
-/** Public on purpose: it only exists in these tests. */
-const OWNER = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(19));
-
 /** An address and the factory's `take`, as far as the page can tell. */
 interface Ledger {
   /** What the address holds, by token. */
@@ -26,34 +24,7 @@ interface Ledger {
   hold: Promise<void>;
 }
 
-/** Arguments of the `take` that a transaction asks for: the call, then the token. */
-function argumentsOf(transaction: string): xdr.ScVal[] {
-  const [operation] = (TransactionBuilder.fromXdr(transaction, TESTNET.passphrase) as Transaction).operations;
-  if (operation?.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") throw new Error("not a contract call");
-  return [...operation.func.invokeContract.args];
-}
-
 const tokenOf = (transaction: string): string => Address.fromScVal(argumentsOf(transaction)[1]!).toString();
-
-const ACCOUNT_KEY = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: OWNER.xdrPublicKey() })).toXdr("base64");
-
-const accountEntry = (sequence: number): Answer => {
-  const entry = xdr.LedgerEntryData.account(
-    new xdr.AccountEntry({
-      accountId: OWNER.xdrPublicKey(),
-      balance: 10n ** 11n,
-      seqNum: BigInt(sequence),
-      numSubEntries: 0,
-      inflationDest: null,
-      flags: 0,
-      homeDomain: "",
-      thresholds: new Uint8Array([1, 0, 0, 0]),
-      signers: [],
-      ext: xdr.AccountEntryExt.v0(),
-    }),
-  );
-  return { jsonrpc: "2.0", result: { latestLedger: 20_000, entries: [{ key: ACCOUNT_KEY, xdr: entry.toXdr("base64"), lastModifiedLedgerSeq: 1 }] } };
-};
 
 /** Opens the page of an XLM call as its refund account, with this money at the address. */
 async function openAsOwner(page: Page, money: Record<string, bigint>): Promise<Ledger> {
@@ -70,38 +41,25 @@ async function openAsOwner(page: Page, money: Record<string, bigint>): Promise<L
   const take = (transaction: string): Answer => {
     const token = tokenOf(transaction);
     ledger.prepared.push(token);
-    const invocation = (contract: string, args: xdr.ScVal[], inside: xdr.SorobanAuthorizedInvocation[]) =>
-      new xdr.SorobanAuthorizedInvocation({
-        function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({ contractAddress: new Address(contract).toScAddress(), functionName: "take", args })),
-        subInvocations: inside,
-      });
-    const entry = new xdr.SorobanAuthorizationEntry({
-      credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
-      rootInvocation: invocation(TESTNET.factory, argumentsOf(transaction), [invocation(address, [new Address(token).toScVal()], [])]),
-    });
-    const { result } = simulated(nativeToScVal(ledger.held.get(token) ?? 0n, { type: "i128" }).toXdr("base64")) as { result: { results: object[] } };
-    const resources = new xdr.SorobanResources({ footprint: new xdr.LedgerFootprint({ readOnly: [], readWrite: [] }), instructions: 1, diskReadBytes: 0, writeBytes: 0 });
-    const transactionData = new xdr.SorobanTransactionData({ ext: xdr.SorobanTransactionDataExt.v0(), resources, resourceFee: 1n }).toXdr("base64");
-    return { jsonrpc: "2.0", result: { ...result, transactionData, results: [{ ...result.results[0], auth: [entry.toXdr("base64")] }] } };
+    const inside = { to: address, func: "take", args: [new Address(token).toScVal()] };
+    return prepared({ to: TESTNET.factory, func: "take", args: argumentsOf(transaction), inside }, nativeToScVal(ledger.held.get(token) ?? 0n, { type: "i128" }));
   };
 
   world.intercept = async (method, _answer, func, params) => {
-    if (method === "getLedgerEntries" && JSON.stringify(params).includes(ACCOUNT_KEY)) return accountEntry(envelopes.size + 1);
+    if (method === "getLedgerEntries") return accountEntry(params, envelopes.size + 1);
     if (method === "sendTransaction") {
       const transaction = String(params.transaction);
       const hash = hashOf(transaction);
       ledger.sent.push(hash);
       envelopes.set(hash, transaction);
       ledger.held.set(tokenOf(transaction), 0n);
-      return ledger.silent ? undefined : { jsonrpc: "2.0", result: { status: "PENDING", hash, latestLedger: 20_000, latestLedgerCloseTime: String(world.now) } };
+      return ledger.silent ? undefined : taken(hash, world.now);
     }
     if (method === "getTransaction") {
       const envelopeXdr = envelopes.get(String(params.hash));
       if (ledger.silent || envelopeXdr === undefined) return undefined;
       await ledger.hold;
-      const resultXdr = xdr.TransactionResult.fromJson({ fee_charged: "100", result: { tx_success: [] }, ext: "v0" }).toXdr("base64");
-      const resultMetaXdr = xdr.TransactionMeta.fromJson({ v0: [] }).toXdr("base64");
-      return { jsonrpc: "2.0", result: { status: "SUCCESS", latestLedger: 20_000, latestLedgerCloseTime: String(world.now), oldestLedger: 1, oldestLedgerCloseTime: "1", ledger: 20_000, createdAt: String(world.now), applicationOrder: 1, feeBump: false, envelopeXdr, resultXdr, resultMetaXdr } };
+      return landed(envelopeXdr, world.now);
     }
     if (method !== "simulateTransaction") return undefined;
     if (func === "take") return take(String(params.transaction));
@@ -109,10 +67,7 @@ async function openAsOwner(page: Page, money: Record<string, bigint>): Promise<L
     if (func === "state") return simulated(state(address, shown.get(XLM) ?? 0n, 0));
     return func === "balance" ? units(shown.get(USDC) ?? 0n) : undefined;
   };
-  await page.addInitScript((secret) => {
-    localStorage.setItem("sendrun.test-key", secret);
-    localStorage.setItem("sendrun.account", "test");
-  }, OWNER.secret());
+  await connectOwner(page);
   await page.goto(linkTo(asked));
   return ledger;
 }
