@@ -1,9 +1,9 @@
-import { SendrunError, type Call, type Outcome } from "sendrun";
+import { SendrunError, transactionUrl, type Call, type Outcome } from "sendrun";
 import { Budget } from "./budget.ts";
 import { targetOf, type Attempt, type Chain } from "./chain.ts";
 import { beforeDate, byDue, byWorth, hold, HOUR, later, retry, spendsAll, waitForDate, worthOf } from "./entry.ts";
 import type { Journal } from "./journal.ts";
-import { plain, txLink, units, type Log } from "./log.ts";
+import { plain, units, type Log } from "./log.ts";
 import type { Policy, Shared } from "./policy.ts";
 import { pick, type Paid, type Queue } from "./queue.ts";
 
@@ -183,7 +183,7 @@ export class Trigger {
       return false;
     }
     if (receipt.status === "unknown") {
-      this.#log(`no news of a transaction for ${entry.address}, its state will tell: ${txLink(receipt.hash)}`);
+      this.#log(`no news of a transaction for ${entry.address}, its state will tell: ${transactionUrl(receipt.hash)}`);
       retry(entry, this.#now());
       return false;
     }
@@ -191,7 +191,7 @@ export class Trigger {
 
     if (receipt.status === "done") {
       const what = receipt.outcome === "ran" ? "call made" : "refunded";
-      this.#log(`${what}: ${entry.address}, fee ${units(receipt.fee)} XLM, ${txLink(receipt.hash)}`);
+      this.#log(`${what}: ${entry.address}, fee ${units(receipt.fee)} XLM, ${transactionUrl(receipt.hash)}`);
     }
     await this.#followUp(entry, attempt.outcome, receipt, before);
     return true;
@@ -207,8 +207,8 @@ export class Trigger {
         const raced = (status === "done" && expected === "ran") || entry.worth < before;
         this.#log(
           raced
-            ? `someone else triggered ${entry.address} first, fee ${units(receipt.fee)} XLM: ${txLink(receipt.hash)}`
-            : `failed on the network, to be simulated again: ${entry.address}, fee ${units(receipt.fee)} XLM, ${txLink(receipt.hash)}`,
+            ? `someone else triggered ${entry.address} first, fee ${units(receipt.fee)} XLM: ${transactionUrl(receipt.hash)}`
+            : `failed on the network, to be simulated again: ${entry.address}, fee ${units(receipt.fee)} XLM, ${transactionUrl(receipt.hash)}`,
         );
       }
       if (balance === 0n) return void this.#release(entry);

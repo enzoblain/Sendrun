@@ -1,6 +1,6 @@
 import { Address, Asset, Contract, rpc, StrKey, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
-import { callFromScVal, readOutcome, Sendrun, SendrunError, type Call, type CallState, type Network } from "sendrun";
-import { amountOf, ask, balanceKey, codeOf, parse, parseEntry, readAddress, readBalance, readInstance, readSymbol } from "./answers.ts";
+import { callFromScVal, codeHash, readInstance, readOutcome, readSymbol, relayCodeHash, Sendrun, SendrunError, type Call, type CallState, type Network } from "sendrun";
+import { amountOf, ask, balanceKey, parse, parseEntry, readAddress, readBalance } from "./answers.ts";
 import {
   addressOf,
   targetOf,
@@ -124,7 +124,7 @@ export class StellarChain implements Chain {
       const balance = readBalance(found.get(keys[index * 2 + 1]!.toXdr("base64")));
       const instance = readInstance(found.get(keys[index * 2]!.toXdr("base64")));
       if (!instance) return { balance, foreign: false };
-      if (codeOf(instance) !== relay) return { balance, foreign: true };
+      if (codeHash(instance) !== relay) return { balance, foreign: true };
       // Anyone can deploy the relay's code elsewhere with any call inside.
       const call = this.#readCall(address, instance.storage?.find(({ key }) => readSymbol(key) === "call")?.val);
       return { balance, foreign: false, ...(call && { call }) };
@@ -240,10 +240,10 @@ export class StellarChain implements Chain {
     if (this.#relay) return this.#relay;
     const key = new Contract(this.#network.factory).getFootprint();
     const { entries = [] } = await ask(() => this.#server._getLedgerEntries(key));
-    const code = readInstance(entries[0] && parseEntry(entries[0].xdr))?.storage?.find(({ key: name }) => readSymbol(name) === "code")?.val;
-    if (code?.type !== "scvBytes") throw new SendrunError("NETWORK", `There is no Sendrun factory at ${this.#network.factory} on this network`);
-    this.#relay = Buffer.from(code.bytes.value).toString("hex");
-    return this.#relay;
+    const code = relayCodeHash(readInstance(entries[0] && parseEntry(entries[0].xdr)));
+    if (code === undefined) throw new SendrunError("NETWORK", `There is no Sendrun factory at ${this.#network.factory} on this network`);
+    this.#relay = code;
+    return code;
   }
 }
 

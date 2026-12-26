@@ -16,7 +16,7 @@ export interface Access {
 }
 
 /** Source of read-only simulations: the account whose key is all zeros. */
-const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
+export const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 
 /** What a function that changes nothing returns. */
 export async function view(access: Access, target: string, func: string, args: xdr.ScVal[] = []): Promise<xdr.ScVal> {

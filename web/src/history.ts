@@ -1,5 +1,5 @@
 import { Address, xdr } from "@stellar/stellar-sdk";
-import type { Call } from "sendrun";
+import { readSymbol, type Call } from "sendrun";
 import { server } from "./network.ts";
 
 /** Something that happened at an address, read from the network. */
@@ -30,8 +30,7 @@ export async function readHistory(call: Call, address: string): Promise<Happenin
     limit: 100,
   });
   return events.map(({ topic, txHash, ledgerClosedAt }) => {
-    const [name] = topic;
-    const text = name?.type === "scvSymbol" ? name.sym.toString() : "";
+    const text = readSymbol(topic[0]);
     return { kind: text === "ran" || text === "refunded" ? text : "paid", hash: txHash, at: ledgerClosedAt };
   });
 }

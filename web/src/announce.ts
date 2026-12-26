@@ -1,8 +1,8 @@
-import type { Call } from "sendrun";
+import { transactionUrl, type Call } from "sendrun";
 import { account, sign } from "./account.ts";
 import { openAccount } from "./account-view.ts";
 import { fill, outside } from "./dom.ts";
-import { sendrun, transactionUrl } from "./network.ts";
+import { sendrun } from "./network.ts";
 import { notice, showError, slowSteps, WALLET } from "./notice.ts";
 import { send } from "./send.ts";
 import { saveCall, savedCall } from "./store.ts";

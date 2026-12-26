@@ -19,6 +19,7 @@ export function readAddress(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvAddress" ? Address.fromScVal(value).toString() : undefined;
 }
 
+/** The text of a symbol, or undefined for any other value. */
 export function readSymbol(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvSymbol" ? value.sym.toString() : undefined;
 }

@@ -59,18 +59,6 @@ export function readBalance(entry: xdr.LedgerEntryData | undefined): bigint {
   return typeof amount === "bigint" ? amount : 0n;
 }
 
-/** A contract itself, or undefined if the entry is missing or something else. */
-export function readInstance(entry: xdr.LedgerEntryData | undefined): xdr.ScContractInstance | undefined {
-  return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
-}
-
-/** Hash of the code, or undefined for a contract without any, such as that of a classic asset. */
-export const codeOf = ({ executable }: xdr.ScContractInstance): string | undefined =>
-  executable.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
-
-/** The text of a symbol, or undefined for any other value. */
-export const readSymbol = (value: xdr.ScVal | undefined): string | undefined => (value?.type === "scvSymbol" ? value.sym.toString() : undefined);
-
 /** The address in a value, or undefined if there is none that can be read. */
 export function readAddress(value: xdr.ScVal | undefined): string | undefined {
   try {

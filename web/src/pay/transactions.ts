@@ -1,8 +1,8 @@
 import type { Transaction } from "@stellar/stellar-sdk";
+import { transactionUrl } from "sendrun";
 import { account, sign } from "../account.ts";
 import { openAccount } from "../account-view.ts";
 import { actionButton, fill, h, outside } from "../dom.ts";
-import { transactionUrl } from "../network.ts";
 import { notice, showError, slowSteps, WALLET } from "../notice.ts";
 import { lookUp, send, sentOf, type Sent } from "../send.ts";
 import { readSent, saveSent } from "../store.ts";
