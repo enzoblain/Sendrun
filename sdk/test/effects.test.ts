@@ -67,6 +67,7 @@ test("the payer is found wherever a contract writes it", () => {
   assert.deepEqual(read(xdr.ScVal.scvVec([symbol("Balance"), address(payer)]), amount(5n)), own);
   assert.deepEqual(read(symbol("Order"), map({ id: amount(1n), owner: address(payer) })), own);
   assert.deepEqual(read(symbol("Owners"), xdr.ScVal.scvVec([address(shop), address(payer)])), own);
+  assert.deepEqual(read(symbol("LastOrders"), xdr.ScVal.scvVec([map({ owner: address(payer) })])), own);
   assert.deepEqual(read(symbol("Shares"), xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: address(payer), val: amount(1n) })])), own);
   // Alone under a key that says it is a mere trace, or beside other values.
   assert.deepEqual(read(symbol("LastPayer"), address(payer)), { credited: [], recorded: [`LastPayer in ${target}`] });
