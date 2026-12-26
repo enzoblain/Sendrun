@@ -1,0 +1,64 @@
+/* Small screens. Last, to win over the rules it changes. */
+
+@media (max-width: 767.98px) {
+  .top-inner,
+  main,
+  .bottom p {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  main {
+    padding-top: 24px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .rows li {
+    padding-bottom: 8px;
+  }
+
+  .panel.rows li {
+    padding: 4px 16px 8px;
+  }
+
+  .actions > button,
+  .actions > .button {
+    flex: 1 1 100%;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .facts dd {
+    margin-bottom: 8px;
+  }
+
+  /* Each argument becomes a block: name and type, then its value. */
+  thead {
+    display: none;
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tbody th,
+  tbody td {
+    padding: 0;
+    border: 0;
+  }
+
+  tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+}
