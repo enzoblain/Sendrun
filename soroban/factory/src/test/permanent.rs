@@ -1,4 +1,4 @@
-//! Permanent addresses, which run again for each payment.
+//! Permanent addresses, which can run again whenever their balance reaches the amount.
 use super::*;
 
 #[test]

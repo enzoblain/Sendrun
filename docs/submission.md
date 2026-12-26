@@ -1,14 +1,6 @@
 # Submission
 
-Texts to paste in the DoraHacks form, and the script of the video. Facts are the ones of the [README](../README.md), checked on 2026-12-25.
-
-## To fill in by hand
-
-- [ ] **DoraHacks account**: one account for all entries of the owner.
-- [ ] **Video link**: optional for this hackathon. Leave the field empty if there is none.
-- [ ] **Contact fields** of the form: not written here on purpose.
-- [ ] **Real wallet extension**: play [these steps](web.md#by-hand-with-the-real-extension). If it works, remove the matching limit here and in the README; if not, leave it.
-- [ ] Optional, on GitHub: set the website of the repository to the live link, and replace its description with the pitch below. The current one, "and the call runs", sounds automatic.
+Texts to paste in the DoraHacks form, and the script of the video. Facts are the ones of the [README](../README.md), which gives the date of each check.
 
 ## Texts to paste
 
@@ -26,11 +18,13 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Description**
 
-> An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract from the Send screen of a wallet. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. If that server is down, the client has paid and the contract does not know.
+> An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract, from any wallet that can send to a contract address. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. If that server is down, the client has paid and the contract does not know.
 >
 > With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 >
-> Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen that accepts contract addresses.
+> Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a wallet that accepts contract addresses. None was tried with this version.
+>
+> Muxed addresses label a payment. A Sendrun address makes the call, once someone triggers it.
 >
 > The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
 >
@@ -39,11 +33,11 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Problem**
 
-> On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So someone has to tell the contract what was paid. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it.
+> For a team whose contract takes payments, when the payer only sends money and is not connected to the team's app. On Stellar, sending tokens to a contract does not run it. Muxed contract addresses let a transfer carry an invoice number, but only in an event, which contracts cannot read. So a contract that was not written for payment proofs has to trust whoever reports the payment. We read the code of sixteen entries of this hackathon that credit plain transfers: in each, only keys chosen in advance by the project or the merchant can do it. We have no users yet, and found no public request for Sendrun itself.
 
 **Solution**
 
-> The address is a hash of the whole call: contract, function, arguments, amount, date and refund address. The money can only make that call or be refunded, so whoever triggers it needs no trust. The SDK simulates the call with a payment first, and refuses the targets it sees would fail or lose the money.
+> The address is a hash of the whole call: contract, function, arguments, amount, date and refund address. The money can only make that call or be refunded, so whoever triggers it cannot redirect the money, only choose the moment. The SDK simulates the call with a payment first, and refuses the targets it sees would fail or lose the money.
 
 **What to look at**
 
@@ -74,7 +68,7 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. Signing with the real wallet extension has not been tested with this version.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. Signing and sending with the real wallet extension have not been tested with this version.
 
 ## Video script, two minutes
 
@@ -82,7 +76,7 @@ Record the browser at 1280 x 720, with a new private window so that no personal 
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | the live page | "Take a small shop with an invoice contract. A client sends 25 XLM from their wallet. The money arrives, but the invoice stays open until the shop's server reports it. If it is down, the contract does not know. Sendrun gives the call its own address." |
+| 0:00 | the live page | "Take a small shop with an invoice contract. A client sends 25 XLM to it. The money arrives, but the invoice stays open until the shop's server reports it. If it is down, the contract does not know. Sendrun gives the call its own address." |
 | 0:15 | click **Try it with a test account**; wait for "Accepted" | "I choose a call: pay this invoice, five XLM. The page simulates it with a payment, and accepts it. The address is a hash of the whole call." |
 | 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, and until when. The refund already comes to this account. With a merchant's link, the page asks for the payer's address first." |
 | 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
