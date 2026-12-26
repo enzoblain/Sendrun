@@ -1,0 +1,6 @@
+# The version that built the deployed contracts: another one makes other bytes.
+[toolchain]
+channel = "1.97.1"
+targets = ["wasm32v1-none"]
+components = ["clippy", "rustfmt"]
+profile = "minimal"
