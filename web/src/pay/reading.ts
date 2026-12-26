@@ -166,7 +166,7 @@ export class Reading {
     this.#tracing--;
     const cut = history?.cut ?? (this.historyCut || !this.call.once);
     const known = new Set(this.historyCut ? [] : this.history.map(({ kind, hash }) => kind + hash));
-    const news = cut ? !this.historyCut : history!.happenings.some(({ kind, hash }) => kind !== "refunded" && hash !== this.ranHere && !known.has(kind + hash));
+    const news = cut ? !this.historyCut : (history?.happenings.some(({ kind, hash }) => kind !== "refunded" && hash !== this.ranHere && !known.has(kind + hash)) ?? false);
     if (history) this.history = history.happenings;
     this.historyCut = cut;
     this.#historyFailed = cut && (history?.failed ?? true);

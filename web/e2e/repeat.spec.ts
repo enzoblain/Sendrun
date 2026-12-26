@@ -10,8 +10,8 @@ import { RECORDING, World } from "./world.ts";
 
 test.skip(RECORDING, "these tests invent answers");
 
-/** A permanent address of 25 XLM, and what the server knows of it. */
-interface Permanent {
+/** An address of 25 XLM, and what the server knows of it. */
+interface Address {
   balance: bigint;
   events: object[];
   /** Requests for events answered before the server fails. */
@@ -23,11 +23,11 @@ interface Permanent {
 
 const paidAndUsed = (name: string): object[] => [happened("transfer", `${name}0`.repeat(32)), happened("ran", `${name}1`.repeat(32))];
 
-/** Opens it as the account that pays and is refunded. */
-async function openPermanent(page: Page, known: Partial<Permanent> = {}): Promise<Permanent> {
-  const asked = call({ token: XLM, once: false, refund: OWNER.publicKey() });
+/** Opens it, permanent unless said otherwise, as the account that pays and is refunded. */
+async function openAddress(page: Page, known: Partial<Address> = {}, once = false): Promise<Address> {
+  const asked = call({ token: XLM, once, refund: OWNER.publicKey() });
   const address = deriveAddress(asked, TESTNET);
-  const it: Permanent = { balance: 0n, events: [], answers: Infinity, asked: 0, sent: 0, ...known };
+  const it: Address = { balance: 0n, events: [], answers: Infinity, asked: 0, sent: 0, ...known };
   const envelopes = new Map<string, string>();
   const world = new World("invoice-xlm");
   await world.attach(page, { answers: false });
@@ -60,7 +60,7 @@ const accept = (page: Page) => page.getByRole("button", { name: "Show the addres
 
 test("a history that cannot be read is not taken for an address never paid, until it can", async ({ page }) => {
   test.slow();
-  const it = await openPermanent(page, { events: paidAndUsed("a"), answers: 0 });
+  const it = await openAddress(page, { events: paidAndUsed("a"), answers: 0 });
   await expect(unread(page)).toBeVisible();
   await expect(page.getByRole("link", { name: "View the address in the explorer" })).toBeVisible();
   await expect(again(page)).toBeVisible({ timeout: 20_000 });
@@ -83,7 +83,7 @@ test("a history that cannot be read is not taken for an address never paid, unti
 });
 
 test("too many events are not asked for again and again", async ({ page }) => {
-  const it = await openPermanent(page, { events: Array.from({ length: 3_000 }, () => paidAndUsed("a")).flat() });
+  const it = await openAddress(page, { events: Array.from({ length: 3_000 }, () => paidAndUsed("a")).flat() });
   await expect(unread(page)).toBeVisible();
   await page.waitForTimeout(11_000);
   expect(it.asked).toBe(6);
@@ -91,7 +91,7 @@ test("too many events are not asked for again and again", async ({ page }) => {
 
 test("an address paid and used between two readings is not paid again by mistake", async ({ page }) => {
   test.slow();
-  const it = await openPermanent(page);
+  const it = await openAddress(page);
   await accept(page);
   // Another tab pays, then triggers: the balance is the same as before.
   it.events = paidAndUsed("a");
@@ -115,7 +115,7 @@ test("an address paid and used between two readings is not paid again by mistake
 
 test("a history that fails just before the payment takes one more click, not more", async ({ page }) => {
   test.slow();
-  const it = await openPermanent(page);
+  const it = await openAddress(page);
   await accept(page);
   it.answers = 0;
   await payButton(page).click();
@@ -126,4 +126,16 @@ test("a history that fails just before the payment takes one more click, not mor
   await payButton(page).click();
   await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
   expect(it.sent).toBe(1);
+});
+
+test("a one-time address works without its history", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  const it = await openAddress(page, { answers: 0 }, true);
+  await accept(page);
+  await expect(payButton(page)).toBeVisible();
+  await expect(unread(page)).toHaveCount(0);
+  await page.waitForTimeout(6_000);
+  expect(it.asked).toBe(1);
+  expect(errors).toEqual([]);
 });
