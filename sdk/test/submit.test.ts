@@ -15,7 +15,7 @@ function calling(func: string) {
 /** No answer to a send, which the network may have received all the same. */
 const SILENCE = "silence";
 
-/** A server that takes a transaction after these answers, then gives its result. */
+/** A server that takes a transaction after these answers, then gives its result, or fails to. */
 function answering(t: TestContext, taken: readonly string[], result: object) {
   // Its real waits are of two seconds.
   t.mock.method(globalThis, "setTimeout", (next: () => void) => setImmediate(next));
@@ -29,6 +29,7 @@ function answering(t: TestContext, taken: readonly string[], result: object) {
     },
     pollTransaction: async (hash: string) => {
       asked.push(hash);
+      if (result instanceof Error) throw result;
       return result;
     },
   };
@@ -85,7 +86,16 @@ test("a refusal after a silence is not believed: the transaction may have landed
   assert.deepEqual(await answering(t, ["TRY_AGAIN_LATER", SILENCE, "ERROR"], landed).sendrun.submit(transaction), { hash, outcome: "ran" });
 });
 
-test("a server that never answers a send is not taken for a refusal", async (t) => {
-  const { transaction } = calling("run");
-  await assert.rejects(answering(t, [SILENCE], { status: "SUCCESS" }).sendrun.submit(transaction), { code: "NETWORK" });
+test("a server that never answers a send leaves the result unknown, with the hash", async (t) => {
+  const { transaction, hash } = calling("run");
+  const silent = answering(t, [SILENCE], { status: "SUCCESS" });
+  await assert.rejects(silent.sendrun.submit(transaction), { code: "TRANSACTION_PENDING", hash });
+  assert.deepEqual(silent.asked, ["send", "send", "send"]);
+});
+
+test("a result that cannot be looked up is unknown, with the hash", async (t) => {
+  const { transaction, hash } = calling("run");
+  const { asked, sendrun } = answering(t, ["PENDING"], new Error("timeout"));
+  await assert.rejects(sendrun.submit(transaction), { code: "TRANSACTION_PENDING", hash });
+  assert.deepEqual(asked, ["send", hash, hash, hash]);
 });

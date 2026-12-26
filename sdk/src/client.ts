@@ -268,9 +268,11 @@ export class Sendrun {
    *
    * For a `run`, success only means that the money moved: read `outcome`.
    *
-   * @throws SendrunError `TRANSACTION_FAILED` if it was refused or failed: it
-   * moved nothing. `TRANSACTION_PENDING` or `NETWORK` if it may have landed, or
-   * still can: look its hash up before sending another
+   * @throws SendrunError `TRANSACTION_FAILED` if it was refused, or failed and
+   * only paid its fee. `TRANSACTION_PENDING` if it may have landed, or still
+   * can: look its hash up before sending anything, even the same transaction,
+   * whose refusal would then prove nothing. `NETWORK` if a `run` landed but its
+   * outcome cannot be read
    */
   async submit(transaction: Transaction): Promise<{ readonly hash: string; readonly outcome?: Outcome }> {
     return submit(this.#access, transaction);
