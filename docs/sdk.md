@@ -177,6 +177,6 @@ With `ALL`, a second amount is simulated to find which values follow the amount 
 
 ## Tests
 
-`npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build`.
+`npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build --locked`.
 
 `npm run samples` deploys the sample contract of the [web app](web.md) and of the [demo](demo.md). How to keep contracts from being archived: [testnet.md](testnet.md#lifetimes).
