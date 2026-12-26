@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { deriveAddress, TESTNET } from "sendrun";
 import { SAMPLE_CONTRACT } from "../src/samples.ts";
-import { call, linkTo, openCall, openFailing, simulated, state, units, XLM } from "./invented.ts";
+import { call, linkTo, ONLY_CONTRACT, openCall, openFailing, simulated, state, units, XLM } from "./invented.ts";
 import { checkPage } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
@@ -84,7 +84,7 @@ test("a call that was made is shown with its details, and not as a proof of paym
   await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 }, { status: 2 });
   await page.getByRole("button", { name: "Copy the link of this page" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
-  await expect(page.getByText("For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours.")).toBeVisible();
+  await expect(page.getByText(ONLY_CONTRACT)).toBeVisible();
   await expect(page.getByText("Money sent to the address can only be used for this call")).toBeVisible();
   // This server gives no history, as after 14 hours.
   await expect(page.getByRole("button", { name: "Copy the transaction link" })).toHaveCount(0);

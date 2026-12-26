@@ -9,6 +9,9 @@ export const ACCOUNT = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H
 export const TOKEN = StrKey.encodeContract(new Uint8Array(32).fill(9));
 export const XLM = TESTNET.tokens.XLM.address;
 
+/** What the page says next to the traces of a call: they prove no payment. */
+export const ONLY_CONTRACT = "For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours.";
+
 export const state = (at: string, balance: bigint, status: number): string =>
   nativeToScVal({ at: Address.fromString(at), balance, status }, { type: { at: ["symbol", "address"], balance: ["symbol", "i128"], status: ["symbol", "u32"] } }).toXdr("base64");
 export const simulated = (value: string): Answer => ({ jsonrpc: "2.0", result: { latestLedger: 1, transactionData: "", minResourceFee: "1", events: [], results: [{ auth: [], xdr: value }] } });

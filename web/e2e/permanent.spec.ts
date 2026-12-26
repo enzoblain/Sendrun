@@ -1,7 +1,7 @@
 /** A permanent address looks the same before a payment and after its call. */
 import { expect, test } from "@playwright/test";
 import { deriveAddress, TESTNET } from "sendrun";
-import { ACCOUNT, call, expiredAt, happened, HEALTHY, linkTo, openCall, openFailing, rememberPayment, showAddress, simulated, state, units, XLM } from "./invented.ts";
+import { ACCOUNT, call, expiredAt, happened, HEALTHY, linkTo, ONLY_CONTRACT, openCall, openFailing, rememberPayment, showAddress, simulated, state, units, XLM } from "./invented.ts";
 import { checkPage } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
@@ -159,7 +159,7 @@ test("the page of a permanent address is not offered as a trace, nor said to be 
   await openFailing(page, asked, { events: [happened("ran", "bb".repeat(32))] });
   await page.getByRole("button", { name: "Copy the transaction link" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`/tx/${"bb".repeat(32)}$`));
-  await expect(page.getByText("For the merchant: only your contract tells if you were paid. Compare the contract, the invoice and the amount with yours.")).toBeVisible();
+  await expect(page.getByText(ONLY_CONTRACT)).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy the link of this page" })).toHaveCount(0);
 
   const later = await page.context().newPage();

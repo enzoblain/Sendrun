@@ -91,12 +91,12 @@ jobs:
             esac
             lines=$(wc -l < "$file")
             [ "$lines" -le "$max" ] && continue
-            if [ -f .github/large-files.txt ] && sed 's/[[:space:]]*#.*//' .github/large-files.txt | grep -Fxq -- "$file"; then
+            if [ -f .github/large-files.txt ] && sed 's/[[:space:]][[:space:]]*#.*//' .github/large-files.txt | grep -Fxq -- "$file"; then
               continue
             fi
             echo "::error file=$file::$file has $lines lines (limit $max). Split it by responsibility."
             failed=1
-          done < <(git ls-files -z -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.vue' '*.svelte' '*.css' '*.scss' '*.rs' '*.py' '*.go' '*.swift' '*.ml' '*.sol' '*.sh')
+          done < <(git ls-files -z -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.mts' '*.cts' '*.html' '*.vue' '*.svelte' '*.css' '*.scss' '*.rs' '*.py' '*.go' '*.swift' '*.ml' '*.sol' '*.sh' '.githooks/*')
           exit "$failed"
 
   # Smart contracts. The factory's tests load the built relay, so the build
