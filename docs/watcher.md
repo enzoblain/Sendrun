@@ -61,7 +61,7 @@ Public servers keep events for about **seven days**. A file of known calls (`--c
 | paid more than 7 days ago, watcher restarted since | triggered, or refunded after the date | not found, not reported |
 | second payment to an address already used | refunded | refunded if paid less than 7 days ago |
 
-What stays impossible: finding a call that is in no event, no relay and no file. The address is a hash and does not give it back, so **the money stays there** until someone provides the exact call. This is why the payment link carries it.
+What stays impossible: finding a call that is in no event, no relay and no file. **The money stays there** until someone provides the exact call ([why](sdk.md#save-the-call-before-showing-the-address)).
 
 ## Limits against floods and drains
 
@@ -90,7 +90,6 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 - **An attacker with money can use up the budget**, by moving at least ten times the fee through targets of their own, or by paying real invoices of a shop. A call can also pass the simulation and fail on the chain: it moves nothing, so the money only has to be there, not to be spent. The daily total is the most that can be lost. During that time addresses wait, and anyone else can trigger them.
 - **Thousands of addresses really paid** at least 1 XLM each delay new ones by the time needed to simulate them, a few minutes per thousand. The best paid go first.
 - **Payments worth less than 1 XLM**, or whose fee is out of proportion, are left to others, refunds included.
-- **Announcing after paying** works, but once the watcher has stopped looking for the call, after about five minutes, it can take six hours to be found.
 - **A server that is behind.** Events are read again when the server does not have the last ledger yet, but balances are not checked that way: a payment it does not see yet looks empty, and the address is only looked at again after a new payment, a restart, or an hour later if its call was given.
 - **Only classic assets**: the balance of any other token is not read.
 - After a crash between sending and landing, the same address can be tried twice. Only the fee is lost: the contract runs a one-time call once.

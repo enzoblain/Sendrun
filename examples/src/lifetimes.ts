@@ -76,9 +76,7 @@ async function collect(): Promise<void> {
 
 /** Hash of the relay's code, which the factory keeps in its instance. */
 async function relayCode(): Promise<string> {
-  const { entries } = await net.ask("reading the factory", () => net.server.getLedgerEntries(new Contract(TESTNET.factory).getFootprint()));
-  const data = entries[0]?.val;
-  const instance = data?.type === "contractData" && data.contractData.val.type === "scvContractInstance" ? data.contractData.val.instance : undefined;
+  const instance = await net.instanceOf(TESTNET.factory, "reading the factory");
   const code = instance?.storage?.find(({ key }) => key.type === "scvSymbol" && key.sym.toString() === "code")?.val;
   if (code?.type !== "scvBytes") throw new Error(`Sendrun's factory, ${TESTNET.factory}, is not on testnet: it may have been reset, see docs/testnet.md`);
   return Buffer.from(code.bytes.value).toString("hex");

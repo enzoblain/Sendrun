@@ -88,7 +88,7 @@ To pay the contract of another team instead, open this [payment link](https://en
 
 You can also start from the form: choose "My own contract", the contract above, the function `pay_muxed`, and for `to_muxed` "Another value", `WC6QNCFMTSBRP7MANJ6YBEHHHWWYKBMBCI5BYRPDC27E3NAF2LOAKAAAAAAAAAMGYMKSC`: this is the contract with the number 100035. Played on 2026-12-25: [payment](https://stellar.expert/explorer/testnet/tx/4a20adc9cb678a419bf02a72ef408f615f72348de8c776139f0c1116a3fc5827), [call](https://stellar.expert/explorer/testnet/tx/6da00ee3c7df9338f17a2c7fe38d86d15fb107c2b6dca281cbb28207e4284bdd).
 
-[`examples/calls.txt`](../examples/calls.txt) holds the same links, for the [watcher](watcher.md). It needs the secret key of a funded testnet account in `WATCHER_SECRET_KEY`, in the environment or in `.env` ([how](watcher.md#run-it)):
+[`examples/calls.txt`](../examples/calls.txt) holds the same links, for the [watcher](watcher.md). It needs `WATCHER_SECRET_KEY`, the key of a funded testnet account ([how](watcher.md#run-it)):
 
 ```bash
 cd watcher

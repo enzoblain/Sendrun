@@ -151,7 +151,7 @@ When a `run` fails, build it again instead of sending the same one. A successful
 
 Before returning a transaction, the SDK compares what signing it would authorize with what it is for: nothing for `buildRun` and `buildAnnounce`, that transfer alone for `buildPayment`, the two levels of `take` for `buildTake`. Anything else, such as the transfer of another token hidden inside a hostile one, throws `UNEXPECTED_AUTHORIZATION`.
 
-Without the network: `deriveAddress`, `findInvalid`, `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `formatAmount`, `parseAmount`.
+Without the network: `deriveAddress`, `findInvalid`, `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `readOutcome` (the value returned by a `run`), `formatAmount`, `parseAmount`. `USDC_ISSUER` is the account that issues the test USDC, for a trustline.
 
 ## How a target is checked
 

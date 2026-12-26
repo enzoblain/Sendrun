@@ -3,16 +3,15 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Asset, Operation, type Keypair } from "@stellar/stellar-sdk";
-import { callToLink, encodeCall, formatAmount, parseAmount, SendrunError, TESTNET, type Call, type KnownToken, type Outcome, type PreparedCall } from "sendrun";
+import { callToLink, encodeCall, formatAmount, parseAmount, readOutcome, SendrunError, TESTNET, USDC_ISSUER, type Call, type KnownToken, type Outcome, type PreparedCall } from "sendrun";
 import { firstUsable, soon, Unusable, type Case, type Log, type Story } from "./report.ts";
 import type { Example } from "./showcase.ts";
 import { inlet, orbitpay, sample, type Bill, type Desk } from "./targets.ts";
-import { outcomeOf, Testnet, type Landed } from "./testnet.ts";
+import { Testnet, type Landed } from "./testnet.ts";
 
 const WATCHER = fileURLToPath(new URL("../../watcher/src/main.ts", import.meta.url));
-const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 /** Where a payment link opens. */
-export const PAGE = "https://enzoblain.github.io/Sendrun/";
+const PAGE = "https://enzoblain.github.io/Sendrun/";
 const { XLM, USDC } = TESTNET.tokens;
 const HOUR = 3_600n;
 const DAY = 24n * HOUR;
@@ -172,7 +171,7 @@ class Kit {
   /** Triggers the address with a key that has nothing to do with the sale. */
   async trigger(story: Story, stranger: Keypair, { call }: Sale, expected: Outcome): Promise<Landed> {
     const landed = await this.#net.send(stranger, "triggering an address", () => this.#buildRun(call, stranger.publicKey()));
-    const outcome = outcomeOf(landed);
+    const outcome = readOutcome(landed.value);
     check(outcome === expected, `the address answered "${outcome}" instead of "${expected}"`);
     story.tell(expected === "ran" ? "a stranger's account triggered the address: the call ran" : "a stranger's account triggered the address: everything went back to the payer", landed.hash);
     return landed;
@@ -206,7 +205,7 @@ class Kit {
     const hash = output.split("\n").find((line) => line.includes(sale.address) && line.includes("/tx/"))?.match(/\/tx\/([0-9a-f]{64})/)?.[1];
     check(code === 0 && hash !== undefined, `the watcher ended with code ${code}: ${output.trim().split("\n").slice(-3).join(" / ")}`);
     const landed = await this.#net.find(hash!);
-    check(outcomeOf(landed) === "ran", "the transaction of the watcher did not make the call");
+    check(readOutcome(landed.value) === "ran", "the transaction of the watcher did not make the call");
     story.tell("the watcher, with its own account and default limits, triggered the address: the call ran", hash);
     return landed;
   }

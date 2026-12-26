@@ -1,7 +1,7 @@
 /** Testnet as the demo needs it: throwaway accounts, and servers that can fail. */
 import { setTimeout as sleep } from "node:timers/promises";
 import { Account, Address, Contract, Keypair, Operation, rpc, scValToNative, StrKey, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
-import { Sendrun, SendrunError, TESTNET, type ContractInterface, type Outcome } from "sendrun";
+import { Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
 import { Unusable, type Log } from "./report.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL || TESTNET.rpcUrl;
@@ -14,7 +14,7 @@ const FEE = 100_000n;
 /** Source of read-only simulations: the account whose key is all zeros. */
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 
-export const hostOf = (url: string): string => new URL(url).host;
+const hostOf = (url: string): string => new URL(url).host;
 
 /** Whether a server is at fault, rather than a contract or this program. */
 export function isServerFault(error: unknown): boolean {
@@ -184,13 +184,17 @@ export class Testnet {
     return simulation;
   }
 
+  /** What the network keeps of a contract itself: its code and its settings. */
+  async instanceOf(target: string, doing = "reading a contract"): Promise<xdr.ScContractInstance | undefined> {
+    const { entries } = await this.ask(doing, () => this.server.getLedgerEntries(new Contract(target).getFootprint()));
+    const entry = entries[0]?.val;
+    return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
+  }
+
   /** SHA-256 of the code of a contract. */
   async codeOf(target: string): Promise<string | undefined> {
-    const { entries } = await this.ask("reading a contract", () => this.server.getLedgerEntries(new Contract(target).getFootprint()));
-    const entry = entries[0]?.val;
-    const value = entry?.type === "contractData" ? entry.contractData.val : undefined;
-    if (value?.type !== "scvContractInstance" || value.instance.executable.type !== "contractExecutableWasm") return undefined;
-    return Buffer.from(value.instance.executable.wasmHash.value).toString("hex");
+    const executable = (await this.instanceOf(target))?.executable;
+    return executable?.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
   }
 
   /**
@@ -268,11 +272,6 @@ export class Testnet {
 function landedOf(hash: string, found: rpc.Api.GetSuccessfulTransactionResponse): Landed {
   const events = found.events.contractEventsXdr.flat();
   return { hash, ...(found.returnValue && { value: found.returnValue }), moved: (from, to) => movedIn(events, from, to) };
-}
-
-/** Reads the outcome that the factory's `run` returned. */
-export function outcomeOf({ value }: Landed): Outcome | undefined {
-  return value?.type === "scvU32" ? ([undefined, "ran", "refunded"] as const)[value.u32] : undefined;
 }
 
 const firstLine = (text: string): string => text.split("\n", 1)[0]!.slice(0, 160);

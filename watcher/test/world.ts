@@ -8,6 +8,7 @@ import { Watcher, type WatcherOptions } from "../src/watcher.ts";
 export const XLM = TESTNET.tokens.XLM.address;
 export const USDC = TESTNET.tokens.USDC.address;
 export const UNIT = 10_000_000n;
+export const MINUTE = 60_000;
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 /** Seven days of ledgers, like the public server. */
@@ -226,7 +227,7 @@ export class World implements Chain, Clock {
   }
 }
 
-export const POLICY: Policy = {
+const POLICY: Policy = {
   tokens: new Map([
     [XLM, 1],
     [USDC, 2],
@@ -254,7 +255,18 @@ export async function runFor(world: World, watcher: Watcher, ms: number): Promis
     await sleep(Math.min(wait, Math.max(0, end - world.time)));
     if (world.time >= end) watcher.stop();
   };
-  const work = watcher.run();
-  await work;
+  await watcher.run();
   world.sleep = sleep;
 }
+
+/** A watcher that was stopped cannot start again: this one is new each time. */
+export const work = async (world: World, ms: number, options?: Parameters<typeof watch>[1]) => {
+  const { watcher, lines } = watch(world, options);
+  await runFor(world, watcher, ms);
+  return { watcher, lines };
+};
+
+/** Lets a watcher work until some time has passed, without stopping it. */
+export const keep = async (world: World, watcher: Watcher, ms: number) => {
+  for (const end = world.time + ms; world.time < end; ) if (!(await watcher.round())) await world.sleep(5_000);
+};

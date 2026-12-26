@@ -27,7 +27,7 @@ export interface Network {
 }
 
 const passphrase = Networks.TESTNET;
-/** Circle, for its test USDC. */
+/** Account of Circle that issues the test USDC, for a trustline. */
 export const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
 /** Stellar testnet, with Circle's test USDC. */

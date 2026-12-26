@@ -23,5 +23,6 @@ export { SendrunError } from "./errors.ts";
 export type { Finding, RefusalCode, RunErrorCode, SendrunErrorCode, UncheckedCode, WarningCode } from "./errors.ts";
 export { ALL, ContractInterface, PAYER } from "./interface.ts";
 export type { ContractFunction, FunctionInput } from "./interface.ts";
-export { TESTNET } from "./network.ts";
+export { TESTNET, USDC_ISSUER } from "./network.ts";
 export type { KnownToken, Network } from "./network.ts";
+export { readOutcome } from "./requests.ts";
