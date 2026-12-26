@@ -4,7 +4,7 @@ import { account, sign } from "../account.ts";
 import { openAccount } from "../account-view.ts";
 import { actionButton, fill, h, outside } from "../dom.ts";
 import { notice, showError, slowSteps, WALLET } from "../notice.ts";
-import { lookUp, send, sentOf, type Sent } from "../send.ts";
+import { buildFrom, lookUp, send, sentOf, type Sent } from "../send.ts";
 import { readSent, saveSent } from "../store.ts";
 import { ResultUnknown } from "../text.ts";
 import type { Reading } from "./reading.ts";
@@ -93,7 +93,7 @@ export class Transactions {
     const { say, stop } = slowSteps(message, tell);
     try {
       say("Preparing…");
-      const { transaction } = await build(me.address);
+      const { transaction } = await buildFrom(me.address, build);
       say(me.kind === "wallet" ? WALLET : "Signing…");
       const signed = await sign(transaction, me.address);
       const sent = sentOf(signed);
@@ -170,7 +170,11 @@ export class Transactions {
       if (!pending.landed) this.pending = { ...pending, landed: true };
       await this.#settle(reached, 2);
       // Not for ever: money that landed can have been used or taken back since.
-      if (this.pending && Date.now() / 1_000 > sent.expires) this.forget(notice("info", `Your ${kind === "pay" ? "payment" : "transaction"} was made`, "If the address does not show it, look at the transaction before you send another one.", link));
+      const expired = Date.now() / 1_000 > sent.expires;
+      if (this.pending && expired) {
+        const what = kind === "pay" ? "payment" : "transaction";
+        this.forget(notice("info", `Your ${what} was made`, "If the address does not show it, look at the transaction before you send another one.", link));
+      }
     } else if (result === "failed") {
       this.forget(notice("bad", "The transaction failed", "Nothing moved except a small fee. You can try again.", link));
     } else if (result === "never") {

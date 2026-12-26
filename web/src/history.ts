@@ -1,5 +1,5 @@
-import { Address, xdr, type rpc } from "@stellar/stellar-sdk";
-import { readSymbol, type Call } from "sendrun";
+import type { rpc } from "@stellar/stellar-sdk";
+import { addressTopic, readSymbol, symbolTopic, type Call } from "sendrun";
 import { server } from "./network.ts";
 
 /** Something that happened at an address, read from the network. */
@@ -29,7 +29,6 @@ const FIRST_PAGE = 100;
 const NEXT_PAGE = 1_000;
 /** Pages read after the first one: 5,100 events in all, about 3 MB. */
 const MOST_PAGES = 5;
-const symbol = (name: string): string => xdr.ScVal.scvSymbol(name).toXdr("base64");
 
 /**
  * Recent payments, runs and refunds of an address. Older ones are only in the
@@ -42,10 +41,10 @@ const symbol = (name: string): string => xdr.ScVal.scvSymbol(name).toXdr("base64
  */
 export async function readHistory(call: Call, address: string): Promise<History> {
   const { latestLedger } = await server.getHealth();
-  const to = new Address(address).toScVal().toXdr("base64");
+  const to = addressTopic(address);
   const filters: rpc.Api.EventFilter[] = [
-    { type: "contract", contractIds: [address], topics: [[symbol("ran")], [symbol("refunded"), "*", "*"]] },
-    { type: "contract", contractIds: [call.token], topics: [[symbol("transfer"), "*", to, "*"], [symbol("transfer"), "*", to]] },
+    { type: "contract", contractIds: [address], topics: [[symbolTopic("ran")], [symbolTopic("refunded"), "*", "*"]] },
+    { type: "contract", contractIds: [call.token], topics: [[symbolTopic("transfer"), "*", to, "*"], [symbolTopic("transfer"), "*", to]] },
   ];
   let page = await server.getEvents({ startLedger: latestLedger - SPAN, filters, limit: FIRST_PAGE });
   const events = [...page.events];

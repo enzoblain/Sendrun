@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { contract, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
+  addressTopic,
   callFromLink,
   callFromScVal,
   callToLink,
@@ -18,6 +19,7 @@ import {
   randomSalt,
   readOutcome,
   saltFromReference,
+  symbolTopic,
   type Arg,
   type Call,
 } from "../src/index.ts";
@@ -246,6 +248,13 @@ test("text chosen by a stranger cannot disguise itself", () => {
   assert.equal(valueText(nativeToScVal("a\u202eb\u200b\n", { type: "string" })), '"a\\u{202e}b\\u{200b}\\u{a}"');
   assert.equal(valueText(xdr.ScVal.scvBytes(new Uint8Array([171, 205]))), "0xabcd");
   assert.equal(valueText(nativeToScVal(Keypair.master("x").publicKey(), { type: "address" })).length, 56);
+});
+
+test("event filters take the exact value of a symbol and of an address", () => {
+  const account = Keypair.master("x").publicKey();
+  assert.deepEqual(xdr.ScVal.fromXdr(symbolTopic("transfer"), "base64"), xdr.ScVal.scvSymbol("transfer"));
+  assert.deepEqual(xdr.ScVal.fromXdr(addressTopic(account), "base64"), nativeToScVal(account, { type: "address" }));
+  assert.throws(() => addressTopic("G"));
 });
 
 test("an outcome is only read from a value that the factory gives", () => {

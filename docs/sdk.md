@@ -134,7 +134,7 @@ These throw a `SendrunError` with a `code`:
 
 | Code | Thrown by |
 |---|---|
-| `NETWORK` | all of them: the RPC server did not answer as expected, or the account that sends does not exist |
+| `NETWORK` | all of them: the RPC server did not answer as expected, or the account that sends does not exist. From `submit`, only when a `run` landed but its outcome cannot be read: do not send it again |
 | `NOTHING_RECEIVED` `NOT_ENOUGH` `WRONG_SPEND` | `buildRun`; `NOTHING_RECEIVED` also by `buildTake` |
 | `READY_TO_RUN` | `buildTake`: the call can be made, so its money cannot be taken back |
 | `NO_STEP` `BAD_AMOUNT` `OPEN_AMOUNT` `BAD_VALUE` `TOO_LARGE` `TOO_FAR` | `readState` and `buildAnnounce`, when the factory refuses the call |
@@ -144,8 +144,11 @@ These throw a `SendrunError` with a `code`:
 | `BAD_AMOUNT` | `buildPayment` and `parseAmount` |
 | `NO_CONTRACT` | `readInterface` |
 | `UNEXPECTED_AUTHORIZATION` | the `build…` methods, see below |
-| `TRANSACTION_FAILED` `TRANSACTION_PENDING` | `submit`, with the `hash`. After `TRANSACTION_PENDING`, look the transaction up before sending another |
+| `TRANSACTION_FAILED` | `submit`, with the `hash`: the transaction was refused, or failed and moved nothing except its fee. Build it again. This only holds for the first `submit` of a signed transaction, see below |
+| `TRANSACTION_PENDING` | `submit`, with the `hash`: no result was found in time, or the server did not answer. The transaction may have landed, or still can: look its hash up before sending anything |
 | `MALFORMED` `TOO_LARGE` | `callFromLink`, `decodeCall` and `callFromScVal` |
+
+After `TRANSACTION_PENDING`, do not submit the same signed transaction again before looking its hash up: if it has landed, the network refuses it, and that second `submit` can throw `TRANSACTION_FAILED` although the first one succeeded.
 
 When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.
 
@@ -153,7 +156,7 @@ Before returning a transaction, the SDK compares what signing it would authorize
 
 Without the network: `deriveAddress` (throws the code of a call that `findInvalid` refuses), `findInvalid`, `callToScVal` (the value that the factory's functions take), `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `readOutcome` (the value returned by a `run`), `formatAmount`, `parseAmount`. `USDC_ISSUER` is the account that issues the test USDC, for a trustline.
 
-Helpers shared by the watcher, the web app and the demo: `readInstance` (a contract, from its ledger entry), `codeHash` (SHA-256 of its code), `relayCodeHash` (that of the relay, from the factory's instance), `readSymbol` (the text of a symbol), `hex` (bytes in hexadecimal, such as the hash of a transaction), `unixTime` (now, in seconds), `transactionUrl` (page of a testnet transaction in an explorer), `NOBODY` (the account with a key of zeros, for read-only simulations).
+Helpers shared by the watcher, the web app and the demo: `readInstance` (a contract, from its ledger entry), `codeHash` (SHA-256 of its code), `relayCodeHash` (that of the relay, from the factory's instance), `readSymbol` (the text of a symbol), `symbolTopic` and `addressTopic` (the name of an event and an address, as an event filter takes them), `hex` (bytes in hexadecimal, such as the hash of a transaction), `unixTime` (now, in seconds), `transactionUrl` (page of a testnet transaction in an explorer), `NOBODY` (the account with a key of zeros, for read-only simulations).
 
 ## How a target is checked
 
@@ -177,6 +180,6 @@ With `ALL`, a second amount is simulated to find which values follow the amount 
 
 ## Tests
 
-`npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build`.
+`npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build --locked`.
 
 `npm run samples` deploys the sample contract of the [web app](web.md) and of the [demo](demo.md). How to keep contracts from being archived: [testnet.md](testnet.md#lifetimes).

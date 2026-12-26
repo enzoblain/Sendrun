@@ -2,7 +2,7 @@ import { Asset, Keypair, Operation, TransactionBuilder, type Transaction } from 
 import { getAddress, getNetworkDetails, isAllowed, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { SendrunError, TESTNET, USDC_ISSUER } from "sendrun";
 import { sendrun, server, USDC, XLM } from "./network.ts";
-import { hashOf, send } from "./send.ts";
+import { exists, hashOf, send } from "./send.ts";
 import { readChoice, readTestKey, saveChoice, saveTestKey } from "./store.ts";
 import { AccountError } from "./text.ts";
 
@@ -135,15 +135,6 @@ export async function fund(address: string): Promise<void> {
     // The faucet can work and its answer be lost.
     if (await exists(address)) return;
     throw new AccountError("The test faucet did not answer", "It is a public service, sometimes busy. Wait a moment, then try again.");
-  }
-}
-
-async function exists(address: string): Promise<boolean> {
-  try {
-    await server.getAccount(address);
-    return true;
-  } catch {
-    return false;
   }
 }
 

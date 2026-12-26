@@ -190,7 +190,7 @@ export class Trigger {
     settle(receipt.fee);
 
     if (receipt.status === "done") {
-      const what = receipt.outcome === "ran" ? "call made" : "refunded";
+      const what = receipt.outcome === undefined ? "call made or refunded, the server did not say which" : receipt.outcome === "ran" ? "call made" : "refunded";
       this.#log(`${what}: ${entry.address}, fee ${units(receipt.fee)} XLM, ${transactionUrl(receipt.hash)}`);
     }
     await this.#followUp(entry, attempt.outcome, receipt, before);

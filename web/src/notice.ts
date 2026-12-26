@@ -25,7 +25,14 @@ export function findings(list: readonly { readonly code: string; readonly messag
   return h(
     "div",
     { class: "stack" },
-    h("ul", { class: "findings" }, ...list.map((item) => h("li", {}, sentence(item), item.code === "UNKNOWN_TARGET" && item.message.includes(SAMPLE_CONTRACT) && ". This one is the sample contract of this page"))),
+    h(
+      "ul",
+      { class: "findings" },
+      ...list.map((item) => {
+        const isSample = item.code === "UNKNOWN_TARGET" && item.message.includes(SAMPLE_CONTRACT);
+        return h("li", {}, sentence(item), isSample && ". This one is the sample contract of this page");
+      }),
+    ),
     list.length > 0 &&
       h(
         "details",

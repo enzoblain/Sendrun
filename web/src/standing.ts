@@ -74,15 +74,19 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
             text: `${held} arrived on top of the payment. Anyone can trigger its return to the refund address. Do not pay this address again.`,
             moves: refund(`Send back ${held}`),
           };
-    case "expired":
+    case "expired": {
+      const empty = call.once
+        ? "The address holds nothing: it was never paid, or its money went back to the refund address."
+        : "The address holds nothing now. Look at its transactions to know if the call was made.";
       return balance === 0n
-        ? { tone: "ended", title: "The date has passed", text: `${call.once ? "The address holds nothing: it was never paid, or its money went back to the refund address." : "The address holds nothing now. Look at its transactions to know if the call was made."} Do not pay it.`, moves: [] }
+        ? { tone: "ended", title: "The date has passed", text: `${empty} Do not pay it.`, moves: [] }
         : {
             tone: "ready",
             title: "The date has passed: the money can go back",
             text: `The address still holds ${held}. Anyone can trigger its return to the refund address. Do not pay this address.`,
             moves: refund(`Refund ${held}`),
           };
+    }
   }
 }
 

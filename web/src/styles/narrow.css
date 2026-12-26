@@ -8,8 +8,10 @@
     padding-right: 16px;
   }
 
+  /* Keeps the button to try the page on the first screen. */
   main {
-    padding-top: 24px;
+    padding-top: 16px;
+    gap: 16px;
   }
 
   .panel {

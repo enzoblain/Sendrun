@@ -1,5 +1,5 @@
-import { Address, Asset, Contract, rpc, StrKey, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
-import { callFromScVal, codeHash, readInstance, readOutcome, readSymbol, relayCodeHash, Sendrun, SendrunError, type Call, type CallState, type Network } from "sendrun";
+import { Asset, Contract, rpc, StrKey, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
+import { addressTopic, callFromScVal, codeHash, readInstance, readOutcome, readSymbol, relayCodeHash, Sendrun, SendrunError, symbolTopic, type Call, type CallState, type Network } from "sendrun";
 import { amountOf, ask, balanceKey, parse, parseEntry, readAddress, readBalance } from "./answers.ts";
 import {
   addressOf,
@@ -36,9 +36,6 @@ const EDGE = 20;
  * transaction in progress must still be followed without hammering the server.
  */
 const STEADY: Clock = { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
-
-const text = (value: string): string => xdr.ScVal.scvSymbol(value).toXdr("base64");
-const addressText = (value: string): string => new Address(value).toScVal().toXdr("base64");
 
 /** The network, through the SDK and one RPC server. */
 export class StellarChain implements Chain {
@@ -79,7 +76,7 @@ export class StellarChain implements Chain {
 
   async payments(from: number, to: number): Promise<PaymentPage> {
     const filters: rpc.Api.EventFilter[] = [
-      { type: "contract", contractIds: [...this.#tokens], topics: [[text("transfer"), "*", "*", "*"], [text("mint"), "*", "*"]] },
+      { type: "contract", contractIds: [...this.#tokens], topics: [[symbolTopic("transfer"), "*", "*", "*"], [symbolTopic("mint"), "*", "*"]] },
     ];
     let end = Math.min(to, from + this.#span - 1);
     let page: rpc.Api.RawGetEventsResponse;
@@ -108,7 +105,7 @@ export class StellarChain implements Chain {
     const payments: Received[] = [];
     for (const { topic = [], contractId, ledger } of events) {
       if (ledger > end) continue;
-      const to = readAddress(parse(topic[topic[0] === text("mint") ? 1 : 2]));
+      const to = readAddress(parse(topic[topic[0] === symbolTopic("mint") ? 1 : 2]));
       if (to && StrKey.isValidContract(to)) payments.push({ address: to, token: contractId, ledger });
     }
     return { payments, through: end };
@@ -138,7 +135,7 @@ export class StellarChain implements Chain {
     for (let wanted = [...addresses]; wanted.length > 0; wanted = wanted.filter((address) => !found.has(address))) {
       const filters: rpc.Api.EventFilter[] = [];
       for (let index = 0; index < wanted.length; index += 5) {
-        const topics = wanted.slice(index, index + 5).map((address) => [text("opened"), addressText(address), "*", "*"]);
+        const topics = wanted.slice(index, index + 5).map((address) => [symbolTopic("opened"), addressTopic(address), "*", "*"]);
         filters.push({ type: "contract", contractIds: [this.#network.factory], topics });
       }
       const { events } = await this.#events({ filters, startLedger: from, endLedger: to + 1, limit: LOOKUP_PAGE });
@@ -167,7 +164,7 @@ export class StellarChain implements Chain {
       {
         type: "contract",
         contractIds: [Asset.native().contractId(this.#network.passphrase)],
-        topics: [[text("fee"), addressText(this.#keys.publicKey())]],
+        topics: [[symbolTopic("fee"), addressTopic(this.#keys.publicKey())]],
       },
     ];
     // One transaction has two events: the fee taken, then the part given back.

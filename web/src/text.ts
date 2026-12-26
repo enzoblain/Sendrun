@@ -25,10 +25,10 @@ export function money(amount: bigint, token: Unit): string {
 /** True for `NO_END` and other dates that no calendar can write. */
 export const isEndless = (seconds: bigint): boolean => seconds > 8_640_000_000_000n;
 
-/** A date in the visitor's language and time zone, which is named. */
-export function dateText(seconds: bigint, locale?: string, timeZone?: string): string {
+/** A date in English, like the rest of the page, and in the visitor's time zone, which is named. */
+export function dateText(seconds: bigint, timeZone?: string): string {
   if (isEndless(seconds)) return "never";
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
     month: "long",
     day: "numeric",

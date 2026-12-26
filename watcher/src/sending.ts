@@ -58,7 +58,9 @@ export async function send(built: Transaction, { server, keys, clock, now }: Sen
     try {
       const result = await ask(() => server.getTransaction(hash));
       if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return { status: "done", hash, fee: BigInt(result.resultXdr.feeCharged), outcome: readOutcome(result.returnValue) ?? "ran" };
+        // Not guessed when it cannot be read: a refund succeeds too.
+        const outcome = readOutcome(result.returnValue);
+        return { status: "done", hash, fee: BigInt(result.resultXdr.feeCharged), ...(outcome && { outcome }) };
       }
       if (result.status === rpc.Api.GetTransactionStatus.FAILED) return { status: "failed", hash, fee: BigInt(result.resultXdr.feeCharged) };
       if (result.latestLedgerCloseTime * 1_000 > deadline) return { status: "dropped", hash, reason };

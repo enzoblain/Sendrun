@@ -24,7 +24,7 @@ Each block starts from the root of the repository.
 cd web && npm run setup && npm run dev
 
 # Contracts: the tests load the built relay
-cd soroban && stellar contract build && cargo test
+cd soroban && stellar contract build --locked && cargo test
 
 # SDK
 cd sdk && npm ci && npm run build && npm test

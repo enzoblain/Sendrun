@@ -43,7 +43,7 @@ It pays contracts of two other teams, overpaid, twice, late and in USDC. The mer
 
 ## The problem
 
-A team's contract takes payments, but the payer only sends money, without connecting to the team's app. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but the contract cannot read it. Unless the contract was [written for payment proofs](docs/comparison.md#hindsight), it has to trust whoever reports the payment. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it.
+In the sixteen entries of this hackathon we read that credit a plain transfer, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but the contract cannot read it. Unless it was [written for payment proofs](docs/comparison.md#hindsight), it has to trust whoever reports the payment. The payer only sends money, without connecting to the team's app.
 
 Public facts on nearby problems, read on 2026-12-26. We found no public request for Sendrun itself.
 - [Stellar protocol meeting, July 16, 2026](https://developers.stellar.org/meetings/2026/07/16/protocol#cap-84-follow-up-why-muxed-contract-addresses): "a contract invocation cannot carry a memo". A team said it ran a relayer because on and off ramps could not deposit directly to a contract address. The notes add that muxed contract addresses would remove that relayer: that case would not need Sendrun.
@@ -109,7 +109,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
   - **Cannot, or not listed:** a [classic payment](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). Kraken lists [only `G` and `M` addresses](https://support.kraken.com/articles/360001474826-supported-address-formats-for-cryptocurrency-withdrawal) for XLM: do not count on a withdrawal from an exchange.
 - The wallet shows an address nobody can read: the payer relies on the payment page.
 - The target's function must be open to anyone.
-- Connecting, signing and sending with the real Varial extension have not been tested with this version, only [connecting with a simulated one](docs/web.md#tests).
+- **No real wallet was tried with this version**: connecting, signing and sending with the Varial extension are untested, except for [connecting with a simulated one](docs/web.md#tests).
 
 **Someone has to act**
 - Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.

@@ -111,6 +111,14 @@ test("a visitor without a wallet gets an address in one click", async ({ page })
   await world.finish(page);
 });
 
+for (const [width, height] of [[375, 812], [360, 800]] as const) {
+  test(`the button to try it shows on the first screen at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("./");
+    await expect(page.getByRole("button", { name: "Try it with a test account" })).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test("a payment left alone is refunded after the date", async ({ page }) => {
   const world = await open(page, "refund");
   await createTestAccount(page);
