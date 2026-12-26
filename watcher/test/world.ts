@@ -226,7 +226,7 @@ export class World implements Chain, Clock {
   }
 }
 
-export const POLICY: Policy = {
+const POLICY: Policy = {
   tokens: new Map([
     [XLM, 1],
     [USDC, 2],
@@ -254,7 +254,6 @@ export async function runFor(world: World, watcher: Watcher, ms: number): Promis
     await sleep(Math.min(wait, Math.max(0, end - world.time)));
     if (world.time >= end) watcher.stop();
   };
-  const work = watcher.run();
-  await work;
+  await watcher.run();
   world.sleep = sleep;
 }

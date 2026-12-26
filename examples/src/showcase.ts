@@ -33,7 +33,7 @@ export interface Showcase {
   readonly examples: readonly Example[];
 }
 
-export const SHOWCASE = new URL("../showcase.json", import.meta.url);
+const SHOWCASE = new URL("../showcase.json", import.meta.url);
 /** The same links, one per line, for the watcher's `--calls`. */
 export const CALLS = new URL("../calls.txt", import.meta.url);
 

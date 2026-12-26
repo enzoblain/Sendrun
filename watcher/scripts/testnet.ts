@@ -13,9 +13,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { callToLink, PAYER, randomSalt, TESTNET, type Call } from "../../sdk/src/index.ts";
 import { buyUsdc, deployShops, newAccount, pay, sendrun } from "../../sdk/scripts/tools.ts";
+import { txLink } from "../src/log.ts";
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url));
-const link = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 const { XLM, USDC } = TESTNET.tokens;
 
 const [merchant, customer, operator] = [await newAccount(), await newAccount(), await newAccount()];
@@ -35,7 +35,7 @@ async function invoice(title: string, token: string, id: bigint, amount: bigint,
   if (prepared.verdict !== "accepted") throw new Error(`${title}: ${JSON.stringify(prepared.problems)}`);
   const { transaction } = await sendrun.buildAnnounce(prepared.call, customer.publicKey());
   transaction.sign(customer);
-  console.log(`${title}: ${prepared.address}\n  announced ${link((await sendrun.submit(transaction)).hash)}`);
+  console.log(`${title}: ${prepared.address}\n  announced ${txLink((await sendrun.submit(transaction)).hash)}`);
   return prepared;
 }
 
@@ -45,12 +45,12 @@ const partial = await invoice("Invoice of 10 XLM, of which 4 will be paid", XLM.
 
 const first = start("--since", "10m");
 await wait(8_000);
-console.log(`  paid ${link(await pay(customer, XLM.address, inXlm.address, 250_000_000n))}`);
+console.log(`  paid ${txLink(await pay(customer, XLM.address, inXlm.address, 250_000_000n))}`);
 first.kill("SIGKILL");
 await ended(first);
 console.log("Watcher killed right after the payment");
-console.log(`  paid ${link(await pay(customer, USDC.address, inUsdc.address, 10_000_000n))}`);
-console.log(`  paid in part ${link(await pay(customer, XLM.address, partial.address, 40_000_000n))}`);
+console.log(`  paid ${txLink(await pay(customer, USDC.address, inUsdc.address, 10_000_000n))}`);
+console.log(`  paid in part ${txLink(await pay(customer, XLM.address, partial.address, 40_000_000n))}`);
 
 console.log("New watcher, one round then exit, with the calls in a file and no past events");
 const folder = await mkdtemp(join(tmpdir(), "sendrun-"));

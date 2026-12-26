@@ -304,7 +304,7 @@ export class StellarChain implements Chain {
 /**
  * Applies `work` to every item, `width` at a time, and keeps their order.
  */
-export async function inTurns<T, R>(items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {
+async function inTurns<T, R>(items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = [];
   for (let index = 0; index < items.length; index += width) {
     results.push(...(await Promise.all(items.slice(index, index + width).map(work))));

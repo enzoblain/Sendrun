@@ -11,7 +11,7 @@ import { Testnet, type Landed } from "./testnet.ts";
 
 const WATCHER = fileURLToPath(new URL("../../watcher/src/main.ts", import.meta.url));
 /** Where a payment link opens. */
-export const PAGE = "https://enzoblain.github.io/Sendrun/";
+const PAGE = "https://enzoblain.github.io/Sendrun/";
 const { XLM, USDC } = TESTNET.tokens;
 const HOUR = 3_600n;
 const DAY = 24n * HOUR;

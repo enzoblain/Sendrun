@@ -14,7 +14,7 @@ const FEE = 100_000n;
 /** Source of read-only simulations: the account whose key is all zeros. */
 const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 
-export const hostOf = (url: string): string => new URL(url).host;
+const hostOf = (url: string): string => new URL(url).host;
 
 /** Whether a server is at fault, rather than a contract or this program. */
 export function isServerFault(error: unknown): boolean {
@@ -184,13 +184,17 @@ export class Testnet {
     return simulation;
   }
 
+  /** What the network keeps of a contract itself: its code and its settings. */
+  async instanceOf(target: string, doing = "reading a contract"): Promise<xdr.ScContractInstance | undefined> {
+    const { entries } = await this.ask(doing, () => this.server.getLedgerEntries(new Contract(target).getFootprint()));
+    const entry = entries[0]?.val;
+    return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
+  }
+
   /** SHA-256 of the code of a contract. */
   async codeOf(target: string): Promise<string | undefined> {
-    const { entries } = await this.ask("reading a contract", () => this.server.getLedgerEntries(new Contract(target).getFootprint()));
-    const entry = entries[0]?.val;
-    const value = entry?.type === "contractData" ? entry.contractData.val : undefined;
-    if (value?.type !== "scvContractInstance" || value.instance.executable.type !== "contractExecutableWasm") return undefined;
-    return Buffer.from(value.instance.executable.wasmHash.value).toString("hex");
+    const executable = (await this.instanceOf(target))?.executable;
+    return executable?.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
   }
 
   /**
