@@ -12,6 +12,9 @@ function calling(func: string) {
   return { transaction, hash: Buffer.from(transaction.hash()).toString("hex") };
 }
 
+/** No answer to a send, which the network may have received all the same. */
+const SILENCE = "silence";
+
 /** A server that takes a transaction after these answers, then gives its result. */
 function answering(t: TestContext, taken: readonly string[], result: object) {
   // Its real waits are of two seconds.
@@ -20,7 +23,9 @@ function answering(t: TestContext, taken: readonly string[], result: object) {
   const server = {
     sendTransaction: async () => {
       asked.push("send");
-      return { status: taken[asked.length - 1] ?? taken.at(-1) };
+      const status = taken[asked.length - 1] ?? taken.at(-1);
+      if (status === SILENCE) throw new Error("timeout");
+      return { status };
     },
     pollTransaction: async (hash: string) => {
       asked.push(hash);
@@ -63,4 +68,24 @@ test("a busy network is asked again, but not for ever", async (t) => {
   const full = answering(t, ["TRY_AGAIN_LATER"], { status: "SUCCESS" });
   await assert.rejects(full.sendrun.submit(transaction), { code: "TRANSACTION_FAILED", hash });
   assert.equal(full.asked.length, 6);
+});
+
+test("a refusal after a silence is not believed: the transaction may have landed", async (t) => {
+  const { transaction, hash } = calling("run");
+  const landed = { status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1) };
+  for (const [refusal, sends] of [["TRY_AGAIN_LATER", 7], ["ERROR", 2]] as const) {
+    const { asked, sendrun } = answering(t, [SILENCE, refusal], landed);
+    assert.deepEqual(await sendrun.submit(transaction), { hash, outcome: "ran" });
+    assert.deepEqual(asked, [...Array.from({ length: sends }, () => "send"), hash]);
+    await assert.rejects(answering(t, [SILENCE, refusal], { status: "FAILED" }).sendrun.submit(transaction), { code: "TRANSACTION_FAILED", hash });
+    // Not found is not refused: sending another one could pay twice.
+    await assert.rejects(answering(t, [SILENCE, refusal], { status: "NOT_FOUND" }).sendrun.submit(transaction), { code: "TRANSACTION_PENDING", hash });
+  }
+  // The silence can come after an answer.
+  assert.deepEqual(await answering(t, ["TRY_AGAIN_LATER", SILENCE, "ERROR"], landed).sendrun.submit(transaction), { hash, outcome: "ran" });
+});
+
+test("a server that never answers a send is not taken for a refusal", async (t) => {
+  const { transaction } = calling("run");
+  await assert.rejects(answering(t, [SILENCE], { status: "SUCCESS" }).sendrun.submit(transaction), { code: "NETWORK" });
 });

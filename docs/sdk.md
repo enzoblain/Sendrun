@@ -144,7 +144,8 @@ These throw a `SendrunError` with a `code`:
 | `BAD_AMOUNT` | `buildPayment` and `parseAmount` |
 | `NO_CONTRACT` | `readInterface` |
 | `UNEXPECTED_AUTHORIZATION` | the `build…` methods, see below |
-| `TRANSACTION_FAILED` `TRANSACTION_PENDING` | `submit`, with the `hash`. After `TRANSACTION_PENDING`, look the transaction up before sending another |
+| `TRANSACTION_FAILED` | `submit`, with the `hash`: the transaction was refused or failed, and moved nothing. Build it again |
+| `TRANSACTION_PENDING` | `submit`, with the `hash`: no result was found in time. The transaction may have landed, or still can: look it up before sending another. After `NETWORK` from `submit` too, by the hash of the signed transaction |
 | `MALFORMED` `TOO_LARGE` | `callFromLink`, `decodeCall` and `callFromScVal` |
 
 When a `run` fails, build it again instead of sending the same one. A successful transaction is not a paid invoice: read `outcome`.

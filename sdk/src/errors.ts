@@ -76,7 +76,10 @@ export type SendrunErrorCode =
    * is for, which may be a theft. Do not sign it.
    */
   | "UNEXPECTED_AUTHORIZATION"
-  /** The RPC server did not answer, or not as expected. Try again. */
+  /**
+   * The RPC server did not answer, or not as expected. Try again, except after
+   * `submit`: the transaction may have landed, so look its hash up first.
+   */
   | "NETWORK"
   /** The transaction was refused or failed on the network. */
   | "TRANSACTION_FAILED"
