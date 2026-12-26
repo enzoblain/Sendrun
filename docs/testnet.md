@@ -47,7 +47,7 @@ Testnet is wiped a few times a year. Stellar announces the date at least two wee
 To deploy again, with the Rust tools of the [development guide](development.md#prerequisites):
 
 1. Make an account: `stellar keys generate deployer --network testnet --fund`.
-2. In `soroban/`, run `stellar contract build`, then, in `target/wasm32v1-none/release/`:
+2. In `soroban/`, run `stellar contract build --locked`, then, in `target/wasm32v1-none/release/`:
 
    ```bash
    stellar contract upload --wasm sendrun_relay.wasm --source deployer --network testnet

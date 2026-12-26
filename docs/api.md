@@ -27,14 +27,14 @@ Deployed WASM, built on macOS (arm64) with Rust 1.97.1 and Stellar CLI 28.1.0:
 
 ### Check what is deployed
 
-1. **From source to bytes.** On macOS (arm64), with the versions above, from `soroban/`:
+1. **From source to bytes.** On Linux (x86_64) or macOS (arm64), with the versions above, from `soroban/`:
 
    ```bash
    stellar contract build --locked
-   shasum -a 256 target/wasm32v1-none/release/sendrun_*.wasm
+   ./compare-hashes.sh
    ```
 
-   The four hashes are those of the table. On 2026-12-25, a second build, in another folder and with an empty cargo home, gave them again.
+   The script prints the hash of each build next to the one of the table, and fails if one differs. `rust-toolchain.toml` selects the Rust version. On 2026-12-26, a build on Ubuntu 26.04 (x86_64) in GitHub Actions, without a cache, and a build on macOS (arm64) both gave the four hashes. The [CI](../.github/workflows/ci.yml) makes this comparison on Linux for every pull request.
 2. **From the network to the hash.** On any system with the Stellar CLI:
 
    ```bash
@@ -43,9 +43,9 @@ Deployed WASM, built on macOS (arm64) with Rust 1.97.1 and Stellar CLI 28.1.0:
    shasum -a 256 factory.wasm
    ```
 
-   For the relay, use an address whose call was made, such as `CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2`: the factory deployed it there.
+   For the relay, use an address whose call was made, such as `CAJCEQ5GLOJV7ZPWK627NEVTT7A4EG25RCER3ZVPYQF45EQTZ5GVEKY2`: the factory deployed it there. A [workflow started by hand](../.github/workflows/contracts.yml) does this for the four contracts.
 
-**Limit.** The hash depends on the system that builds: Linux makes other bytes from the same source, so a Linux build proves nothing either way. Without a Mac (arm64), only the second step can be checked, and both builds of the first are ours.
+**Limit.** The hash depends on the versions: another Rust version makes other bytes from the same source. Other systems than these two were not tried.
 
 If both steps give the same hashes, the deployed code comes from this source. This does not show that the source is free of bugs.
 

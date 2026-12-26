@@ -13,7 +13,7 @@
 
 ## Prerequisites
 
-Node 22.18+. For the contracts only: Rust 1.91+ with the `wasm32v1-none` target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.
+Node 22.18+. For the contracts only: [rustup](https://rustup.rs), which installs the version of `soroban/rust-toolchain.toml` (1.97.1) at the first build if it is missing, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.0. Other versions make other bytes than the [deployed ones](api.md#check-what-is-deployed).
 
 ## Commands
 

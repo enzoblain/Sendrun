@@ -100,17 +100,13 @@ jobs:
           exit "$failed"
 
   # Smart contracts. The factory's tests load the built relay, so the build
-  # comes first.
+  # comes first. A change of the built bytes fails until the contracts are
+  # deployed again and docs/api.md has the new hashes.
   soroban:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: soroban
-    env:
-      STELLAR_CLI_VERSION: 28.1.0
-      # SHA-256 of the x86_64 Linux archive when the version was pinned.
-      # Update both values together.
-      STELLAR_CLI_SHA256: c1680deee94301d33ada7a17f98411e642a4248c727afbd2e43050d345746462
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,18 +117,13 @@ jobs:
             ~/.cargo/registry
             soroban/target
           key: soroban-${{ runner.os }}-${{ hashFiles('soroban/Cargo.lock', 'soroban/rust-toolchain.toml') }}
-      - name: Install the pinned Rust and the Stellar CLI
-        run: |
-          rustup toolchain install # version and target from rust-toolchain.toml
-          archive="stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-          cd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/$archive"
-          echo "$STELLAR_CLI_SHA256  $archive" | sha256sum --check --strict
-          tar -xzf "$archive" stellar
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install the Rust version of rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: ./.github/actions/stellar-cli
       - run: cargo fmt --check
       - run: stellar contract build --locked
-      - run: sha256sum target/wasm32v1-none/release/sendrun_*.wasm
+      - name: Compare the build with the hashes of the deployed contracts
+        run: ./compare-hashes.sh
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
