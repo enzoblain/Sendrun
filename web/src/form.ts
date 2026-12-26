@@ -16,6 +16,9 @@ export interface ArgField {
 
 export type Read<T> = { readonly value: T } | { readonly error: string };
 
+/** What is wrong in what was read, if anything. */
+export const errorOf = (read: Read<unknown>): string | undefined => ("error" in read ? read.error : undefined);
+
 const PAYER_NAMES = /^(from|payer|buyer|sender|customer|client)$/;
 const TOKEN_NAMES = /^(token|asset|currency|payment_token|token_address)$/;
 
@@ -60,6 +63,12 @@ export const isAddress = (text: string): boolean => StrKey.isValidEd25519PublicK
 /** An account or a contract with a number, such as an invoice of OrbitPay. */
 const isNumbered = (text: string): boolean => StrKey.isValidMed25519PublicKey(text) || StrKey.isValidMuxedContract(text);
 
+/** Reads an address that can receive a refund. */
+export function readAddress(typed: string): Read<string> {
+  const text = typed.trim();
+  return isAddress(text) ? { value: text } : { error: "Write a full address of 56 characters, starting with G or C" };
+}
+
 /** Reads what was typed for an argument. The SDK checks it again against the contract. */
 export function readValue(type: string, typed: string): Read<unknown> {
   const base = inner(type);
@@ -71,7 +80,7 @@ export function readValue(type: string, typed: string): Read<unknown> {
   if (/^([iu]\d+|Timepoint|Duration)$/.test(base)) {
     return /^-?\d+$/.test(text) ? { value: BigInt(text) } : { error: "Write a whole number, such as 42" };
   }
-  if (base === "Address") return isAddress(text) ? { value: text } : { error: "Write a full address of 56 characters, starting with G or C" };
+  if (base === "Address") return readAddress(text);
   if (base === "MuxedAddress") return isAddress(text) || isNumbered(text) ? { value: text } : { error: "Write a full address, starting with G, C, M or W" };
   if (base.startsWith("Bytes")) {
     const hex = text.replace(/^0x/i, "");
@@ -87,8 +96,14 @@ export function readValue(type: string, typed: string): Read<unknown> {
   }
 }
 
+/** What the payment is made of, for the arguments that repeat it. */
+export interface Order {
+  readonly token: string;
+  readonly amount: bigint;
+}
+
 /** The value of an argument from its source and what was typed. */
-export function readArg(field: ArgField, source: string, typed: string, order: { token: string; amount: bigint }): Read<unknown> {
+export function readArg(field: ArgField, source: string, typed: string, order: Order): Read<unknown> {
   switch (source) {
     case "payer":
       return { value: PAYER };

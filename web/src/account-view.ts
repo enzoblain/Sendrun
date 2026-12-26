@@ -13,7 +13,7 @@ import {
 } from "./account.ts";
 import { actionButton, copyButton, fill, h, outside } from "./dom.ts";
 import { USDC, XLM } from "./network.ts";
-import { notice, showError, slowSteps, WALLET } from "./notice.ts";
+import { notice, notKept, showError, slowSteps, WALLET } from "./notice.ts";
 import { readTestKey } from "./store.ts";
 import { money, shorten, strangerName } from "./text.ts";
 
@@ -111,7 +111,7 @@ function choices(): HTMLElement[] {
             async () => {
               const { kept } = await createTestAccount();
               if (kept) dialog.close();
-              else fill(message, notice("warn", "This browser does not keep data", "The test account disappears when you close or reload this page."));
+              else fill(message, notKept());
             },
             "secondary",
           ),

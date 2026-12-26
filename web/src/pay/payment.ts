@@ -1,18 +1,18 @@
 import { formatAmount, SendrunError, type CallState } from "sendrun";
 import { account } from "../account.ts";
-import { actionButton, copyButton, h } from "../dom.ts";
+import { actionButton, copyButton, fill, h, refill } from "../dom.ts";
 import { sendrun } from "../network.ts";
 import { notice } from "../notice.ts";
 import { standing } from "../standing.ts";
 import { saveCall, savedCall } from "../store.ts";
 import { AccountError, isKnownToken, money, type Unit } from "../text.ts";
 import { linkOf } from "./call.ts";
-import type { Reading } from "./reading.ts";
-import { madeNotice } from "./refund.ts";
-import type { Transactions } from "./transactions.ts";
+import { isDanger } from "./check.ts";
+import { madeNotice, refundStep } from "./refund.ts";
+import { fails, isRepeat, type Panel, type View } from "./view.ts";
 
 /** Right where the money leaves: a familiar name would cost real money. */
-export function tokenWarning(token: Unit, claimed: string): HTMLElement | false {
+function tokenWarning(token: Unit, claimed: string): HTMLElement | false {
   if (isKnownToken(token.address)) return false;
   return notice(
     "warn",
@@ -24,7 +24,7 @@ export function tokenWarning(token: Unit, claimed: string): HTMLElement | false 
 }
 
 /** Whoever just paid must not find the same button again. */
-export function repeatStep(status: CallState["status"], show: () => void): HTMLElement {
+function repeatStep(status: CallState["status"], show: () => void): HTMLElement {
   return h(
     "div",
     { class: "panel stack" },
@@ -33,20 +33,12 @@ export function repeatStep(status: CallState["status"], show: () => void): HTMLE
   );
 }
 
-interface Payment {
-  readonly reading: Reading;
-  readonly transactions: Transactions;
-  /** Where the result is written. */
-  readonly message: HTMLElement;
-  /** Title of the page, kept with the call. */
-  readonly title: HTMLElement;
-  readonly announced: boolean;
-  /** Called after an attempt, whatever its result. */
-  readonly onDone: () => void;
-}
-
-/** The amount and the address to pay, and the button that pays from here. */
-export function paymentStep(toPay: bigint, { reading, transactions, message, title, announced, onDone }: Payment): HTMLElement {
+/**
+ * The amount and the address to pay, and the button that pays from here.
+ *
+ * @param onDone called after an attempt, whatever its result
+ */
+function paymentStep(toPay: bigint, { reading, transactions, messages, title, announced }: View, onDone: () => void): HTMLElement {
   const { call } = reading;
   const token = reading.token!;
   const address = reading.address!;
@@ -58,7 +50,7 @@ export function paymentStep(toPay: bigint, { reading, transactions, message, tit
   const payButton = actionButton(`Pay ${amount}`, async (say) => {
     await transactions.act(say, {
       kind: "pay",
-      message,
+      message: messages.pay,
       reason: "Choose the account that pays.",
       build: async (from) => {
         // Someone may have paid since this was shown.
@@ -86,4 +78,53 @@ export function paymentStep(toPay: bigint, { reading, transactions, message, tit
     h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call."),
     !kept && notice("warn", "This browser cannot keep the link", "Copy it before you pay, under \"Link and encoded call\": it is needed to trigger the call or the refund."),
   );
+}
+
+/** What the payer can do in the payment panel. */
+interface Steps {
+  /** They gave their refund address: checks the call again with it. */
+  readonly verify: (refund: string) => Promise<void>;
+  /** They want the address of a call that could not be checked. */
+  readonly accept: () => void;
+  /** They want to pay a permanent address once more. */
+  readonly prepareAnother: () => void;
+  /** They tried to pay, whatever the result. */
+  readonly onDone: () => void;
+}
+
+/** The next step of the payment, in `place`. Undefined while too little is known to show one. */
+export function payPanel(view: View, place: HTMLElement, { verify, accept, prepareAnother, onDone }: Steps): Panel | undefined {
+  const { reading, transactions, messages, title, confirmed, accepted } = view;
+  const { state, token } = reading;
+  if (!view.review || !state || !token) return undefined;
+  const { verdict, problems } = view.review;
+  const toPay = reading.owed();
+  const danger = isDanger(verdict, problems) || fails(view);
+  const pending = transactions.pending?.kind === "pay";
+  const repeat = isRepeat(view);
+  return {
+    // What is said before another payment depends on whether the call was made.
+    key: JSON.stringify([verdict, String(toPay), danger, pending, transactions.pending?.landed, confirmed, accepted, repeat && state.status, account()]),
+    draw: () => {
+      const show = (heading: string, ...content: (HTMLElement | false)[]): void => {
+        const element = h("h2", {}, heading);
+        refill(place, element, element, ...content);
+      };
+      if (pending) show("How to pay", transactions.pendingNotice());
+      else if (toPay === undefined || danger || reading.address === undefined) fill(place, messages.pay);
+      else if (repeat) show("Another payment", repeatStep(state.status, prepareAnother), messages.pay);
+      else show("How to pay", tokenWarning(token, reading.claimed), nextStep(toPay), messages.pay);
+    },
+  };
+
+  function nextStep(toPay: bigint): HTMLElement {
+    if (confirmed === undefined) return refundStep(reading, title, verify);
+    if (verdict !== "unchecked" || accepted) return paymentStep(toPay, view, onDone);
+    return h(
+      "div",
+      { class: "panel stack" },
+      h("p", {}, "The call could not be checked. If it fails, the money only comes back after the date."),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "secondary", onclick: accept }, "Show the address without a check")),
+    );
+  }
 }

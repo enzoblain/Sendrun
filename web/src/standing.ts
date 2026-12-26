@@ -1,5 +1,5 @@
 import { formatAmount, type Call, type CallState, type Outcome } from "sendrun";
-import { dateText, money, type Unit } from "./text.ts";
+import { dateText, isEndless, money, type Unit } from "./text.ts";
 
 /** What can be done with the money of an address right now. */
 export interface Move {
@@ -45,7 +45,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
     case "open": {
       const missing = call.amount - balance;
       const rule =
-        call.until > LAST
+        isEndless(call.until)
           ? "This address has no end date: only its refund address can take the money back."
           : `If the call has not been made by ${dateText(call.until)}, anyone can trigger the refund.`;
       if (balance === 0n) return { tone: "waiting", title: "Waiting for payment", text: rule, moves: [], toPay: call.amount };
@@ -85,9 +85,6 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
           };
   }
 }
-
-/** Beyond this, a date means "never". */
-const LAST = 8_640_000_000_000n;
 
 /** Reasons that only mean "too late to pay", as opposed to a danger. */
 const SETTLED: ReadonlySet<string> = new Set(["ALREADY_PAID", "ALREADY_DONE", "EXPIRED"]);

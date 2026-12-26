@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PAYER, TESTNET } from "sendrun";
-import { argField, isAddress, readArg, readUntil, readValue, typeHint } from "../src/form.ts";
+import { argField, errorOf, isAddress, readArg, readUntil, readValue, typeHint } from "../src/form.ts";
 
 const G = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const order = { token: TESTNET.tokens.XLM.address, amount: 25n };
-const errorOf = (read: object) => ("error" in read ? String(read.error) : undefined);
 
 test("only names that leave no doubt are filled in", () => {
   assert.equal(argField({ name: "from", type: "Address" }).source, "payer");

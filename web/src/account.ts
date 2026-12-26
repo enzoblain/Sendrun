@@ -2,7 +2,7 @@ import { Asset, Keypair, Operation, TransactionBuilder, type Transaction } from 
 import { getAddress, getNetworkDetails, isAllowed, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { SendrunError, TESTNET, USDC_ISSUER } from "sendrun";
 import { sendrun, server, USDC, XLM } from "./network.ts";
-import { send } from "./send.ts";
+import { hashOf, send } from "./send.ts";
 import { readChoice, readTestKey, saveChoice, saveTestKey } from "./store.ts";
 import { AccountError } from "./text.ts";
 
@@ -184,13 +184,11 @@ export async function sign(transaction: Transaction, signer: string): Promise<Tr
   if (error) throw walletError(error);
   const signed = TransactionBuilder.fromXdr(signedTxXdr, TESTNET.passphrase);
   // What was checked must be what is sent.
-  if ("innerTransaction" in signed || hex(signed.hash()) !== hex(transaction.hash())) {
+  if ("innerTransaction" in signed || hashOf(signed) !== hashOf(transaction)) {
     throw new AccountError("The wallet returned another transaction", "Nothing was sent. Try again, or use a test account.");
   }
   return signed;
 }
-
-const hex = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 /** Buys 5 test USDC with test XLM on the testnet exchange, for the test account. */
 export async function buyTestUsdc(): Promise<void> {

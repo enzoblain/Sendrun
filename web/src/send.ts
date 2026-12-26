@@ -10,8 +10,11 @@ export interface Sent {
   readonly expires: number;
 }
 
+/** The hash of a transaction, as explorers write it. */
+export const hashOf = (transaction: Transaction): string => Array.from(transaction.hash(), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
 export const sentOf = (transaction: Transaction): Sent => ({
-  hash: Array.from(transaction.hash(), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+  hash: hashOf(transaction),
   expires: Number(transaction.timeBounds?.maxTime ?? 0) || Number.MAX_SAFE_INTEGER,
 });
 
@@ -26,7 +29,7 @@ export async function send(transaction: Transaction): Promise<string> {
     return (await sendrun.submit(transaction)).hash;
   } catch (error) {
     if (error instanceof SendrunError && (error.code === "NETWORK" || error.code === "TRANSACTION_PENDING")) {
-      throw new ResultUnknown(sentOf(transaction).hash, { cause: error });
+      throw new ResultUnknown(hashOf(transaction), { cause: error });
     }
     throw error;
   }

@@ -2,12 +2,10 @@ import { callToLink, describeSteps, encodeCall, type Call, type ContractInterfac
 import { copyButton, h, outside } from "../dom.ts";
 import { contractUrl, TOKENS } from "../network.ts";
 import { SAMPLE_CONTRACT } from "../samples.ts";
-import { dateText, isKnownToken, money, shorten, type Unit } from "../text.ts";
-
-const pageUrl = (): string => location.href.split("#")[0]!;
+import { dateText, isEndless, isKnownToken, money, shorten, type Unit } from "../text.ts";
 
 /** The payment link of a call, on this page. */
-export const linkOf = (call: Call): string => callToLink(pageUrl(), call);
+export const linkOf = (call: Call): string => callToLink(location.href.split("#")[0]!, call);
 
 /** Invoice number, for the sample contract alone: its meaning is known. */
 export function invoiceOf(call: Call): bigint | undefined {
@@ -25,29 +23,34 @@ export function purposeOf(call: Call, amount: string, owed: boolean): (Node | st
       ? `to pay invoice ${invoice} on the sample contract`
       : `to call ${call.steps.map(({ func, to }) => `${func} on ${to === SAMPLE_CONTRACT ? "the sample contract" : `contract ${shorten(to)}`}`).join(", then ")}`;
   const otherwise =
-    dateText(call.until) === "never"
+    isEndless(call.until)
       ? `It has no end date: only the refund address, ${shorten(call.refund)}, can take the money back.`
       : `If the call has not been made by ${dateText(call.until)}, anyone can send the money back to ${shorten(call.refund)}.`;
   return [owed ? "This link asks for " : "This link was made to send ", h("strong", {}, amount), ` ${aim}. `, owed && otherwise];
 }
 
+/** The contracts of the call, each once. */
+const contractsOf = (call: Call): string[] => [...new Set(call.steps.map(({ to }) => to))];
+
+/** A full address that opens the explorer. */
+const addressLink = (address: string): HTMLElement => h("a", { class: "address", href: contractUrl(address), target: "_blank", rel: "noopener noreferrer" }, address);
+
 /** Where to see what the contracts of the call received, whoever paid. */
 export const contractLinks = (call: Call): HTMLElement =>
-  h("p", { class: "solo" }, ...[...new Set(call.steps.map(({ to }) => to))].flatMap((to) => [outside(contractUrl(to), `View the contract ${shorten(to)} in the explorer`), " "]));
+  h("p", { class: "solo" }, ...contractsOf(call).flatMap((to) => [outside(contractUrl(to), `View the contract ${shorten(to)} in the explorer`), " "]));
 
 /** What must stay in view, whatever is folded. */
 export function callTerms(call: Call, token: Unit): HTMLElement {
-  const contracts = [...new Set(call.steps.map(({ to }) => to))];
-  const link = (address: string) => h("a", { class: "address", href: contractUrl(address), target: "_blank", rel: "noopener noreferrer" }, address);
+  const contracts = contractsOf(call);
   return h(
     "dl",
     { class: "facts" },
     h("dt", {}, call.once ? "Amount" : "Least amount"),
     h("dd", {}, money(call.amount, token)),
     !isKnownToken(token.address) && h("dt", {}, "Unknown token"),
-    !isKnownToken(token.address) && h("dd", {}, link(token.address)),
+    !isKnownToken(token.address) && h("dd", {}, addressLink(token.address)),
     h("dt", {}, contracts.length === 1 ? "Contract" : "Contracts"),
-    h("dd", {}, ...contracts.map((to) => h("div", {}, link(to)))),
+    h("dd", {}, ...contracts.map((to) => h("div", {}, addressLink(to)))),
     h("dt", {}, "Last moment"),
     h("dd", {}, dateText(call.until)),
     h("dt", {}, "Use"),
@@ -88,7 +91,7 @@ export function callDetails(call: Call, interfaces: ReadonlyMap<string, Contract
 function who(address: string): HTMLElement {
   const known = TOKENS.find((token) => token.address === address);
   const name = address === SAMPLE_CONTRACT ? "the sample contract of this page" : known ? `the ${known.symbol} token contract` : "the contract";
-  return h("span", {}, `${name} `, h("a", { class: "address", href: contractUrl(address), target: "_blank", rel: "noopener noreferrer" }, address));
+  return h("span", {}, `${name} `, addressLink(address));
 }
 
 function argsTable({ func, args }: DescribedSub, call: Call, token: Unit): HTMLElement {
