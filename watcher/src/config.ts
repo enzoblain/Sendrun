@@ -24,7 +24,8 @@ export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone 
   --budget-address <xlm> fees over 24 hours for one address (default 0.5)
   --capacity <n>         addresses kept in memory (default 5000)
 
-Environment: WATCHER_SECRET_KEY, and optionally STELLAR_RPC_URL and SENDRUN_FACTORY_ID.`;
+Environment: WATCHER_SECRET_KEY, and optionally STELLAR_RPC_URL, SENDRUN_FACTORY_ID
+and STELLAR_NETWORK_PASSPHRASE, which can only be that of testnet.`;
 
 export interface Config {
   readonly keys: Keypair;
