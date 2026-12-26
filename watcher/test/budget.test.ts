@@ -62,6 +62,16 @@ describe("fees", () => {
     assert.equal(budget.blocked({ fee: 1n, address: "B", target: "U", outcome: "ran" }), undefined);
   });
 
+  it("can be spent to the last stroop, then again as soon as enough fees are a day old", () => {
+    const now = Date.now();
+    const budget = new Budget({ total: 10n, refunds: 10n, perTarget: 10n, perAddress: 10n }, () => now);
+    const expense = { address: "A", target: "T", outcome: "ran" } as const;
+    budget.restore([{ time: now - 2 * HOUR, fee: 4n }, { time: now - HOUR, fee: 2n }]);
+    assert.equal(budget.blocked({ ...expense, fee: 4n }), undefined);
+    assert.deepEqual(budget.blocked({ ...expense, fee: 5n }), { limit: "total", until: now - 2 * HOUR + DAY });
+    assert.deepEqual(budget.blocked({ ...expense, fee: 9n }), { limit: "total", until: now - HOUR + DAY });
+  });
+
   it("stops at the budget of an address whose calls pass the simulation and fail", async () => {
     const world = new World();
     const trap = contractId();
