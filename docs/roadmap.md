@@ -43,6 +43,7 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 | T10 | Detailed agent rules brought up to date and checked against the repository | Dec 26 | T9 | `docs/agent-rules` | docs/agents/, docs/roadmap.md | Every statement of the rules is true for this repository | ✅ |
 | T11 | Factory tests split into one file per behaviour, tests only | Dec 26 | T10 | `test/split-factory-tests` | soroban/factory/src/test.rs, soroban/factory/src/test/ | No test file over 500 lines; same tests, same names; the four contract WASM keep the published hashes | ✅ |
 | T12 | SDK trimmed, then its files over the size limits split by responsibility, without any change of behaviour | Dec 26 | T11 | `refactor/trim-sdk` | sdk/, README.md, docs/ | No SDK source over 300 lines, no test over 500; same results, codes, texts and requests; every removal justified in the pull request; the demo passes on testnet | ✅ |
+| T13 | Watcher and demo trimmed, then the watcher's files over the size limits split by responsibility, without any change of behaviour | Dec 26 | T12 | `refactor/trim-watcher` | watcher/, examples/, sdk/src/, web/src/, docs/ | No watcher source over 300 lines, no test over 500; same decisions, fees, log lines and requests; every removal justified in the pull request; the demo and a `--once --calls` run pass on testnet | ✅ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.
