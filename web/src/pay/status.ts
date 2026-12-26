@@ -18,6 +18,8 @@ import { fails, type Panel, type View } from "./view.ts";
 /** Links the buttons that wait for a payment to the reason. */
 const WAIT_ID = "waits-for-payment";
 const ANNOUNCE_WAIT_ID = "announcement-waits";
+/** Transactions listed at most, the most recent ones: the explorer has all of them. */
+const MOST_LISTED = 100;
 
 /** Why nothing else can be sent while a transaction has no result. */
 function waitReason({ kind, landed }: Pick<Pending, "kind" | "landed">): string {
@@ -154,7 +156,7 @@ interface Places {
 /** Where the address stands, and what anyone can do about it. Undefined before it is read. */
 export function statusPanel(view: View, places: Places, onAnnounced: () => void): Panel | undefined {
   const { reading, transactions, messages } = view;
-  const { call, state, token, history } = reading;
+  const { call, state, token, history, historyCut } = reading;
   if (!state || !token) return undefined;
   const { pending } = transactions;
   const me = account()?.address;
@@ -199,12 +201,13 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
       messages.status,
       ...(waiting ? [] : reading.strays.map((stray) => strayNotice(stray, call, (move) => moveButton(move, false, messages.stray, view)))),
       messages.stray,
-      history.length > 0 && historyList(history),
+      historyCut && h("p", { class: "hint" }, `The most recent transactions of this address could not be read here: the explorer has them.${reopened || call.once || state.status !== "open" ? "" : " Look there to know if the call was made before you pay."}`),
+      !historyCut && history.length > 0 && historyList(history.slice(-MOST_LISTED)),
       (history.length > 0 || !untouched) && h("p", { class: "solo" }, outside(contractUrl(reading.address!), "View the address in the explorer")),
       places.stale,
     );
     const useful = state.status === "open" || state.status === "ready";
     refill(places.announcing, messages.announce, useful && !announced && announceOffer(view, onAnnounced), messages.announce);
   };
-  return { key: JSON.stringify([now.title, now.text, now.moves, last, history, announced, strays, me, waiting, pending !== undefined, pending?.landed, failing, unpaid, elsewhere, blocked]), draw };
+  return { key: JSON.stringify([now.title, now.text, now.moves, last, history, historyCut, announced, strays, me, waiting, pending !== undefined, pending?.landed, failing, unpaid, elsewhere, blocked]), draw };
 }

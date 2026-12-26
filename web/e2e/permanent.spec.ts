@@ -1,7 +1,7 @@
 /** A permanent address looks the same before a payment and after its call. */
 import { expect, test } from "@playwright/test";
 import { deriveAddress, TESTNET } from "sendrun";
-import { ACCOUNT, call, expiredAt, happened, HEALTHY, linkTo, ONLY_CONTRACT, openCall, openFailing, rememberPayment, showAddress, simulated, state, units, XLM } from "./invented.ts";
+import { ACCOUNT, call, expiredAt, happened, HEALTHY, linkTo, ONLY_CONTRACT, openCall, openFailing, pageOf, rememberPayment, showAddress, simulated, state, units, XLM } from "./invented.ts";
 import { checkPage } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
@@ -66,6 +66,52 @@ test("a permanent address says that its call was made before it asks for another
   await expect(again).toBeVisible();
   await expect(pay).toHaveCount(0);
 });
+
+/** Payments and runs of a busy address, whose last event is a run. */
+const busy = (runs: number): object[] =>
+  Array.from({ length: runs * 2 }, (_, index) => happened(index % 2 ? "ran" : "transfer", index.toString(16).padStart(64, "0")));
+
+for (const { title, events, complete } of [
+  { title: "the last call of a busy permanent address is found after a reload", events: busy(80), complete: true },
+  { title: "a permanent address with too many events to read is not said to be unpaid", events: busy(3_000), complete: false },
+]) {
+  test(title, async ({ page }) => {
+    // Two visits, each with a check that this server does not answer.
+    test.slow();
+    const asked = call({ token: XLM, once: false });
+    const address = deriveAddress(asked, TESTNET);
+    const world = new World("invoice-xlm");
+    await world.attach(page, { answers: false });
+    world.intercept = (method, _answer, func, params) => {
+      if (method === "getHealth") return HEALTHY;
+      if (method === "getEvents") return pageOf(events, params);
+      if (func === "balance") return units(0n);
+      return func === "state" ? simulated(state(address, 0n, 0)) : undefined;
+    };
+    await page.goto(linkTo(asked));
+    for (let visit = 0; visit < 2; visit++) {
+      if (visit > 0) await page.reload();
+      const unread = page.getByText("The most recent transactions of this address could not be read here: the explorer has them. Look there to know if the call was made before you pay.");
+      if (complete) {
+        await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toHaveAttribute("href", new RegExp(`${(events.length - 1).toString(16).padStart(64, "0")}$`));
+        await expect(page.getByRole("link", { name: /^(Payment received|Call made)$/ })).toHaveCount(100);
+        await expect(unread).toHaveCount(0);
+      } else {
+        await expect(unread).toBeVisible();
+        await expect(page.getByRole("link", { name: "View the address in the explorer" })).toBeVisible();
+        // Those that were read are the oldest ones: none is the last call.
+        await expect(page.getByRole("link", { name: "View the transaction that made the call" })).toHaveCount(0);
+      }
+      await page.getByLabel("Where should a refund go?").fill(ACCOUNT);
+      await page.getByRole("button", { name: "Show the address to pay" }).click();
+      await expect(page.getByRole("button", { name: "Prepare another payment" })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("button", { name: "Pay 25 XLM" })).toHaveCount(0);
+      await expect(page.locator("#paid-address")).toHaveCount(0);
+    }
+    if (!complete) await checkPage(page);
+  });
+}
 
 test("a permanent address emptied without a trace does not ask for the same payment again", async ({ page }) => {
   const asked = call({ token: XLM, once: false });

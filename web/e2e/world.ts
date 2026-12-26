@@ -41,9 +41,10 @@ export class World {
   readonly #missing: string[] = [];
   /**
    * Changes an answer on its way to the page, or loses it when it returns
-   * nothing. The network itself has done its work by then.
+   * nothing. The network itself has done its work by then. `params` are those
+   * of the request.
    */
-  intercept: ((method: string, answer: Answer, func?: string) => Answer | undefined | Promise<Answer | undefined>) | undefined;
+  intercept: ((method: string, answer: Answer, func: string | undefined, params: Record<string, unknown>) => Answer | undefined | Promise<Answer | undefined>) | undefined;
 
   constructor(name: string) {
     this.#name = name;
@@ -126,7 +127,7 @@ export class World {
       if (!found) return route.abort();
       answer = !this.#answers ? {} : toBinary(key, found) as Answer;
       if (request.method === "sendTransaction") this.#sent.set(hashOf(String(request.params?.transaction)), key);
-      const changed = this.intercept ? await this.intercept(request.method, answer, calledBy(request)) : answer;
+      const changed = this.intercept ? await this.intercept(request.method, answer, calledBy(request), request.params ?? {}) : answer;
       if (changed) await route.fulfill({ json: { ...changed, id: request.id }, headers: { "access-control-allow-origin": "*" } });
       else await route.abort();
     }

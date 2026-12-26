@@ -35,6 +35,8 @@ export class Reading {
   #readings = 0;
   interfaces = new Map<string, ContractInterface>();
   history: readonly Happening[] = [];
+  /** The history lacks its most recent part, which may hold the last call. */
+  historyCut = false;
   /** Transaction that made the call of a permanent address from this page. */
   ranHere: string | undefined;
   /**
@@ -78,6 +80,8 @@ export class Reading {
 
   /** Transaction of the last call, unless a payment came after it. */
   lastRun(): string | undefined {
+    // The last call read is not the last one made.
+    if (this.historyCut) return this.ranHere;
     const last = this.history.findLast(({ kind }) => kind !== "refunded");
     if (last?.kind === "ran") return last.hash;
     return this.history.some(({ hash }) => hash === this.ranHere) ? undefined : this.ranHere;
@@ -150,7 +154,10 @@ export class Reading {
    */
   async readTraces(): Promise<boolean> {
     const history = await readHistory(this.call, this.address!).catch(() => undefined);
-    if (history) this.history = history;
+    if (history) {
+      this.history = history.happenings;
+      this.historyCut = history.cut;
+    }
     const explained = this.unexplained;
     this.unexplained = false;
     return explained;

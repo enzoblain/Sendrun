@@ -63,6 +63,14 @@ export const happened = (name: "ran" | "transfer", hash: string): object => ({
   inSuccessfulContractCall: true, txHash: hash, topic: [nativeToScVal(name, { type: "symbol" }).toXdr("base64")], value: nativeToScVal(1).toXdr("base64"),
 });
 
+/** Answers `getEvents` page by page, oldest first, like the real server. */
+export function pageOf(events: readonly object[], params: Record<string, unknown>): Answer {
+  const { limit, cursor } = params.pagination as { limit: number; cursor?: string };
+  const start = Number(cursor ?? 0);
+  const page = events.slice(start, start + limit);
+  return { jsonrpc: "2.0", result: { events: page, latestLedger: 20_000, cursor: String(start + page.length) } };
+}
+
 const FAILURE: Answer = { jsonrpc: "2.0", result: { latestLedger: 1, error: "HostError: Error(Contract, #5)", events: [] } };
 
 /** A server on which the call fails, as once its invoice was paid elsewhere. */
