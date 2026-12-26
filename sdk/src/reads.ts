@@ -1,5 +1,7 @@
 import { Asset, contract, scValToNative, StrKey } from "@stellar/stellar-sdk";
-import { callToScVal, deriveAddress, type Call } from "./call.ts";
+import { deriveAddress } from "./address.ts";
+import type { Call } from "./call.ts";
+import { callToScVal } from "./encoding.ts";
 import { SendrunError, type Finding, type WarningCode } from "./errors.ts";
 import { ContractInterface } from "./interface.ts";
 import type { KnownToken } from "./network.ts";

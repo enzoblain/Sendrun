@@ -1,19 +1,8 @@
+export { deriveAddress, findInvalid } from "./address.ts";
 export { formatAmount, parseAmount } from "./amounts.ts";
-export {
-  callFromLink,
-  callFromScVal,
-  callToLink,
-  callToScVal,
-  decodeCall,
-  deriveAddress,
-  encodeCall,
-  findInvalid,
-  MAX_WAIT_SECONDS,
-  NO_END,
-  randomSalt,
-  saltFromReference,
-} from "./call.ts";
+export { MAX_WAIT_SECONDS, NO_END, randomSalt, saltFromReference } from "./call.ts";
 export type { Arg, Call, Step, Sub } from "./call.ts";
+export { callFromLink, callFromScVal, callToLink, callToScVal, decodeCall, encodeCall } from "./encoding.ts";
 export { Sendrun } from "./client.ts";
 export type {
   CallRequest,

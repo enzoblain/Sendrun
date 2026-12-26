@@ -20,7 +20,7 @@ import {
   type Arg,
   type Call,
 } from "../src/index.ts";
-import { callHash } from "../src/call.ts";
+import { callHash } from "../src/address.ts";
 import { ContractInterface } from "../src/interface.ts";
 import { hex, valueText } from "../src/values.ts";
 

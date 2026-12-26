@@ -1,6 +1,7 @@
 import { Account, Contract, rpc, scValToNative, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { authorizesOnly, type AuthorizedCall, type PlainCall } from "./authorization.ts";
-import { computeAddress, type Call } from "./call.ts";
+import { computeAddress } from "./address.ts";
+import type { Call } from "./call.ts";
 import { CONTRACT_ERRORS, SendrunError } from "./errors.ts";
 import { readFailure } from "./failure.ts";
 import type { Network } from "./network.ts";

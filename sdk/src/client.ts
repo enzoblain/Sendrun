@@ -1,5 +1,7 @@
 import { rpc, scValToNative, StrKey, type Transaction } from "@stellar/stellar-sdk";
-import { callFromLink, callToScVal, computeAddress, decodeCall, deriveAddress, encodeCall, MAX_AMOUNT, OPEN_AMOUNT, randomSalt, unixTime, type Call } from "./call.ts";
+import { computeAddress, deriveAddress, OPEN_AMOUNT } from "./address.ts";
+import { MAX_AMOUNT, randomSalt, unixTime, type Call } from "./call.ts";
+import { callFromLink, callToScVal, decodeCall, encodeCall } from "./encoding.ts";
 import { SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
 import { ALL, type ContractInterface } from "./interface.ts";
 import type { Network } from "./network.ts";

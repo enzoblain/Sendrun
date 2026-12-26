@@ -1,7 +1,8 @@
 import { rpc, xdr } from "@stellar/stellar-sdk";
 import { formatAmount } from "./amounts.ts";
 import { callKey, generalize, type PlainCall } from "./authorization.ts";
-import { allArgs, callToScVal, type Call, type Step } from "./call.ts";
+import { allArgs, type Call, type Step } from "./call.ts";
+import { callToScVal } from "./encoding.ts";
 import { CONTRACT_ERRORS, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
 import { called, readFailure } from "./failure.ts";
 import { inspect, inspectRehearsal, type Inspection } from "./inspect.ts";
