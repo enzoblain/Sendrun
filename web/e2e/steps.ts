@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { RECORDING } from "./world.ts";
+import { RECORDING, World } from "./world.ts";
 
 /** Makes the throwaway account from the header. */
 export async function createTestAccount(page: Page): Promise<void> {
@@ -15,6 +15,25 @@ export async function setDate(page: Page, seconds: number): Promise<void> {
   await page.getByLabel("Last moment to pay").selectOption("custom");
   const local = new Date(seconds * 1_000).toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 16).replace(" ", "T");
   await page.getByLabel("Date and time").fill(local);
+}
+
+/** Replays the recorded XLM order up to its payment page. */
+export async function toPayment(page: Page, { announced } = { announced: true }): Promise<World> {
+  const world = new World("invoice-xlm");
+  await world.attach(page);
+  await page.goto("./");
+  await createTestAccount(page);
+  await page.getByLabel("Invoice number").fill("42001");
+  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
+  await page.getByRole("button", { name: "Create the address" }).click();
+  // The recorded payment comes after this transaction of the same account.
+  if (announced) {
+    await page.getByRole("button", { name: "Announce the call" }).click();
+    await expect(page.getByRole("main").getByText("The call is announced")).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Open the payment page" }).click();
+  await expect(page.locator("#paid-address")).toBeVisible();
+  return world;
 }
 
 /** Nothing "serious" or "critical", and nothing wider than the screen. */

@@ -1,32 +1,13 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
 import { SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
-import { createTestAccount, setDate } from "./steps.ts";
+import { toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
 test.skip(RECORDING, "these tests replay or invent answers");
 
 const OTHER = StrKey.encodeContract(new Uint8Array(32).fill(7));
-
-/** Replays the recorded XLM order up to its payment page. */
-async function toPayment(page: Page, { announced } = { announced: true }): Promise<World> {
-  const world = new World("invoice-xlm");
-  await world.attach(page);
-  await page.goto("./");
-  await createTestAccount(page);
-  await page.getByLabel("Invoice number").fill("42001");
-  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
-  await page.getByRole("button", { name: "Create the address" }).click();
-  // The recorded payment comes after this transaction of the same account.
-  if (announced) {
-    await page.getByRole("button", { name: "Announce the call" }).click();
-    await expect(page.getByRole("main").getByText("The call is announced")).toBeVisible();
-  }
-  await page.getByRole("link", { name: "Open the payment page" }).click();
-  await expect(page.locator("#paid-address")).toBeVisible();
-  return world;
-}
 
 test("an address given by the server is never shown nor paid", async ({ page }) => {
   const world = await toPayment(page);
