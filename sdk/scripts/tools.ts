@@ -33,7 +33,7 @@ export async function send(keys: Keypair, operation: xdr.Operation): Promise<{ h
 
 /**
  * Deploys sample targets (`soroban/shop`). Build them first with
- * `stellar contract build`.
+ * `stellar contract build --locked`.
  */
 export async function deployShops(keys: Keypair, count: number): Promise<string[]> {
   const wasm = await readFile(WASM);
