@@ -7,7 +7,7 @@ import { ALL, type ContractInterface } from "./interface.ts";
 import type { Network } from "./network.ts";
 import { confirmedState, interfaceOrWarning, readBalance, readInterface, readState, readToken } from "./reads.ts";
 import { rehearse, studyCall } from "./rehearse.ts";
-import { ask, build, isRun, readOutcome, type Access } from "./requests.ts";
+import { ask, build, isRun, outcomeOf, type Access } from "./requests.ts";
 import { checkTerms, stateProblem, termWarnings, typeWarnings } from "./terms.ts";
 import type {
   CallRequest,
@@ -203,7 +203,7 @@ export class Sendrun {
    */
   async buildRun(call: Call, source: string): Promise<Prepared & { readonly outcome: Outcome }> {
     const { result, ...prepared } = await build(this.#access, source, this.network.factory, "run", [callToScVal(call)], undefined, call);
-    return { ...prepared, outcome: readOutcome(result) };
+    return { ...prepared, outcome: outcomeOf(result) };
   }
 
   /**
@@ -285,7 +285,7 @@ export class Sendrun {
     if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
       throw new SendrunError("TRANSACTION_FAILED", "The transaction failed and moved nothing: build it again", { hash });
     }
-    const outcome = isRun(transaction, this.network.factory) && result.returnValue ? readOutcome(result.returnValue) : undefined;
+    const outcome = isRun(transaction, this.network.factory) && result.returnValue ? outcomeOf(result.returnValue) : undefined;
     return { hash, ...(outcome && { outcome }) };
   }
 }

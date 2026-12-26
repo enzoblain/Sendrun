@@ -1,5 +1,5 @@
 import { Address, Asset, Contract, rpc, scValToNative, StrKey, TransactionBuilder, xdr, type Keypair, type Transaction } from "@stellar/stellar-sdk";
-import { callFromScVal, Sendrun, SendrunError, type Call, type CallState, type Network, type Outcome } from "sendrun";
+import { callFromScVal, readOutcome, Sendrun, SendrunError, type Call, type CallState, type Network } from "sendrun";
 import {
   addressOf,
   targetOf,
@@ -378,10 +378,5 @@ function readAddress(value: xdr.ScVal | undefined): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function readOutcome(value: xdr.ScVal | undefined): Outcome | undefined {
-  if (value?.type !== "scvU32") return undefined;
-  return value.u32 === 1 ? "ran" : value.u32 === 2 ? "refunded" : undefined;
 }
 

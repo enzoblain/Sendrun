@@ -1,7 +1,7 @@
 /** Testnet as the demo needs it: throwaway accounts, and servers that can fail. */
 import { setTimeout as sleep } from "node:timers/promises";
 import { Account, Address, Contract, Keypair, Operation, rpc, scValToNative, StrKey, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
-import { Sendrun, SendrunError, TESTNET, type ContractInterface, type Outcome } from "sendrun";
+import { Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
 import { Unusable, type Log } from "./report.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL || TESTNET.rpcUrl;
@@ -268,11 +268,6 @@ export class Testnet {
 function landedOf(hash: string, found: rpc.Api.GetSuccessfulTransactionResponse): Landed {
   const events = found.events.contractEventsXdr.flat();
   return { hash, ...(found.returnValue && { value: found.returnValue }), moved: (from, to) => movedIn(events, from, to) };
-}
-
-/** Reads the outcome that the factory's `run` returned. */
-export function outcomeOf({ value }: Landed): Outcome | undefined {
-  return value?.type === "scvU32" ? ([undefined, "ran", "refunded"] as const)[value.u32] : undefined;
 }
 
 const firstLine = (text: string): string => text.split("\n", 1)[0]!.slice(0, 160);

@@ -1,7 +1,7 @@
 import { Asset, Keypair, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import { getAddress, getNetworkDetails, isAllowed, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
-import { SendrunError, TESTNET } from "sendrun";
-import { sendrun, server, USDC, USDC_ISSUER, XLM } from "./network.ts";
+import { SendrunError, TESTNET, USDC_ISSUER } from "sendrun";
+import { sendrun, server, USDC, XLM } from "./network.ts";
 import { send } from "./send.ts";
 import { readChoice, readTestKey, saveChoice, saveTestKey } from "./store.ts";
 import { AccountError } from "./text.ts";

@@ -1,4 +1,4 @@
-import { rpc, xdr } from "@stellar/stellar-sdk";
+import { rpc } from "@stellar/stellar-sdk";
 import { formatAmount } from "./amounts.ts";
 import { callKey, generalize, type PlainCall } from "./authorization.ts";
 import { allArgs, type Call, type Step } from "./call.ts";
@@ -8,7 +8,7 @@ import { called, readFailure } from "./failure.ts";
 import { inspect, inspectRehearsal, type Inspection } from "./inspect.ts";
 import { fillArgs } from "./interface.ts";
 import { issuerOf, readToken, xlmHolder, xlmOf } from "./reads.ts";
-import { readOutcome, simulate, type Access } from "./requests.ts";
+import { outcomeOf, simulate, type Access } from "./requests.ts";
 import { EXPIRED } from "./terms.ts";
 import type { CallState } from "./types.ts";
 import { addressValue, amountValue, mentions } from "./values.ts";
@@ -135,7 +135,7 @@ async function play(access: Access, call: Call, relay: string, funder: string, a
       ? problem("WRONG_AMOUNT", "The call does not spend what it announces when an address makes it: it would never run")
       : problem("CALL_FAILS", failing(text));
   }
-  if (readOutcome(simulation.result?.retval ?? xdr.ScVal.scvVoid()) !== "ran") return problem("EXPIRED", EXPIRED.message);
+  if (outcomeOf(simulation.result?.retval) !== "ran") return problem("EXPIRED", EXPIRED.message);
   const funding = { to: call.token, func: "transfer", args: [addressValue(funder), addressValue(relay), amountValue(amount)] };
   const { refusals, warnings } = inspectRehearsal(simulation, { relay, token: call.token, funder, funding });
   return { problems: refusals, warnings };
