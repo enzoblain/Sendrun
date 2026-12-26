@@ -1,7 +1,7 @@
 import type { Call } from "sendrun";
 import { openAccount } from "../account-view.ts";
 import { announceCall } from "../create.ts";
-import { actionButton, copyButton, h } from "../dom.ts";
+import { actionButton, copyButton, h, outside } from "../dom.ts";
 import type { Happening } from "../history.ts";
 import { sendrun, transactionUrl } from "../network.ts";
 import { notice } from "../notice.ts";
@@ -68,7 +68,7 @@ export function historyList(history: readonly Happening[]): HTMLElement {
     "ul",
     { class: "rows" },
     ...history.map(({ kind, hash, at }) =>
-      h("li", {}, h("a", { href: transactionUrl(hash), target: "_blank", rel: "noopener noreferrer" }, names[kind]), h("span", { class: "meta" }, dateText(BigInt(Math.floor(Date.parse(at) / 1_000))))),
+      h("li", {}, outside(transactionUrl(hash), names[kind]), h("span", { class: "meta" }, dateText(BigInt(Math.floor(Date.parse(at) / 1_000))))),
     ),
   );
 }

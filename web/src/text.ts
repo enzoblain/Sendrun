@@ -1,13 +1,10 @@
-import { formatAmount, SendrunError, TESTNET, type SendrunErrorCode } from "sendrun";
+import { formatAmount, SendrunError, TESTNET, type KnownToken, type SendrunErrorCode } from "sendrun";
 
 /** `GABC…WXYZ`, only where the full address is one click away. */
 export const shorten = (address: string): string => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 /** What amounts are counted in. */
-export interface Unit {
-  readonly address: string;
-  readonly symbol: string;
-  readonly decimals: number;
+export interface Unit extends KnownToken {
   /** The token does not say how to write its amounts: they are given as stored. */
   readonly raw?: boolean;
 }
@@ -25,12 +22,12 @@ export function money(amount: bigint, token: Unit): string {
   return `${number} ${token.raw ? "raw units " : ""}of an unknown token (${shorten(token.address)})`;
 }
 
-/** `NO_END` and other dates that no calendar can write. */
-const LAST_DATE = 8_640_000_000_000n;
+/** True for `NO_END` and other dates that no calendar can write. */
+export const isEndless = (seconds: bigint): boolean => seconds > 8_640_000_000_000n;
 
 /** A date in the visitor's language and time zone, which is named. */
 export function dateText(seconds: bigint, locale?: string, timeZone?: string): string {
-  if (seconds > LAST_DATE) return "never";
+  if (isEndless(seconds)) return "never";
   return new Intl.DateTimeFormat(locale, {
     year: "numeric",
     month: "long",

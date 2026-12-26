@@ -53,9 +53,12 @@ export function showError(region: HTMLElement, error: unknown, retry?: HTMLEleme
   );
 }
 
+/** Said once, when a new test account will not outlive the page. */
+export const notKept = (): HTMLElement => notice("warn", "This browser does not keep data", "The test account disappears when you close or reload this page.");
+
 /** Grey shapes where content will come, with words for screen readers. */
 export const skeleton = (text: string, lines: number): HTMLElement =>
-  h("div", { class: "skeleton", "aria-busy": "true" }, h("p", {}, text), ...Array.from({ length: lines }, () => h("div", { class: "bone", "aria-hidden": "true" })));
+  h("div", { "aria-busy": "true" }, h("p", {}, text), ...Array.from({ length: lines }, () => h("div", { class: "bone", "aria-hidden": "true" })));
 
 /** Tells that a wait is longer than usual. Stop it when the wait ends. */
 export function slowNotice(region: HTMLElement, after = 8_000): () => void {

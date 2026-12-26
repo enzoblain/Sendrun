@@ -3,7 +3,7 @@ import { account } from "../account.ts";
 import { openAccount } from "../account-view.ts";
 import { busy, h } from "../dom.ts";
 import { field, input } from "../field.ts";
-import { isAddress } from "../form.ts";
+import { errorOf, readAddress } from "../form.ts";
 import { sendrun } from "../network.ts";
 import { notice } from "../notice.ts";
 import { saveCall, savedCall } from "../store.ts";
@@ -18,8 +18,6 @@ import type { Reading } from "./reading.ts";
 let stated: string | undefined;
 /** The address just made from a link that refunded someone else. */
 let made: string | undefined;
-
-const INVALID = "Write a full address of 56 characters, starting with G or C";
 
 /** True for the address that the payer was just taken to. */
 export const isMade = (address: string | undefined): boolean => made !== undefined && made === address;
@@ -49,7 +47,7 @@ export function refundStep(reading: Reading, title: HTMLElement, verify: (refund
   const { balance } = reading.state!;
   const mine = field("Where should a refund go?", input("my-refund", { class: "mono", value: account()?.address ?? "" }), {
     hint: `Write an address of your own, not the deposit address of an exchange: it often needs a memo, which a refund does not carry. The money can go back there if the call fails${reading.call.once ? ", or if you pay too late, too much or twice" : ""}.`,
-    check: () => (isAddress(mine.control.value.trim()) ? undefined : INVALID),
+    check: () => errorOf(readAddress(mine.control.value)),
   });
   const submit = h("button", { type: "submit", class: "primary" }, "Show the address to pay");
   const form = h(
@@ -62,12 +60,13 @@ export function refundStep(reading: Reading, title: HTMLElement, verify: (refund
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const address = mine.control.value.trim();
-    if (!isAddress(address)) {
-      mine.fail(INVALID);
+    const read = readAddress(mine.control.value);
+    if ("error" in read) {
+      mine.fail(read.error);
       mine.control.focus();
       return;
     }
+    const address = read.value;
     void busy(submit, async (say) => {
       stated = address;
       if (address !== reading.call.refund) return refundTo(address, reading, title);
