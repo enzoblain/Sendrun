@@ -260,33 +260,27 @@ main > * {
   position: absolute;
 }
 
-/* What to pay stays in view next to a long description. */
-.columns > section {
+.columns.payment {
+  row-gap: 24px;
+}
+
+.payment > section {
   align-self: start;
 }
 
-@media (min-width: 768px) {
-  .columns > section {
-    position: sticky;
-    top: 24px;
-  }
-}
-
-/* On a wide screen the payment step sits beside both parts of the summary. */
+/* On a wide screen the payment step sits beside both parts of the summary, and
+   stays in view next to a long description. */
 @media (min-width: 768px) {
   .payment {
     grid-template-rows: auto 1fr;
-    row-gap: 24px;
   }
 
-  .payment > :nth-child(2) {
+  .payment > section {
+    position: sticky;
+    top: 24px;
     grid-column: 2;
     grid-row: 1 / span 2;
   }
-}
-
-.columns.payment {
-  row-gap: 24px;
 }
 
 /* Lists */
@@ -452,7 +446,9 @@ textarea {
 
 .mono,
 input.mono,
-textarea.mono {
+.address,
+.type,
+tbody th {
   font-family: var(--mono);
   font-size: 0.875rem;
 }
@@ -560,15 +556,14 @@ fieldset.choice {
   color: var(--good);
 }
 
-.type,
+.type {
+  color: var(--muted);
+}
+
 .detail {
   font-family: var(--mono);
   font-size: 0.75rem;
   color: var(--muted);
-}
-
-.type {
-  font-size: 0.875rem;
 }
 
 summary {
@@ -612,8 +607,6 @@ details > :not(summary) {
 /* Calls */
 
 .address {
-  font-family: var(--mono);
-  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
@@ -663,11 +656,6 @@ td {
 
 thead th {
   color: var(--muted);
-  font-size: 0.875rem;
-}
-
-tbody th {
-  font-family: var(--mono);
   font-size: 0.875rem;
 }
 
