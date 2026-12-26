@@ -48,7 +48,13 @@ export const MAX_WAIT_SECONDS = 366n * 86_400n;
 export const NO_END = 2n ** 64n - 1n;
 
 /** Largest amount a token can move. */
-export const MAX_AMOUNT = 2n ** 127n - 1n;
+const MAX_AMOUNT = 2n ** 127n - 1n;
+
+/** Why a token cannot move this amount. Undefined when it can. */
+export function amountProblem(amount: bigint): string | undefined {
+  if (amount <= 0n) return "The amount must be greater than zero";
+  return amount > MAX_AMOUNT ? `The amount is above ${MAX_AMOUNT}, the most that a token can move` : undefined;
+}
 
 /**
  * The salt of an order, always the same for the same reference. If the call is

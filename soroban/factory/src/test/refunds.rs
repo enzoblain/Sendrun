@@ -55,6 +55,27 @@ fn after_the_date_anyone_can_trigger_the_refund() {
 }
 
 #[test]
+fn a_late_refund_and_a_take_publish_what_was_sent_back() {
+    let w = world();
+    let other = w
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&w.env))
+        .address();
+    let call = w.invoice(42);
+    let at = w.factory.address(&call);
+    w.mint(&other, &at, 7);
+    // Read before anything else: a new invocation forgets the events.
+    w.factory.mock_all_auths().take(&call, &other);
+    w.said(&at, &[(w.refunded(&w.payer, &other), 7)]);
+    w.env.set_auths(&[]);
+
+    w.send(&at, 10);
+    w.env.ledger().set_timestamp(UNTIL + 1);
+    w.factory.run(&call);
+    w.said(&at, &[(w.refunded(&w.payer, &w.token), 10)]);
+}
+
+#[test]
 fn a_failing_call_keeps_the_money_however_often_it_is_tried() {
     let w = world();
     let call = w.invoice(42);

@@ -21,6 +21,18 @@ describe("floods", () => {
     assert.ok(world.requests.holdings <= 5);
   });
 
+  it("leaves other contracts alone, and does not read their balance twice", async () => {
+    const world = new World();
+    const other = contractId();
+    const { watcher } = watch(world);
+    for (let payment = 0; payment < 2; payment++) {
+      world.payForeign(other);
+      await watcher.run({ once: true });
+      await world.sleep(10_000);
+    }
+    assert.deepEqual([watcher.size, world.requests.announced, world.requests.holdings], [0, 0, 1]);
+  });
+
   it("handles honest payments among thousands of paid fakes, restarted in the middle", async () => {
     const world = new World();
     const broken = contractId();
@@ -101,6 +113,16 @@ describe("floods", () => {
 });
 
 describe("a full memory", () => {
+  it("is said by a single round, which left payments unread", async () => {
+    const world = new World();
+    for (let index = 0; index < 250; index++) world.paid();
+    // Only the total budget is spent: the addresses keep their place.
+    const limits = { total: 1n, refunds: UNIT, perTarget: UNIT, perAddress: UNIT };
+    const { watcher, lines } = watch(world, { policy: { capacity: 100, limits } });
+    await assert.rejects(watcher.run({ once: true }), /and some payments unread/);
+    assert.ok(lines.some((line) => line.startsWith("some payments were not read")));
+  });
+
   it("lets payments wait on the chain without hammering the server, then handles them all", async () => {
     const world = new World();
     const limits = { total: UNIT / 20n, refunds: UNIT, perTarget: 10n * UNIT, perAddress: UNIT };

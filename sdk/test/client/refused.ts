@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, rpc, xdr } from "@stellar/stellar-sdk";
 import { ALL, NO_END, PAYER, Sendrun, TESTNET, type Arg } from "../../src/index.ts";
-import { accepted, admin, AMOUNT, imitation, invoice, is, points, rejected, shop, simple, till, USDC, verdictOf, withStep, XLM } from "./requests.ts";
+import { accepted, admin, AMOUNT, Hostile, imitation, invoice, is, points, rejected, shop, simple, till, USDC, verdictOf, withStep, XLM } from "./requests.ts";
 import { now, sendrun } from "../world.ts";
 
 /** Shows the entries named `Owner` by the sample target under a neutral name. */
@@ -87,6 +87,23 @@ describe("incompatible targets are refused", () => {
 
   test("the payer is inside a structure", () =>
     rejected(invoice("order", { func: "pay_order", args: { order: { amount: AMOUNT, id: 1n, payer: PAYER }, token: XLM } }), "refused", "INEXPRESSIBLE"));
+  test("the target deploys a contract in the payer's name", async () => {
+    const server = new Hostile(TESTNET.rpcUrl);
+    const origin = new xdr.ContractIdPreimageFromAddress({ address: new Address(admin).toScAddress(), salt: new Uint8Array(32) });
+    const deployment = new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractHostFn(
+        new xdr.CreateContractArgs({
+          contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(origin),
+          executable: xdr.ContractExecutable.contractExecutableStellarAsset(),
+        }),
+      ),
+      subInvocations: [],
+    });
+    const credentials = xdr.SorobanCredentials.sorobanCredentialsSourceAccount();
+    server.alter = (auth) => [...auth, new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: deployment })];
+    const { verdict, problems } = await new Sendrun(TESTNET, { now: () => now, server }).prepareCall(invoice("xlm"));
+    assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["INEXPRESSIBLE"]]);
+  });
   test("a permanent address would need amounts computed from the payment", () =>
     rejected(
       invoice("split", { func: "pay_split", once: false, args: { from: PAYER, token: XLM, to: admin, amount: ALL } }),

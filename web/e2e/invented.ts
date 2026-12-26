@@ -18,8 +18,8 @@ export const simulated = (value: string): Answer => ({ jsonrpc: "2.0", result: {
 /** A balance, in raw units. */
 export const units = (balance: bigint): Answer => simulated(nativeToScVal(balance, { type: "i128" }).toXdr("base64"));
 export const HEALTHY: Answer = { jsonrpc: "2.0", result: { status: "healthy", latestLedger: 20_000, oldestLedger: 1, ledgerRetentionWindow: 20_000 } };
-/** No trace of a transaction, on a network that has reached this time. */
-export const expiredAt = (time: number): Answer => ({ jsonrpc: "2.0", result: { status: "NOT_FOUND", latestLedger: 20_000, latestLedgerCloseTime: String(time), oldestLedger: 1, oldestLedgerCloseTime: "1" } });
+/** No trace of a transaction, on a network that has reached this time and keeps what followed `oldest`. */
+export const expiredAt = (time: number, oldest = 1): Answer => ({ jsonrpc: "2.0", result: { status: "NOT_FOUND", latestLedger: 20_000, latestLedgerCloseTime: String(time), oldestLedger: 1, oldestLedgerCloseTime: String(oldest) } });
 
 export const call = (terms: Partial<Call> = {}): Call => ({
   token: TOKEN,

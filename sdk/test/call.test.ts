@@ -72,10 +72,17 @@ test("the checks of the factory are made before giving an address", () => {
     ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvLedgerKeyContractInstance()))],
     ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvSymbol("not a symbol")))],
     ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvVec(null)))],
+    ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("not a symbol")])))],
+    ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvMap(null)))],
+    ["BAD_VALUE", withArg(fixed(xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: xdr.ScVal.scvVoid(), val: xdr.ScVal.scvSymbol("not a symbol") })])))],
     ["MALFORMED", { ...base, salt: new Uint8Array(31) }],
     ["MALFORMED", { ...base, refund: "someone" }],
     ["MALFORMED", { ...base, token: base.refund }],
     ["MALFORMED", { ...base, until: NO_END + 1n }],
+    ["MALFORMED", { ...base, until: -1n }],
+    ["MALFORMED", { ...base, steps: [{ ...base.steps[0]!, to: base.refund }] }],
+    ["MALFORMED", { ...base, steps: [{ ...base.steps[0]!, func: "not a name" }] }],
+    ["MALFORMED", withArg({ kind: "held", token: base.refund })],
   ];
   for (const [code, call] of cases) {
     assert.equal(findInvalid(call, NOW)?.code, code);
@@ -88,6 +95,21 @@ test("the checks of the factory are made before giving an address", () => {
     withArg({ kind: "held", token: base.steps[0]!.to }),
   ];
   for (const call of allowed) assert.equal(findInvalid(call, NOW), undefined);
+});
+
+test("a call of exactly the largest size gets an address, as from the factory", () => {
+  const filled = (size: number) => withArg(fixed(xdr.ScVal.scvBytes(new Uint8Array(size))));
+  const size = 4_096 - callToScVal(filled(0)).toXdr().length;
+  assert.equal(callToScVal(filled(size)).toXdr().length, 4_096);
+  assert.equal(findInvalid(filled(size), NOW), undefined);
+  assert.equal(findInvalid(filled(size + 1), NOW)?.code, "TOO_LARGE");
+});
+
+test("an amount out of range is refused for its true reason", () => {
+  assert.match(findInvalid({ ...base, amount: 0n }, NOW)!.message, /greater than zero/);
+  const { code, message } = findInvalid({ ...base, amount: 2n ** 127n }, NOW)!;
+  assert.deepEqual([code, message], ["BAD_AMOUNT", `The amount is above ${2n ** 127n - 1n}, the most that a token can move`]);
+  assert.equal(findInvalid({ ...base, amount: 2n ** 127n - 1n }, NOW), undefined);
 });
 
 test("a map with keys out of order is refused", () => {

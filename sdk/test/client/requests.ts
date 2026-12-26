@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { nativeToScVal, type Transaction } from "@stellar/stellar-sdk";
+import { nativeToScVal, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { PAYER, saltFromReference, Sendrun, TESTNET, type Arg, type Call, type CallRequest, type PreparedCall, type Step } from "../../src/index.ts";
 import { sendrun, until, world } from "../world.ts";
 
@@ -47,6 +47,41 @@ export const verdictOf = async (...args: Parameters<Sendrun["verifyCall"]>) => {
 
 export const withStep = (call: Call, changes: Partial<Step>): Call => ({ ...call, steps: [{ ...call.steps[0]!, ...changes }] });
 export const is = (value: unknown, type: "u64" | "i128" | "string" | "address"): Arg => ({ kind: "is", value: nativeToScVal(value, { type }) });
+
+type Simulated = Parameters<rpc.Server["simulateTransaction"]>;
+
+/** A server that changes what one contract function returns. */
+export class Answering extends rpc.Server {
+  readonly #func: string;
+  readonly #change: (honest: xdr.ScVal) => xdr.ScVal;
+
+  constructor(func: string, change: (honest: xdr.ScVal) => xdr.ScVal) {
+    super(TESTNET.rpcUrl);
+    this.#func = func;
+    this.#change = change;
+  }
+  override async simulateTransaction(...args: Simulated): Promise<rpc.Api.SimulateTransactionResponse> {
+    const simulation = await super.simulateTransaction(...args);
+    if (calledFunction(args[0] as Transaction) !== this.#func || !("result" in simulation) || !simulation.result) return simulation;
+    return { ...simulation, result: { ...simulation.result, retval: this.#change(simulation.result.retval) } };
+  }
+}
+
+/** The same structure with another value in one field. */
+export function withField(structure: xdr.ScVal, name: string, value: xdr.ScVal): xdr.ScVal {
+  assert(structure.type === "scvMap" && structure.map);
+  return xdr.ScVal.scvMap(structure.map.map(({ key, val }) => new xdr.ScMapEntry({ key, val: key.type === "scvSymbol" && key.sym.toString() === name ? value : val })));
+}
+
+/** Answers as a hostile token or target would make a server answer. */
+export class Hostile extends rpc.Server {
+  alter: (auth: xdr.SorobanAuthorizationEntry[]) => xdr.SorobanAuthorizationEntry[] = (auth) => auth;
+  override async simulateTransaction(...args: Simulated): Promise<rpc.Api.SimulateTransactionResponse> {
+    const simulation = await super.simulateTransaction(...args);
+    if (!("result" in simulation) || !simulation.result) return simulation;
+    return { ...simulation, result: { ...simulation.result, auth: this.alter(simulation.result.auth) } };
+  }
+}
 
 /** The contract function that a transaction calls. */
 export function calledFunction(transaction: Transaction): string | undefined {

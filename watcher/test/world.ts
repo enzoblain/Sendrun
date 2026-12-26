@@ -96,8 +96,7 @@ export class World implements Chain, Clock {
   }
 
   /** Money sent to an ordinary contract. */
-  payForeign(): void {
-    const address = contractId();
+  payForeign(address = contractId()): void {
     this.#foreign.add(address);
     this.#payments.push({ address, token: XLM, ledger: this.#next });
   }

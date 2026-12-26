@@ -23,6 +23,14 @@ describe("fees", () => {
     assert.deepEqual(world.runsOf(costly), [], "over the limit of one transaction");
   });
 
+  it("counts what a transaction really cost, not the most it could", async () => {
+    const world = new World();
+    world.paid();
+    const { watcher } = watch(world);
+    await watcher.run({ once: true });
+    assert.deepEqual([world.feesPaid, watcher.spent], [200_000n, 200_000n]);
+  });
+
   it("is not drained by a permanent address that spends one stroop at a time", async () => {
     const world = new World();
     const trap = world.call({ once: false, until: NO_END, amount: 1n });
@@ -52,6 +60,16 @@ describe("fees", () => {
     assert.equal(budget.blocked({ fee: 1n, address: "B", target: "T", outcome: "refunded" })?.limit, "target");
     assert.equal(budget.blocked({ fee: 1n, address: "B", target: "U", outcome: "refunded" })?.limit, "refunds");
     assert.equal(budget.blocked({ fee: 1n, address: "B", target: "U", outcome: "ran" }), undefined);
+  });
+
+  it("can be spent to the last stroop, then again as soon as enough fees are a day old", () => {
+    const now = Date.now();
+    const budget = new Budget({ total: 10n, refunds: 10n, perTarget: 10n, perAddress: 10n }, () => now);
+    const expense = { address: "A", target: "T", outcome: "ran" } as const;
+    budget.restore([{ time: now - 2 * HOUR, fee: 4n }, { time: now - HOUR, fee: 2n }]);
+    assert.equal(budget.blocked({ ...expense, fee: 4n }), undefined);
+    assert.deepEqual(budget.blocked({ ...expense, fee: 5n }), { limit: "total", until: now - 2 * HOUR + DAY });
+    assert.deepEqual(budget.blocked({ ...expense, fee: 9n }), { limit: "total", until: now - HOUR + DAY });
   });
 
   it("stops at the budget of an address whose calls pass the simulation and fail", async () => {

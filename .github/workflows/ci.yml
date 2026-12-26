@@ -213,7 +213,7 @@ jobs:
       - run: npm test
 
   # The only required status check. Fails if any job above failed or was
-  # cancelled; skipped jobs (unchanged components, pr-title on push) pass.
+  # cancelled. Only pr-title can be skipped, on a push: that passes.
   ci:
     if: always()
     needs: [pr-title, secrets, file-size, soroban, sdk, watcher, web, examples]  # add every component job

@@ -71,6 +71,8 @@ describe("configuration", () => {
     refused(["--budget", "lots"], /--budget/);
     refused(["--max-share", "2"], /--max-share/);
     refused(["--capacity", "5"], /--capacity/);
+    refused(["--capacity", "5000.5"], /--capacity/);
+    for (const worth of ["", "=", "= ", "=0", "=-1", "=Infinity", "=lots"]) refused(["--token", `${contractId()}${worth}`], /--token.*above zero/);
     refused(["--target", "GABC"], /--target/);
     refused(["--unknown"], /unknown/i);
     assert.equal(readConfig(["--help"], {}), undefined);

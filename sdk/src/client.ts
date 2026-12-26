@@ -1,6 +1,6 @@
 import { rpc, scValToNative, StrKey, type Transaction } from "@stellar/stellar-sdk";
 import { computeAddress, deriveAddress, OPEN_AMOUNT } from "./address.ts";
-import { MAX_AMOUNT, randomSalt, unixTime, type Call } from "./call.ts";
+import { amountProblem, randomSalt, unixTime, type Call } from "./call.ts";
 import { callFromLink, callToScVal, decodeCall, encodeCall } from "./encoding.ts";
 import { SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
 import { ALL, type ContractInterface } from "./interface.ts";
@@ -254,7 +254,8 @@ export class Sendrun {
     if (!StrKey.isValidContract(to) && !StrKey.isValidEd25519PublicKey(to)) {
       throw new SendrunError("INVALID_ARGUMENT", "The receiver must be an account (G...) or a contract (C...)");
     }
-    if (amount <= 0n || amount > MAX_AMOUNT) throw new SendrunError("BAD_AMOUNT", "The amount must be greater than zero");
+    const wrong = amountProblem(amount);
+    if (wrong) throw new SendrunError("BAD_AMOUNT", wrong);
     const args = [addressValue(from), addressValue(to), amountValue(amount)];
     const { transaction, fee } = await build(this.#access, from, token, "transfer", args, { to: token, func: "transfer", args });
     return { transaction, fee };

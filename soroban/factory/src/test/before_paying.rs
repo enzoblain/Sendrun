@@ -1,5 +1,6 @@
 //! What is asked before paying: the address, the announcement and the state.
 use super::*;
+use soroban_sdk::xdr::ToXdr;
 
 /// The error given by every entry point used before paying.
 fn rejected(w: &World, call: &Call) -> Error {
@@ -44,6 +45,24 @@ fn malformed_calls_get_no_address() {
     let long = Bytes::from_array(env, &[0; 4_096]);
     let call = w.once(vec![env, w.pay_step(42, w.is(long))]);
     assert_eq!(rejected(&w, &call), Error::TooLarge);
+}
+
+/// Whoever computes the address elsewhere counts the same bytes.
+#[test]
+fn a_call_of_exactly_the_largest_size_gets_an_address() {
+    let w = world();
+    let env = &w.env;
+    let filled = |size: u32| {
+        let mut filler = Bytes::new(env);
+        (0..size).for_each(|_| filler.push_back(0));
+        let mut step = w.pay_step(42, w.is(filler));
+        step.auth = vec![env];
+        w.once(vec![env, step])
+    };
+    let size = 4_096 - filled(0).to_xdr(env).len();
+    assert_eq!(filled(size).to_xdr(env).len(), 4_096);
+    w.factory.address(&filled(size));
+    assert_eq!(rejected(&w, &filled(size + 1)), Error::TooLarge);
 }
 
 #[test]
@@ -126,4 +145,17 @@ fn the_state_tells_whether_to_pay() {
     w.env.ledger().set_timestamp(UNTIL + 1);
     expect(Status::Done, 0);
     assert_eq!(w.status(&w.invoice(43)), Status::Expired);
+}
+
+#[test]
+fn the_state_changes_after_the_last_second_and_not_before() {
+    let w = world();
+    let (empty, paid) = (w.invoice(42), w.invoice(43));
+    w.send(&w.factory.address(&paid), 25);
+    w.env.ledger().set_timestamp(UNTIL);
+    assert_eq!(w.status(&empty), Status::Open);
+    assert_eq!(w.status(&paid), Status::Ready);
+    w.env.ledger().set_timestamp(UNTIL + 1);
+    assert_eq!(w.status(&empty), Status::Expired);
+    assert_eq!(w.status(&paid), Status::Expired);
 }
