@@ -76,3 +76,6 @@ desktop.ini
 # Scratch files
 tmp/
 scratch/
+
+# Personal instructions for Claude Code
+CLAUDE.local.md

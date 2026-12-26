@@ -5,6 +5,14 @@
 [extend]
 useDefault = true
 
+# The default rules miss a Stellar secret key in Keypair.fromSecret('S...').
+# Same pattern as in .githooks/pre-commit: keep both identical.
+[[rules]]
+id = "stellar-secret-key"
+description = "Stellar secret key"
+regex = '''(^|[^A-Z0-9])(S[A-Z2-7]{55})([^A-Z0-9]|$)'''
+secretGroup = 2
+
 [[allowlists]]
 description = "False positives approved with the secret-scan:allow marker"
 regexTarget = "line"

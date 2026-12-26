@@ -74,12 +74,21 @@ sk_live_[0-9A-Za-z]{20,}
 (mnemonic|seed|seed_phrase|recovery_phrase)[A-Za-z_]*["'\'']?[[:space:]]*[:=][[:space:]]*["'\''][a-z]+( [a-z]+){11,}
 ^\[([0-9]{1,3}, ?){63}[0-9]{1,3}\]$'
 
+# A Stellar secret key. Checked apart because the case matters: ignoring it,
+# as the patterns above do, would match ordinary text. C locale: in others,
+# [A-Z] can include lowercase letters.
+stellar_key='(^|[^A-Z0-9])S[A-Z2-7]{55}([^A-Z0-9]|$)'
+
+added=$(git diff --cached -U0 --diff-filter=ACMR \
+  | grep -E '^\+' | grep -vE '^\+\+\+ ' | sed 's/^+//' \
+  | grep -v 'secret-scan:allow')
 tmp=$(mktemp)
 printf '%s\n' "$patterns" > "$tmp"
-hits=$(git diff --cached -U0 --diff-filter=ACMR \
-  | grep -E '^\+' | grep -vE '^\+\+\+ ' | sed 's/^+//' \
-  | grep -v 'secret-scan:allow' \
-  | grep -iE -f "$tmp")
+# A Stellar key is masked, so that it does not end up in a log.
+hits=$({
+  printf '%s\n' "$added" | grep -iE -f "$tmp"
+  printf '%s\n' "$added" | LC_ALL=C grep -E "$stellar_key"
+} | LC_ALL=C sed -E 's/S[A-Z2-7]{55}/S(hidden)/g')
 rm -f "$tmp"
 if [ -n "$hits" ]; then
   report "possible secret in the staged changes:"
