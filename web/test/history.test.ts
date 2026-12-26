@@ -53,11 +53,11 @@ test("the most recent events are read, however many come before", async (t) => {
 
 test("a history that is not whole says so", async (t) => {
   const requests = serve(t, 20_000);
-  const { happenings, cut } = await readHistory(call, address);
-  assert.deepEqual([happenings.length, cut, requests.length], [5_100, true, 6]);
+  const { happenings, cut, failed } = await readHistory(call, address);
+  assert.deepEqual([happenings.length, cut, failed, requests.length], [5_100, true, false, 6]);
   serve(t, 2_000, 3);
-  const { happenings: read, cut: lost } = await readHistory(call, address);
-  assert.deepEqual([read.length, lost], [1_100, true]);
+  const { happenings: read, cut: lost, failed: down } = await readHistory(call, address);
+  assert.deepEqual([read.length, lost, down], [1_100, true, true]);
   serve(t, 10, 1);
   await assert.rejects(readHistory(call, address));
 });

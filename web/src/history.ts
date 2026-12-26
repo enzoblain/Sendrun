@@ -15,6 +15,8 @@ export interface History {
   readonly happenings: readonly Happening[];
   /** The most recent ones are missing: these cannot tell what happened last. */
   readonly cut: boolean;
+  /** It is cut because the server stopped answering: asking again can help. */
+  readonly failed: boolean;
 }
 
 /**
@@ -48,10 +50,12 @@ export async function readHistory(call: Call, address: string): Promise<History>
   let page = await server.getEvents({ startLedger: latestLedger - SPAN, filters, limit: FIRST_PAGE });
   const events = [...page.events];
   let cut = page.events.length >= FIRST_PAGE;
+  let failed = false;
   for (let count = 0; cut && count < MOST_PAGES; count++) {
     try {
       page = await server.getEvents({ cursor: page.cursor, filters, limit: NEXT_PAGE });
     } catch {
+      failed = true;
       break;
     }
     events.push(...page.events);
@@ -61,5 +65,5 @@ export async function readHistory(call: Call, address: string): Promise<History>
     const text = readSymbol(topic[0]);
     return { kind: text === "ran" || text === "refunded" ? text : "paid", hash: txHash, at: ledgerClosedAt };
   });
-  return { happenings, cut };
+  return { happenings, cut, failed };
 }

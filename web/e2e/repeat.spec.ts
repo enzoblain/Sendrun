@@ -1,0 +1,129 @@
+/** A permanent address is never paid twice because its history was late or missing. */
+import { nativeToScVal } from "@stellar/stellar-sdk";
+import { expect, test, type Page } from "@playwright/test";
+import { deriveAddress, TESTNET } from "sendrun";
+import { hashOf } from "../../sdk/test/codec.ts";
+import { call, happened, HEALTHY, linkTo, pageOf, simulated, state, units, XLM } from "./invented.ts";
+import { accountEntry, argumentsOf, connectOwner, landed, OWNER, prepared, taken } from "./signing.ts";
+import { checkPage } from "./steps.ts";
+import { RECORDING, World } from "./world.ts";
+
+test.skip(RECORDING, "these tests invent answers");
+
+/** A permanent address of 25 XLM, and what the server knows of it. */
+interface Permanent {
+  balance: bigint;
+  events: object[];
+  /** Requests for events answered before the server fails. */
+  answers: number;
+  /** Requests for events made by the page. */
+  asked: number;
+  sent: number;
+}
+
+const paidAndUsed = (name: string): object[] => [happened("transfer", `${name}0`.repeat(32)), happened("ran", `${name}1`.repeat(32))];
+
+/** Opens it as the account that pays and is refunded. */
+async function openPermanent(page: Page, known: Partial<Permanent> = {}): Promise<Permanent> {
+  const asked = call({ token: XLM, once: false, refund: OWNER.publicKey() });
+  const address = deriveAddress(asked, TESTNET);
+  const it: Permanent = { balance: 0n, events: [], answers: Infinity, asked: 0, sent: 0, ...known };
+  const envelopes = new Map<string, string>();
+  const world = new World("invoice-xlm");
+  await world.attach(page, { answers: false });
+  world.intercept = (method, _answer, func, params) => {
+    if (method === "getHealth") return HEALTHY;
+    if (method === "getEvents") return it.asked++ < it.answers ? pageOf(it.events, params) : undefined;
+    if (method === "getLedgerEntries") return accountEntry(params, 1);
+    if (method === "sendTransaction") {
+      const transaction = String(params.transaction);
+      envelopes.set(hashOf(transaction), transaction);
+      it.sent++;
+      it.balance += 250_000_000n;
+      it.events = [...it.events, happened("transfer", hashOf(transaction))];
+      return taken(hashOf(transaction), world.now);
+    }
+    if (method === "getTransaction") return landed(envelopes.get(String(params.hash))!, world.now);
+    if (func === "transfer") return prepared({ to: XLM, func, args: argumentsOf(String(params.transaction)) }, nativeToScVal(null));
+    if (func === "balance") return units(0n);
+    return func === "state" ? simulated(state(address, it.balance, it.balance < asked.amount ? 0 : 1)) : undefined;
+  };
+  await connectOwner(page);
+  await page.goto(linkTo(asked));
+  return it;
+}
+
+const payButton = (page: Page) => page.getByRole("button", { name: "Pay 25 XLM" });
+const again = (page: Page) => page.getByRole("button", { name: "Prepare another payment" });
+const unread = (page: Page) => page.getByText("The most recent transactions of this address could not be read here");
+const accept = (page: Page) => page.getByRole("button", { name: "Show the address without a check" }).click({ timeout: 20_000 });
+
+test("a history that cannot be read is not taken for an address never paid, until it can", async ({ page }) => {
+  test.slow();
+  const it = await openPermanent(page, { events: paidAndUsed("a"), answers: 0 });
+  await expect(unread(page)).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the address in the explorer" })).toBeVisible();
+  await expect(again(page)).toBeVisible({ timeout: 20_000 });
+  await expect(payButton(page)).toHaveCount(0);
+  await checkPage(page);
+
+  // The next normal reading tries again, and what it finds needs its own choice.
+  await again(page).click();
+  await accept(page);
+  await expect(payButton(page)).toBeVisible();
+  it.answers = Infinity;
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(unread(page)).toHaveCount(0);
+  await expect(again(page)).toBeVisible();
+  await expect(payButton(page)).toHaveCount(0);
+  // Once read, it is not asked for at each reading of the state.
+  const { asked } = it;
+  await page.waitForTimeout(11_000);
+  expect(it.asked).toBe(asked);
+});
+
+test("too many events are not asked for again and again", async ({ page }) => {
+  const it = await openPermanent(page, { events: Array.from({ length: 3_000 }, () => paidAndUsed("a")).flat() });
+  await expect(unread(page)).toBeVisible();
+  await page.waitForTimeout(11_000);
+  expect(it.asked).toBe(6);
+});
+
+test("an address paid and used between two readings is not paid again by mistake", async ({ page }) => {
+  test.slow();
+  const it = await openPermanent(page);
+  await accept(page);
+  // Another tab pays, then triggers: the balance is the same as before.
+  it.events = paidAndUsed("a");
+  await payButton(page).click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(payButton(page)).toHaveCount(0);
+  expect(it.sent).toBe(0);
+
+  // The choice to pay again only covers what was known then.
+  await again(page).click();
+  it.events = [...it.events, ...paidAndUsed("b")];
+  await payButton(page).click();
+  await expect(page.getByText("The address changed in the meantime")).toBeVisible();
+  expect(it.sent).toBe(0);
+  await again(page).click();
+  await payButton(page).click();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  expect(it.sent).toBe(1);
+});
+
+test("a history that fails just before the payment takes one more click, not more", async ({ page }) => {
+  test.slow();
+  const it = await openPermanent(page);
+  await accept(page);
+  it.answers = 0;
+  await payButton(page).click();
+  await expect(page.getByText("The recent transactions could not be read")).toBeVisible();
+  await expect(payButton(page)).toHaveCount(0);
+  expect(it.sent).toBe(0);
+  await again(page).click();
+  await payButton(page).click();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  expect(it.sent).toBe(1);
+});

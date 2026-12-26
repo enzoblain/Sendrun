@@ -203,7 +203,7 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
       messages.stray,
       historyCut && h("p", { class: "hint" }, `The most recent transactions of this address could not be read here: the explorer has them.${reopened || call.once || state.status !== "open" ? "" : " Look there to know if the call was made before you pay."}`),
       !historyCut && history.length > 0 && historyList(history.slice(-MOST_LISTED)),
-      (history.length > 0 || !untouched) && h("p", { class: "solo" }, outside(contractUrl(reading.address!), "View the address in the explorer")),
+      (historyCut || history.length > 0 || !untouched) && h("p", { class: "solo" }, outside(contractUrl(reading.address!), "View the address in the explorer")),
       places.stale,
     );
     const useful = state.status === "open" || state.status === "ready";
