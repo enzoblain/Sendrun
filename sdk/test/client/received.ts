@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nativeToScVal } from "@stellar/stellar-sdk";
+import { nativeToScVal, rpc, type Transaction } from "@stellar/stellar-sdk";
 import { callToLink, deriveAddress, describeSteps, NO_END, Sendrun, TESTNET, type Arg } from "../../src/index.ts";
 import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
-import { accepted, Answering, invoice, is, shop, till, verdictOf, withField, withStep, XLM } from "./requests.ts";
+import { accepted, AMOUNT, Answering, calledFunction, invoice, is, shop, till, verdictOf, withField, withStep, XLM } from "./requests.ts";
 import { now, sendrun } from "../world.ts";
 
 describe("a call received from a link", () => {
@@ -67,6 +67,22 @@ describe("a call received from a link", () => {
     assert.deepEqual(await verdictOf("https://example.com/pay#"), ["refused", "MALFORMED"]);
     assert.deepEqual(await verdictOf({ ...call, amount: 0n }), ["refused", "BAD_AMOUNT"]);
   });
+});
+
+test("a permanent address that holds enough is checked like an empty one", async () => {
+  const { call } = await accepted(invoice("xlm"));
+  const half = { ...withStep(call, { func: "pay_half", args: call.steps[0]!.args.filter((_, index) => index !== 2) }), once: false };
+  const state = { at: deriveAddress(half, TESTNET, now), balance: AMOUNT, status: 1 };
+  const retval = nativeToScVal(state, { type: { at: ["symbol", "address"], balance: ["symbol", "i128"], status: ["symbol", "u32"] } });
+  class Paid extends rpc.Server {
+    override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
+      if (calledFunction(args[0] as Transaction) !== "state") return super.simulateTransaction(...args);
+      return { result: { auth: [], retval }, events: [] } as unknown as rpc.Api.SimulateTransactionResponse;
+    }
+  }
+  const { verdict, problems } = await new Sendrun(TESTNET, { now: () => now, server: new Paid(TESTNET.rpcUrl) }).verifyCall(half);
+  assert.equal(verdict, "refused");
+  assert(problems.some(({ code }) => code === "WRONG_AMOUNT"), JSON.stringify(problems));
 });
 
 test("an address that the factory does not confirm is never given", async () => {

@@ -76,6 +76,10 @@ test("the checks of the factory are made before giving an address", () => {
     ["MALFORMED", { ...base, refund: "someone" }],
     ["MALFORMED", { ...base, token: base.refund }],
     ["MALFORMED", { ...base, until: NO_END + 1n }],
+    ["MALFORMED", { ...base, until: -1n }],
+    ["MALFORMED", { ...base, steps: [{ ...base.steps[0]!, to: base.refund }] }],
+    ["MALFORMED", { ...base, steps: [{ ...base.steps[0]!, func: "not a name" }] }],
+    ["MALFORMED", withArg({ kind: "held", token: base.refund })],
   ];
   for (const [code, call] of cases) {
     assert.equal(findInvalid(call, NOW)?.code, code);
@@ -88,6 +92,14 @@ test("the checks of the factory are made before giving an address", () => {
     withArg({ kind: "held", token: base.steps[0]!.to }),
   ];
   for (const call of allowed) assert.equal(findInvalid(call, NOW), undefined);
+});
+
+test("a call of exactly the largest size gets an address, as from the factory", () => {
+  const filled = (size: number) => withArg(fixed(xdr.ScVal.scvBytes(new Uint8Array(size))));
+  const size = 4_096 - callToScVal(filled(0)).toXdr().length;
+  assert.equal(callToScVal(filled(size)).toXdr().length, 4_096);
+  assert.equal(findInvalid(filled(size), NOW), undefined);
+  assert.equal(findInvalid(filled(size + 1), NOW)?.code, "TOO_LARGE");
 });
 
 test("an amount out of range is refused for its true reason", () => {
