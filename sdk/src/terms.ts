@@ -1,7 +1,7 @@
 import { rpc, StrKey } from "@stellar/stellar-sdk";
 import { findInvalid, MAX_WAIT_SECONDS, type Arg, type Call } from "./call.ts";
 import type { Finding, RefusalCode, WarningCode } from "./errors.ts";
-import { readFailure } from "./inspect.ts";
+import { readFailure } from "./failure.ts";
 import type { ContractInterface } from "./interface.ts";
 import { issuerOf, knownToken, xlmHolder } from "./reads.ts";
 import { simulate, type Access } from "./requests.ts";
