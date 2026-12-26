@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
+import { xdr } from "@stellar/stellar-sdk";
 import { deriveAddress, encodeCall, PAYER, saltFromReference, Sendrun, SendrunError, TESTNET, type Call, type CallRequest } from "../../src/index.ts";
-import { accepted, admin, AMOUNT, calledFunction, invoice, rejected, shop, till, verdictOf, XLM } from "./requests.ts";
+import { accepted, admin, AMOUNT, Answering, invoice, rejected, shop, till, verdictOf, withField, XLM } from "./requests.ts";
 import { live, now, sendrun, world } from "../world.ts";
 
 /**
@@ -56,19 +56,8 @@ describe("the life of an address", () => {
   });
 
   test("the date passed between the request and the answer", async () => {
-    class Late extends rpc.Server {
-      override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
-        const simulation = await super.simulateTransaction(...args);
-        if (calledFunction(args[0] as Transaction) !== "state" || !("result" in simulation) || !simulation.result) return simulation;
-        const retval = xdr.ScVal.scvMap(
-          simulation.result.retval.type === "scvMap"
-            ? simulation.result.retval.map!.map(({ key, val }) => new xdr.ScMapEntry({ key, val: val.type === "scvU32" ? xdr.ScVal.scvU32(3) : val }))
-            : [],
-        );
-        return { ...simulation, result: { ...simulation.result, retval } };
-      }
-    }
-    const late = new Sendrun(TESTNET, { now: () => now, server: new Late(TESTNET.rpcUrl) });
+    const server = new Answering("state", (state) => withField(state, "status", xdr.ScVal.scvU32(3)));
+    const late = new Sendrun(TESTNET, { now: () => now, server });
     const { verdict, problems } = await late.prepareCall(invoice("xlm"));
     assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["EXPIRED"]]);
   });

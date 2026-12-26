@@ -3,12 +3,20 @@ import { describe, test } from "node:test";
 import { nativeToScVal, rpc, type Transaction } from "@stellar/stellar-sdk";
 import { PAYER, Sendrun, TESTNET, type Step } from "../../src/index.ts";
 import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
-import { accepted, AMOUNT, calledFunction, imitation, invoice, rejected, shop, simple, till, USDC, verdictOf, withStep, XLM } from "./requests.ts";
+import { accepted, AMOUNT, Answering, calledFunction, imitation, invoice, rejected, shop, simple, till, USDC, verdictOf, withStep, XLM } from "./requests.ts";
 import { now } from "../world.ts";
 
 describe("what cannot be checked is not called dangerous", () => {
   test("more XLM than any known account holds", () =>
     rejected(invoice("huge", { amount: 10n ** 18n }), "unchecked", "NOT_ENOUGH_TEST_FUNDS"));
+  test("an account that could not keep the XLM it must hold is not used to simulate", async () => {
+    const reserve = 1_000_000_000n;
+    for (const [holds, verdict] of [[AMOUNT + reserve, "accepted"], [AMOUNT + reserve - 1n, "unchecked"]] as const) {
+      const server = new Answering("balance", () => nativeToScVal(holds, { type: "i128" }));
+      const prepared = await new Sendrun(TESTNET, { now: () => now, server }).prepareCall(invoice("xlm"));
+      assert.deepEqual([prepared.verdict, prepared.problems.map(({ code }) => code)], [verdict, verdict === "accepted" ? [] : ["NOT_ENOUGH_TEST_FUNDS"]]);
+    }
+  });
   test("a token that is not a classic asset", () => rejected(invoice("token", { token: till }), "unchecked", "TOKEN_NOT_CHECKABLE"));
   test("a token that pretends to be a classic asset", async () => {
     class Lying extends rpc.Server {
