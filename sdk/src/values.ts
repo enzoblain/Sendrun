@@ -195,6 +195,7 @@ export function mentions(value: xdr.ScVal, address: string): boolean {
   }
 }
 
+/** Bytes in lowercase hexadecimal, as explorers write the hash of a transaction. */
 export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

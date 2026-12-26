@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
-import { codeHash, NOBODY, readInstance, readSymbol, relayCodeHash, TESTNET, transactionUrl, unixTime } from "../src/index.ts";
+import { codeHash, hex, NOBODY, readInstance, readSymbol, relayCodeHash, TESTNET, transactionUrl, unixTime } from "../src/index.ts";
 
 const WASM = new Uint8Array(32).fill(0xab);
 const RELAY = new Uint8Array(32).fill(0x0c);
@@ -51,6 +51,11 @@ test("only a symbol is read as one", () => {
   assert.equal(readSymbol(symbol("ran")), "ran");
   assert.equal(readSymbol(xdr.ScVal.scvString("ran")), undefined);
   assert.equal(readSymbol(undefined), undefined);
+});
+
+test("bytes are written in lowercase hexadecimal, two digits each", () => {
+  assert.equal(hex(Uint8Array.of(0, 10, 171, 255)), "000aabff");
+  assert.equal(hex(new Uint8Array()), "");
 });
 
 test("the account of read-only simulations has a key of zeros", () => {

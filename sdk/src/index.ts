@@ -27,4 +27,4 @@ export type { ContractFunction, FunctionInput } from "./interface.ts";
 export { TESTNET, transactionUrl, USDC_ISSUER } from "./network.ts";
 export type { KnownToken, Network } from "./network.ts";
 export { NOBODY, readOutcome } from "./requests.ts";
-export { readSymbol } from "./values.ts";
+export { hex, readSymbol } from "./values.ts";

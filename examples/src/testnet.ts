@@ -1,7 +1,7 @@
 /** Testnet as the demo needs it: throwaway accounts, and servers that can fail. */
 import { setTimeout as sleep } from "node:timers/promises";
 import { Account, Address, Contract, Keypair, Operation, rpc, scValToNative, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
-import { codeHash, NOBODY, readInstance, readSymbol, Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
+import { codeHash, hex, NOBODY, readInstance, readSymbol, Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
 import { Unusable, type Log } from "./report.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL || TESTNET.rpcUrl;
@@ -229,7 +229,7 @@ export class Testnet {
   }
 
   async #land(transaction: Transaction, doing: string): Promise<Landed | undefined> {
-    const hash = Buffer.from(transaction.hash()).toString("hex");
+    const hash = hex(transaction.hash());
     try {
       await this.sendrun.submit(transaction);
     } catch (error) {

@@ -153,7 +153,7 @@ Before returning a transaction, the SDK compares what signing it would authorize
 
 Without the network: `deriveAddress` (throws the code of a call that `findInvalid` refuses), `findInvalid`, `callToScVal` (the value that the factory's functions take), `encodeCall`, `decodeCall`, `callToLink`, `callFromLink`, `callFromScVal` (the data of an `opened` event), `readOutcome` (the value returned by a `run`), `formatAmount`, `parseAmount`. `USDC_ISSUER` is the account that issues the test USDC, for a trustline.
 
-Helpers shared by the watcher, the web app and the demo: `readInstance` (a contract, from its ledger entry), `codeHash` (SHA-256 of its code), `relayCodeHash` (that of the relay, from the factory's instance), `readSymbol` (the text of a symbol), `unixTime` (now, in seconds), `transactionUrl` (page of a testnet transaction in an explorer), `NOBODY` (the account with a key of zeros, for read-only simulations).
+Helpers shared by the watcher, the web app and the demo: `readInstance` (a contract, from its ledger entry), `codeHash` (SHA-256 of its code), `relayCodeHash` (that of the relay, from the factory's instance), `readSymbol` (the text of a symbol), `hex` (bytes in hexadecimal, such as the hash of a transaction), `unixTime` (now, in seconds), `transactionUrl` (page of a testnet transaction in an explorer), `NOBODY` (the account with a key of zeros, for read-only simulations).
 
 ## How a target is checked
 
