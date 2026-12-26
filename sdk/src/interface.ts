@@ -1,7 +1,8 @@
 import { type contract, xdr } from "@stellar/stellar-sdk";
 import type { Arg } from "./call.ts";
 import { SendrunError } from "./errors.ts";
-import { addressValue, amountValue, readSymbol, sortMaps, typedText } from "./values.ts";
+import { argMismatch, entryOf } from "./matching.ts";
+import { addressValue, amountValue, sortMaps } from "./values.ts";
 
 type Type = xdr.ScSpecTypeDef;
 
@@ -124,7 +125,7 @@ export class ContractInterface {
         this.#checkNative(entry[1], type.map.valueType, `${name}[${String(entry[0])}]`);
       }
     } else if (type.type === "scSpecTypeUdt" && typeof value === "object") {
-      const entry = this.#entry(type);
+      const entry = entryOf(this.#spec, type);
       if (entry?.type === "scSpecEntryUdtUnionV0") {
         const { tag, values } = value as { tag?: unknown; values?: unknown };
         const variant = entry.udtUnionV0.cases.find((item) => item.value.name.toString() === tag);
@@ -143,15 +144,6 @@ export class ContractInterface {
     }
   }
 
-  #entry(type: Type): xdr.ScSpecEntry | undefined {
-    if (type.type !== "scSpecTypeUdt") return undefined;
-    try {
-      return this.#spec.findEntry(type.udt.name.toString());
-    } catch {
-      return undefined;
-    }
-  }
-
   /**
    * Compares the arguments of a call with the declared types. `42` and `"42"`
    * look the same on a page but give two addresses, and the wrong one never
@@ -167,95 +159,10 @@ export class ContractInterface {
       found.push(`"${func}" takes ${inputs.length} argument(s), the call gives ${args.length}`);
     }
     inputs.slice(0, args.length).forEach((input, index) => {
-      const problem = this.#argMismatch(args[index]!, input.type);
+      const problem = argMismatch(this.#spec, args[index]!, input.type);
       if (problem) found.push(`Argument "${input.name.toString()}" of "${func}" should be ${declaredType(input.type)}, but is ${problem}`);
     });
     return found;
-  }
-
-  #argMismatch(arg: Arg, type: Type): string | undefined {
-    if (type.type === "scSpecTypeOption" && !(arg.kind === "is" && arg.value.type === "scvVoid")) {
-      return this.#argMismatch(arg, type.option.valueType);
-    }
-    if (type.type === "scSpecTypeVal") return undefined;
-    switch (arg.kind) {
-      case "is":
-        return this.#fits(arg.value, type) ? undefined : typedText(arg.value);
-      case "payer":
-        return type.type === "scSpecTypeAddress" || type.type === "scSpecTypeMuxedAddress" ? undefined : "the paid address";
-      case "all":
-      case "held":
-        return type.type === "scSpecTypeI128" ? undefined : "an amount (i128)";
-      case "list": {
-        const types =
-          type.type === "scSpecTypeVec" ? arg.items.map(() => type.vec.elementType) : type.type === "scSpecTypeTuple" ? type.tuple.valueTypes : [];
-        if (types.length !== arg.items.length) return `a list of ${arg.items.length} element(s)`;
-        const wrong = arg.items.map((item, index) => this.#argMismatch(item, types[index]!)).find(Boolean);
-        return wrong && `a list holding ${wrong}`;
-      }
-    }
-  }
-
-  #fits(value: xdr.ScVal, type: Type): boolean {
-    switch (type.type) {
-      case "scSpecTypeVal":
-        return true;
-      case "scSpecTypeOption":
-        return value.type === "scvVoid" || this.#fits(value, type.option.valueType);
-      case "scSpecTypeResult":
-        return this.#fits(value, type.result.okType);
-      case "scSpecTypeAddress":
-        return value.type === "scvAddress" && ["scAddressTypeAccount", "scAddressTypeContract"].includes(value.address.type);
-      case "scSpecTypeMuxedAddress":
-        return value.type === "scvAddress";
-      case "scSpecTypeBytesN":
-        return value.type === "scvBytes" && value.bytes.value.length === type.bytesN.n;
-      case "scSpecTypeVec":
-        return value.type === "scvVec" && (value.vec ?? []).every((item) => this.#fits(item, type.vec.elementType));
-      case "scSpecTypeTuple": {
-        const types = type.tuple.valueTypes;
-        return value.type === "scvVec" && value.vec?.length === types.length && value.vec.every((item, index) => this.#fits(item, types[index]!));
-      }
-      case "scSpecTypeMap":
-        return (
-          value.type === "scvMap" &&
-          (value.map ?? []).every(({ key, val }) => this.#fits(key, type.map.keyType) && this.#fits(val, type.map.valueType))
-        );
-      case "scSpecTypeUdt":
-        return this.#fitsEntry(value, this.#entry(type));
-      default:
-        // The remaining types have the same name on both sides.
-        return value.type.slice("scv".length) === type.type.slice("scSpecType".length);
-    }
-  }
-
-  #fitsEntry(value: xdr.ScVal, entry: xdr.ScSpecEntry | undefined): boolean {
-    switch (entry?.type) {
-      case "scSpecEntryUdtStructV0": {
-        const fields = entry.udtStructV0.fields;
-        const tuple = fields.every((field, index) => field.name.toString() === String(index));
-        if (tuple) {
-          return value.type === "scvVec" && value.vec?.length === fields.length && value.vec.every((item, index) => this.#fits(item, fields[index]!.type));
-        }
-        if (value.type !== "scvMap" || value.map?.length !== fields.length) return false;
-        return fields.every((field) => {
-          const found = value.map!.find(({ key }) => readSymbol(key) === field.name.toString());
-          return found !== undefined && this.#fits(found.val, field.type);
-        });
-      }
-      case "scSpecEntryUdtUnionV0": {
-        if (value.type !== "scvVec" || !value.vec) return false;
-        const [name, ...values] = value.vec;
-        return entry.udtUnionV0.cases.some((variant) => {
-          const types = variant.type === "scSpecUdtUnionCaseTupleV0" ? variant.tupleCase.type : [];
-          return variant.value.name.toString() === readSymbol(name) && types.length === values.length && values.every((item, index) => this.#fits(item, types[index]!));
-        });
-      }
-      case "scSpecEntryUdtEnumV0":
-        return value.type === "scvU32" && entry.udtEnumV0.cases.some((item) => item.value === value.u32);
-      default:
-        return false;
-    }
   }
 }
 
