@@ -54,7 +54,7 @@ An address does not tell which call it stands for. A [watcher](watcher.md) that 
 
 ### Save the call before showing the address
 
-The address is a hash: it does not give the call back. **If the call is lost, the money can be neither used nor refunded.** Save `prepared.encoded`, or share `callToLink(page, call)`, before showing the address. The link carries the full call after its `#`, so that nothing depends on events, which public servers forget after about seven days.
+The address is a hash: it does not give the call back. **If the call is lost, the money can be neither used nor refunded.** Save `prepared.encoded`, or share `callToLink(page, call)`, before showing the address. The link carries the full call after its `#`, so that nothing depends on events.
 
 | Salt | If the saved call is lost |
 |---|---|
@@ -177,4 +177,4 @@ With `ALL`, a second amount is simulated to find which values follow the amount 
 
 `npm test` replays real testnet answers kept in `sdk/test/recordings.json`; a request that was not recorded fails. `npm run test:record` records them again with new accounts and sample targets ([`soroban/shop`](../soroban/shop/src/lib.rs)). `npm run testnet` pays, triggers and reads real calls. Both make throwaway keys that are never written to disk, and need the contracts built with `stellar contract build`.
 
-`npm run samples` deploys the sample contract of the [web app](web.md) and of the [demo](demo.md). An idle contract is archived after a week: `npm run lifetimes` at the root reads and extends what the project needs ([testnet.md](testnet.md)).
+`npm run samples` deploys the sample contract of the [web app](web.md) and of the [demo](demo.md). How to keep contracts from being archived: [testnet.md](testnet.md#lifetimes).
