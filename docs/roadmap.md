@@ -2,12 +2,12 @@
 
 Who builds what, and when, until the Stellar Hacks: Full Orbit submission. Every agent picks its task here and works only on it.
 
-Last updated: 2026-12-26. All times are Europe/Paris (UTC+1). Days are targets: one Claude account is shared by four projects.
+Last updated: 2026-12-26. All times are Europe/Paris (UTC+1). Days are targets.
 
 ## Who is who
-| Person | Role | Claude accounts | Time zone | Owns (folders) |
-|--------|------|-----------------|-----------|----------------|
-| enzoblain | Decisions, device tests, accounts, submission | 1 (shared) | Europe/Paris | everything |
+| Person | Role | Time zone | Owns (folders) |
+|--------|------|-----------|----------------|
+| enzoblain | Decisions, device tests, accounts, submission | Europe/Paris | everything |
 
 ## Milestones
 | When | Milestone |
@@ -23,7 +23,7 @@ Last updated: 2026-12-26. All times are Europe/Paris (UTC+1). Days are targets: 
 |---|------|------|------------|--------|-------|-----------|--------|
 | T1 | Repository skeleton, CI, factory and relay contracts imported from the trials and re-reviewed (hard) | Dec 25 | — | `feat/contracts` | /, soroban/ | Tests cover every refusal of the trials (partial, thief, double, overpaid, late, held funds) and the findings left open by the reviews of the trials | ✅ |
 
-## Track A — build · enzoblain, single account
+## Track A — build · enzoblain
 Features, each merged into `main` when finished: `feature/core` (T2, T3); `feature/app` (T4, T5). T1 and T6 go straight to `main`.
 
 | # | Task | When | Depends on | Branch | Files | Done when | Status |
@@ -48,6 +48,7 @@ Features, each merged into `main` when finished: `feature/core` (T2, T3); `featu
 | T15 | Rust version of the contracts pinned, Linux build compared with the deployed bytes in the CI, docs corrected | Dec 26 | T14 | `ci/pin-contract-toolchain` | .github/, soroban/rust-toolchain.toml, soroban/compare-hashes.sh, README.md, CLAUDE.md, docs/ | The `soroban` job fails if a Linux build does not give the four published hashes; the docs say what was compared and when; no change of the deployed bytes | ✅ |
 | T16 | Tests for the protections that could be removed with every test still green, message of a payment above the maximum, docs corrected | Dec 26 | T15 | `test/close-gaps` | soroban/factory/src/test.rs, soroban/factory/src/test/, sdk/, watcher/test/, web/test/, web/e2e/, README.md, docs/, .github/ | Each check with a new test was broken once and that test failed; the pass on `watcher/src/watcher.ts` is incomplete: the pull request lists the changes never tried and the survivors; no change of the deployed bytes | ✅ |
 | T17 | Create page split into its parts, helpers copied between components shared through the SDK, without any change of behaviour | Dec 26 | T16 | `refactor/readability` | web/src/, sdk/, watcher/, examples/src/, docs/ | Same page, texts, focus and order; same requests and log lines; each shared helper has a docstring, a test and its line in the SDK guide; the demo passes on testnet | ✅ |
+| T18 | Who needs Sendrun, which wallets can send to a contract address, claims corrected, internal notes removed | Dec 26 | T17 | `docs/market-fit` | README.md, docs/, soroban/factory/src/test/permanent.rs (comment) | Each added fact links to a source opened on 2026-12-26 and is dated; what was only read is not presented as tried; no change of the deployed bytes | ✅ |
 
 ## Crunch mode (from Dec 29, 09:00)
 - Only demo-path fixes on `hotfix/...` branches; merge freeze at 20:30; submission at 21:00.
