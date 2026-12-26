@@ -100,6 +100,28 @@ It reads the five addresses, triggers those that hold a payment, then stops with
 
 `npm run demo -- --save` plays everything again and replaces both files; the links above must then be updated, which a test checks. How long the network keeps these contracts: [testnet.md](testnet.md).
 
+## Pay from another chain
+
+**Not yet played on testnet.** The code is written and tested offline; the checks before the burn were read from both networks. No USDC was burned yet.
+
+```bash
+npm run demo:cctp                                  # 1 USDC
+npm run demo:cctp -- --amount 2.5 --refund G...    # another amount, your own refund address
+npm run demo:cctp -- --resume 0x...                # finishes a payment already burned
+```
+
+It creates an invoice of Inlet in USDC and gets its Sendrun address, burns USDC on Arc Testnet with [Circle's CCTP](https://developers.circle.com/cctp/references/stellar), waits for Circle's signature, has Circle's forwarder pay the address, then a stranger's account triggers it. `npm run demo` does not use any of this.
+
+It needs `ARC_PRIVATE_KEY`, in the environment or in a `.env` file at the root (see [`.env.example`](../.env.example)): an account made for this, holding only test USDC from the [Circle faucet](https://faucet.circle.com). USDC also pays the fees on Arc. `--resume` needs no key.
+
+**Before the burn**, it stops if the chain, a CCTP domain, a contract of Circle, the balance or the fee is not the expected one. A wrong recipient would lock the money for ever: the forwarder is both `mintRecipient` and `destinationCaller`, and the whole transaction is decoded and compared before it is signed. Only the exact amount is approved.
+
+**The exact amount arrives, or nothing is sent.** A payment short of the amount does not run the call. The burn allows a fee of 0 and waits for a final block, for which Circle asks nothing on this route on 2026-12-26. CCTP counts 6 decimals and Stellar 7, so an amount with a seventh decimal is refused.
+
+**If it stops after the burn**, do not pay again: run the `--resume` command, printed before the burn is sent. The whole call travels in the burn, after the address in the hook data. The hash is enough to rebuild the call and its address, and each step already done is skipped. Each run writes its own invoice and burns at most once for it; starting again without `--resume` pays another invoice. After 30 days, the money goes to the refund address instead.
+
+**Limit: refunds stay on Stellar.** The refund address must be a Stellar one that can hold USDC: an account (`G...`) with a USDC trustline, or a contract (`C...`). A payer who only has an EVM wallet has none, and cannot be refunded on the chain they paid from. Without `--refund`, the command uses a throwaway account: a refund would be lost.
+
 ## Tests
 
 In `examples/`: `npm run setup`, then `npm run check` and `npm test`. They need no network: exit code, time limit, replacement by our sample, failing servers, and the examples above against the SDK. The demo itself is not in the CI, which must not depend on testnet.

@@ -57,7 +57,7 @@ export async function firstUsable<T>(story: Story, choices: readonly { readonly 
       return await open();
     } catch (error) {
       if (!(error instanceof Unusable)) throw error;
-      if (index === choices.length - 1) throw new Error(`${name} cannot be used either: ${error.message}`, { cause: error });
+      if (index === choices.length - 1) throw new Error(`${name} cannot be used${index > 0 ? " either" : ""}: ${error.message}`, { cause: error });
       story.replace(name, error.message);
     }
   }

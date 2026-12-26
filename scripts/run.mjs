@@ -4,7 +4,7 @@
  * JavaScript with old syntax only, so that an old Node gets the message below
  * rather than a syntax error.
  *
- * Usage: node scripts/run.mjs <demo|lifetimes> [options]
+ * Usage: node scripts/run.mjs <demo|lifetimes|cctp> [options]
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -128,9 +128,11 @@ if (major < NODE[0] || (major === NODE[0] && minor < NODE[1])) {
   fail("this needs Node " + NODE.join(".") + " or later, and this is Node " + process.versions.node + ". Get it from https://nodejs.org, then try again");
 }
 const [command, ...options] = process.argv.slice(2);
-if (command !== "demo" && command !== "lifetimes") fail("usage: npm run demo, or npm run lifetimes");
+if (command !== "demo" && command !== "lifetimes" && command !== "cctp") fail("usage: npm run demo, npm run demo:cctp, or npm run lifetimes");
 if (!installed()) await installOnce();
-const child = spawn(process.execPath, [join(ROOT, "examples", "src", command + ".ts")].concat(options), { stdio: "inherit" });
+// The only command with a key: the others must not depend on that file.
+const settings = command === "cctp" && existsSync(join(ROOT, ".env")) ? ["--env-file=" + join(ROOT, ".env")] : [];
+const child = spawn(process.execPath, settings.concat(join(ROOT, "examples", "src", command + ".ts"), options), { stdio: "inherit" });
 // Ctrl+C reaches the child too: its end is the one that counts.
 process.on("SIGINT", () => undefined);
 child.once("close", (code) => process.exit(code === null ? 1 : code));

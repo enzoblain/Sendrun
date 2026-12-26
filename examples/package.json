@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
-    "sendrun": "file:../sdk"
+    "sendrun": "file:../sdk",
+    "viem": "2.58.12"
   },
   "overrides": {
     "axios": "1.23.0"

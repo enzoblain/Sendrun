@@ -78,8 +78,8 @@ describe("the command at the root", () => {
 
   it("starts files that exist", () => {
     const { scripts } = JSON.parse(text("package.json")) as { scripts: Record<string, string> };
-    for (const name of ["demo", "lifetimes"]) {
-      assert.equal(scripts[name], `node scripts/run.mjs ${name}`);
+    for (const [script, name] of [["demo", "demo"], ["demo:cctp", "cctp"], ["lifetimes", "lifetimes"]] as const) {
+      assert.equal(scripts[script], `node scripts/run.mjs ${name}`);
       assert.ok(existsSync(new URL(`../src/${name}.ts`, import.meta.url)));
     }
   });
