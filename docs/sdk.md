@@ -54,7 +54,7 @@ An address does not tell which call it stands for. A [watcher](watcher.md) that 
 
 ### Save the call before showing the address
 
-The address is a hash: it does not give the call back. **If the call is lost, the money can be neither used nor refunded.** Save `prepared.encoded`, or share `callToLink(page, call)`, before showing the address. The link carries the full call after its `#`, so that nothing depends on events.
+The address is a hash: it does not give the call back. **If the call is lost, the money can be neither used nor refunded.** Save `prepared.encoded`, or share `callToLink(page, call)`, before showing the address. The link carries the full call after its `#`, so that nothing depends on events, which public servers forget.
 
 | Salt | If the saved call is lost |
 |---|---|
