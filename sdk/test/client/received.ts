@@ -81,8 +81,7 @@ test("a permanent address that holds enough is checked like an empty one", async
     }
   }
   const { verdict, problems } = await new Sendrun(TESTNET, { now: () => now, server: new Paid(TESTNET.rpcUrl) }).verifyCall(half);
-  assert.equal(verdict, "refused");
-  assert(problems.some(({ code }) => code === "WRONG_AMOUNT"), JSON.stringify(problems));
+  assert.deepEqual([verdict, problems.map(({ code }) => code)], ["refused", ["WRONG_AMOUNT", "UNUSED_AUTHORIZATION", "MISSING_AUTHORIZATION"]]);
 });
 
 test("an address that the factory does not confirm is never given", async () => {
