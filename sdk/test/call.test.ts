@@ -16,12 +16,14 @@ import {
   NO_END,
   parseAmount,
   randomSalt,
+  readOutcome,
   saltFromReference,
   type Arg,
   type Call,
 } from "../src/index.ts";
 import { callHash } from "../src/address.ts";
 import { ContractInterface } from "../src/interface.ts";
+import { requireOutcome } from "../src/requests.ts";
 import { hex, valueText } from "../src/values.ts";
 
 const file = JSON.parse(readFileSync(new URL("../../contracts/addresses.json", import.meta.url), "utf8")) as {
@@ -222,4 +224,15 @@ test("text chosen by a stranger cannot disguise itself", () => {
   assert.equal(valueText(nativeToScVal("a\u202eb\u200b\n", { type: "string" })), '"a\\u{202e}b\\u{200b}\\u{a}"');
   assert.equal(valueText(xdr.ScVal.scvBytes(new Uint8Array([171, 205]))), "0xabcd");
   assert.equal(valueText(nativeToScVal(Keypair.master("x").publicKey(), { type: "address" })).length, 56);
+});
+
+test("an outcome is only read from a value that the factory gives", () => {
+  for (const [value, outcome] of [[1, "ran"], [2, "refunded"]] as const) {
+    assert.equal(readOutcome(xdr.ScVal.scvU32(value)), outcome);
+    assert.equal(requireOutcome(xdr.ScVal.scvU32(value)), outcome);
+  }
+  for (const unknown of [xdr.ScVal.scvU32(0), xdr.ScVal.scvU32(3), xdr.ScVal.scvVoid(), undefined]) {
+    assert.equal(readOutcome(unknown), undefined);
+    assert.throws(() => requireOutcome(unknown), { code: "NETWORK" });
+  }
 });

@@ -16,6 +16,8 @@ export async function ask<T>(request: () => Promise<T>): Promise<T> {
 /**
  * Requests are read raw and each value is decoded alone: one that cannot be
  * read, sent by a stranger, must not make the others of the same page fail.
+ *
+ * @returns undefined for such a value
  */
 export function parse(value: string | undefined): xdr.ScVal | undefined {
   try {
@@ -25,6 +27,7 @@ export function parse(value: string | undefined): xdr.ScVal | undefined {
   }
 }
 
+/** The same for a ledger entry: undefined if it cannot be read. */
 export function parseEntry(value: string): xdr.LedgerEntryData | undefined {
   try {
     return xdr.LedgerEntryData.fromXdr(value, "base64");
@@ -33,11 +36,13 @@ export function parseEntry(value: string): xdr.LedgerEntryData | undefined {
   }
 }
 
+/** The amount in an encoded value; zero if there is none that can be read. */
 export function amountOf(value: string): bigint {
   const amount = scValToNative(parse(value) ?? xdr.ScVal.scvVoid()) as unknown;
   return typeof amount === "bigint" ? amount : 0n;
 }
 
+/** Where the contract of a classic asset keeps the balance of an address. */
 export const balanceKey = (token: string, address: string): xdr.LedgerKey =>
   xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
@@ -54,15 +59,19 @@ export function readBalance(entry: xdr.LedgerEntryData | undefined): bigint {
   return typeof amount === "bigint" ? amount : 0n;
 }
 
+/** A contract itself, or undefined if the entry is missing or something else. */
 export function readInstance(entry: xdr.LedgerEntryData | undefined): xdr.ScContractInstance | undefined {
   return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
 }
 
+/** Hash of the code, or undefined for a contract without any, such as that of a classic asset. */
 export const codeOf = ({ executable }: xdr.ScContractInstance): string | undefined =>
   executable.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
 
+/** The text of a symbol, or undefined for any other value. */
 export const readSymbol = (value: xdr.ScVal | undefined): string | undefined => (value?.type === "scvSymbol" ? value.sym.toString() : undefined);
 
+/** The address in a value, or undefined if there is none that can be read. */
 export function readAddress(value: xdr.ScVal | undefined): string | undefined {
   try {
     return value?.type === "scvAddress" ? Address.fromScVal(value).toString() : undefined;

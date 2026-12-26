@@ -87,7 +87,7 @@ function addressOf(call: Call, network: Network): string | undefined {
 }
 
 /**
- * What a `run` did, from the value that the factory returned.
+ * What a `run` did, from the value that the factory returned. Never throws.
  *
  * @returns undefined if it is not the value of a `run`
  */
@@ -95,8 +95,12 @@ export function readOutcome(value: xdr.ScVal | undefined): Outcome | undefined {
   return value?.type === "scvU32" ? ([undefined, "ran", "refunded"] as const)[value.u32] : undefined;
 }
 
-/** The same, for a value that must be the one of a `run`. */
-export function outcomeOf(value: xdr.ScVal | undefined): Outcome {
+/**
+ * The same, for a value that must be the one of a `run`.
+ *
+ * @throws SendrunError `NETWORK` if it is not
+ */
+export function requireOutcome(value: xdr.ScVal | undefined): Outcome {
   const outcome = readOutcome(value);
   if (!outcome) throw new SendrunError("NETWORK", "The factory answered an unknown outcome");
   return outcome;
