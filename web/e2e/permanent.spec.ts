@@ -59,6 +59,10 @@ test("a permanent address says that its call was made before it asks for another
   await again.click();
   await page.getByRole("button", { name: "Show the address without a check" }).click();
   await expect(pay).toBeVisible();
+  // That choice was for one payment.
+  [balance, status] = [250_000_000n, 1];
+  await expect(again).toBeVisible();
+  await expect(pay).toHaveCount(0);
 });
 
 test("a permanent address emptied without a trace does not ask for the same payment again", async ({ page }) => {
