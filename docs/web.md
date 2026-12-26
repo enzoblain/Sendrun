@@ -38,7 +38,7 @@ A permanent address paid and used between two readings has the same balance as b
 
 [Varial](https://varialwallet.com/), formerly Freighter, through `@stellar/varial-sdk` 7.0.0. [Its documentation](https://docs.varialwallet.com/) presents it as the same SDK as `@stellar/freighter-api` under a new name, and both use the same messages: older Freighter extensions answer it. Only `disconnect()` needs extension 5.50.0, and this app does not call it: "Disconnect wallet" makes the page forget the wallet, whose own permission stays until it is removed there. This was read in the documentation and the package, not tried with an old extension.
 
-A wallet on another network is detected, and the page explains how to switch. If the wallet does not say which network it is on, the page says so and asks for no signature.
+A wallet on another network is detected, and the page explains how to switch. If the wallet does not say which network it is on, the page says so and asks for no signature. A new wallet has no account on testnet yet: paying or announcing says so, and points to "Get test XLM" in the account panel. The server is asked first, so that a server that is down is not taken for a missing account.
 
 **Test account.** Without a wallet, the page can make a key in the browser and fund it with friendbot. It is kept unencrypted in the browser's storage and never sent anywhere. It is for test money only.
 

@@ -4,7 +4,7 @@ import { account, sign } from "../account.ts";
 import { openAccount } from "../account-view.ts";
 import { actionButton, fill, h, outside } from "../dom.ts";
 import { notice, showError, slowSteps, WALLET } from "../notice.ts";
-import { lookUp, send, sentOf, type Sent } from "../send.ts";
+import { buildFrom, lookUp, send, sentOf, type Sent } from "../send.ts";
 import { readSent, saveSent } from "../store.ts";
 import { ResultUnknown } from "../text.ts";
 import type { Reading } from "./reading.ts";
@@ -93,7 +93,7 @@ export class Transactions {
     const { say, stop } = slowSteps(message, tell);
     try {
       say("Preparing…");
-      const { transaction } = await build(me.address);
+      const { transaction } = await buildFrom(me.address, build);
       say(me.kind === "wallet" ? WALLET : "Signing…");
       const signed = await sign(transaction, me.address);
       const sent = sentOf(signed);
