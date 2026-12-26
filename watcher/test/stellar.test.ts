@@ -42,10 +42,9 @@ describe("payments", () => {
 
   it("reads one ledger entirely, however full", async () => {
     const last = contractId();
-    const chain = chainWith({
-      _getEvents: async (request: { cursor?: string }) =>
-        request.cursor ? { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2", latestLedger: 500 } : { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1", latestLedger: 500 },
-    });
+    const full = { events: Array.from({ length: 10_000 }, () => transfer(XLM, 10)), cursor: "1", latestLedger: 500 };
+    const next = { events: [transfer(last, 10), transfer(contractId(), 11)], cursor: "2", latestLedger: 500 };
+    const chain = chainWith({ _getEvents: async (request: { cursor?: string }) => (request.cursor ? next : full) });
     const { payments, through } = await chain.payments(10, 500);
     assert.equal(through, 10);
     assert.deepEqual([payments.length, payments.at(-1)!.address], [10_001, last]);
