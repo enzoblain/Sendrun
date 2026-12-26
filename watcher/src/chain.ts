@@ -40,7 +40,8 @@ export interface PastFee {
 
 /** What became of a transaction. */
 export type Receipt =
-  | { readonly status: "done"; readonly hash: string; readonly fee: bigint; readonly outcome: Outcome }
+  /** Without `outcome`, the server did not give what the transaction returned. */
+  | { readonly status: "done"; readonly hash: string; readonly fee: bigint; readonly outcome?: Outcome }
   /** It landed, failed, and still cost its fee. */
   | { readonly status: "failed"; readonly hash: string; readonly fee: bigint }
   /** It never landed and cost nothing. */

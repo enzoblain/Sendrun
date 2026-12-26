@@ -233,6 +233,12 @@ describe("sending", () => {
     assert.deepEqual(await attempt(server([{ status: "FAILED", ...result(5_400n) }])), { status: "failed", fee: 5_400n });
   });
 
+  it("does not say that a call was made when the server does not give its outcome", async () => {
+    for (const returnValue of [undefined, xdr.ScVal.scvVoid()]) {
+      assert.deepEqual(await attempt(server([{ status: "SUCCESS", returnValue, ...result(5_500n) }])), { status: "done", fee: 5_500n });
+    }
+  });
+
   it("waits for the end of a transaction with no news before giving up", async () => {
     const pending = { status: "NOT_FOUND", latestLedgerCloseTime: Number(now()) };
     const later = { ...pending, latestLedgerCloseTime: Number(now()) + 200 };

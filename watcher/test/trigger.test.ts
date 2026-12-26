@@ -48,6 +48,24 @@ describe("an address that cannot be triggered now", () => {
 });
 
 describe("after a transaction", () => {
+  it("does not log a call as made when its outcome is unknown", async () => {
+    const world = new World();
+    const paid = world.paid();
+    const { prepare } = world;
+    world.prepare = async (call: Call) => {
+      const attempt = await prepare.call(world, call);
+      const send = async () => {
+        const { hash } = await attempt.send();
+        return { status: "done", hash, fee: attempt.fee } as const;
+      };
+      return { ...attempt, send };
+    };
+    const { watcher, lines } = watch(world);
+    await watcher.run({ once: true });
+    assert.deepEqual([world.runsOf(paid), watcher.size], [["ran"], 0]);
+    assert.ok(lines.some((line) => line.startsWith(`call made or refunded, the server did not say which: ${paid.address}`)), lines.join("\n"));
+  });
+
   it("a permanent address that holds too little for another call is not simulated again", async () => {
     const world = new World();
     const paid = world.call({ once: false, until: NO_END, amount: 10n * UNIT });
