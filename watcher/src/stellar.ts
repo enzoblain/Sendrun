@@ -1,5 +1,6 @@
-import { Address, Asset, Contract, rpc, scValToNative, StrKey, TransactionBuilder, xdr, type Keypair, type Transaction } from "@stellar/stellar-sdk";
+import { Address, Asset, Contract, rpc, StrKey, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
 import { callFromScVal, readOutcome, Sendrun, SendrunError, type Call, type CallState, type Network } from "sendrun";
+import { amountOf, ask, balanceKey, codeOf, parse, parseEntry, readAddress, readBalance, readInstance, readSymbol } from "./answers.ts";
 import {
   addressOf,
   targetOf,
@@ -11,9 +12,8 @@ import {
   type Payment,
   type Received,
   type PaymentPage,
-  type Receipt,
 } from "./chain.ts";
-import { plain } from "./log.ts";
+import { send } from "./sending.ts";
 
 /** Payments read at once: the server's own maximum. */
 const PAGE = 10_000;
@@ -31,20 +31,14 @@ const FEE_LEDGERS = 2_000;
 /** The oldest ledgers can leave the server between two requests. */
 const EDGE = 20;
 
-const text = (value: string): string => xdr.ScVal.scvSymbol(value).toXdr("base64");
-const addressText = (value: string): string => new Address(value).toScVal().toXdr("base64");
-
-/** Between two questions about a transaction. */
-const POLL = 3_000;
-/** Times a transaction is handed to a server that is busy or silent. */
-const SENDS = 5;
-/** Seconds a transaction has to land, by the time of the ledgers. */
-const LIFETIME = 120;
 /**
  * Not the watcher's clock, whose waits end at once when it is asked to stop: the
  * transaction in progress must still be followed without hammering the server.
  */
 const STEADY: Clock = { now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+
+const text = (value: string): string => xdr.ScVal.scvSymbol(value).toXdr("base64");
+const addressText = (value: string): string => new Address(value).toScVal().toXdr("base64");
 
 /** The network, through the SDK and one RPC server. */
 export class StellarChain implements Chain {
@@ -160,7 +154,7 @@ export class StellarChain implements Chain {
 
   async prepare(call: Call): Promise<Attempt> {
     const { transaction, fee, outcome } = await this.#sendrun.buildRun(call, this.#keys.publicKey());
-    return { fee, outcome, send: () => this.#send(transaction) };
+    return { fee, outcome, send: () => send(transaction, { server: this.#server, keys: this.#keys, clock: this.#clock, now: () => this.#now() }) };
   }
 
   async state(call: Call): Promise<CallState> {
@@ -195,54 +189,6 @@ export class StellarChain implements Chain {
       const run = runs[index - (past.length - opened.length)];
       return { time, fee, ...(run && { run }) };
     });
-  }
-
-  /** Sends once: the engine simulates again before any other try. */
-  async #send(built: Transaction): Promise<Receipt> {
-    // The SDK's time limit follows the local clock: a wrong one would make
-    // every transaction expired, or block the watcher until a far limit.
-    const maxTime = Math.ceil(this.#now() / 1_000) + LIFETIME;
-    const { ext } = built.tx;
-    // The library's copy leaves out the resources found by the simulation.
-    const sorobanData = ext.type === "sorobanData" ? { sorobanData: ext.value } : {};
-    const transaction = TransactionBuilder.cloneFrom(built, { ...sorobanData, timebounds: { minTime: 0, maxTime } }).build();
-    transaction.sign(this.#keys);
-    const hash = Buffer.from(transaction.hash()).toString("hex");
-    let reason = "it was not included in time";
-    // Not the SDK's `submit`: it gives one error for a transaction that was
-    // refused, which costs nothing, and for one that landed and failed.
-    let heard = true;
-    for (let sends = 1; ; sends++) {
-      try {
-        const sent = await ask(() => this.#server.sendTransaction(transaction));
-        if (sent.status === "PENDING" || sent.status === "DUPLICATE") break;
-        reason = `the network did not take it: ${sent.errorResult?.result.type ?? sent.status}`;
-        // After a silence, the refusal may only mean that it already landed.
-        if (heard && (sent.status === "ERROR" || sends === SENDS)) return { status: "dropped", hash, reason };
-        if (sent.status === "ERROR") break;
-      } catch (error) {
-        heard = false;
-        reason = plain(error);
-      }
-      if (sends === SENDS) break;
-      await this.#clock.sleep(POLL);
-    }
-    // Until its time limit it can still land, and sending another one for the
-    // same account would only make them exclude each other.
-    const deadline = maxTime * 1_000;
-    for (;;) {
-      try {
-        const result = await ask(() => this.#server.getTransaction(hash));
-        if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-          return { status: "done", hash, fee: BigInt(result.resultXdr.feeCharged), outcome: readOutcome(result.returnValue) ?? "ran" };
-        }
-        if (result.status === rpc.Api.GetTransactionStatus.FAILED) return { status: "failed", hash, fee: BigInt(result.resultXdr.feeCharged) };
-        if (result.latestLedgerCloseTime * 1_000 > deadline) return { status: "dropped", hash, reason };
-      } catch {
-        if (this.#now() > deadline + 60_000) return { status: "unknown", hash };
-      }
-      await this.#clock.sleep(POLL);
-    }
   }
 
   #now(): number {
@@ -311,72 +257,3 @@ async function inTurns<T, R>(items: readonly T[], width: number, work: (item: T)
   }
   return results;
 }
-
-/** One try: the watcher does its own waiting, longer than the SDK's. */
-async function ask<T>(request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : (cause as { message?: unknown } | undefined)?.message;
-    throw new SendrunError("NETWORK", `The RPC server did not answer as expected: ${plain(reason ?? "no reason given")}`, { cause });
-  }
-}
-
-/**
- * Requests are read raw and each value is decoded alone: one that cannot be
- * read, sent by a stranger, must not make the others of the same page fail.
- */
-function parse(value: string | undefined): xdr.ScVal | undefined {
-  try {
-    return value === undefined ? undefined : xdr.ScVal.fromXdr(value, "base64");
-  } catch {
-    return undefined;
-  }
-}
-
-function parseEntry(value: string): xdr.LedgerEntryData | undefined {
-  try {
-    return xdr.LedgerEntryData.fromXdr(value, "base64");
-  } catch {
-    return undefined;
-  }
-}
-
-function amountOf(value: string): bigint {
-  const amount = scValToNative(parse(value) ?? xdr.ScVal.scvVoid()) as unknown;
-  return typeof amount === "bigint" ? amount : 0n;
-}
-
-const balanceKey = (token: string, address: string): xdr.LedgerKey =>
-  xdr.LedgerKey.contractData(
-    new xdr.LedgerKeyContractData({
-      contract: new Address(token).toScAddress(),
-      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Balance"), new Address(address).toScVal()]),
-      durability: xdr.ContractDataDurability.persistent,
-    }),
-  );
-
-/** The balance kept by the contract of a classic asset; zero for any other. */
-function readBalance(entry: xdr.LedgerEntryData | undefined): bigint {
-  if (entry?.type !== "contractData" || entry.contractData.val.type !== "scvMap") return 0n;
-  const { amount } = scValToNative(entry.contractData.val) as { amount?: unknown };
-  return typeof amount === "bigint" ? amount : 0n;
-}
-
-function readInstance(entry: xdr.LedgerEntryData | undefined): xdr.ScContractInstance | undefined {
-  return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
-}
-
-const codeOf = ({ executable }: xdr.ScContractInstance): string | undefined =>
-  executable.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
-
-const readSymbol = (value: xdr.ScVal | undefined): string | undefined => (value?.type === "scvSymbol" ? value.sym.toString() : undefined);
-
-function readAddress(value: xdr.ScVal | undefined): string | undefined {
-  try {
-    return value?.type === "scvAddress" ? Address.fromScVal(value).toString() : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
