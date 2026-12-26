@@ -89,7 +89,8 @@ export function signerOf(credentials: xdr.SorobanCredentials): string | undefine
  * Turns the nested calls of simulations back into arguments an address can
  * fill in: the payer, and the amount received when it was made to vary.
  *
- * @param trials the same calls, in the same order, for each amount received
+ * @param trials the same calls, in the same order, for each amount received.
+ * With a single one nothing varies, so an equal amount is taken as fixed
  * @returns undefined for a value that cannot be expressed, such as a fee
  * computed from what was received
  */

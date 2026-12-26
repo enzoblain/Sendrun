@@ -51,7 +51,7 @@ export async function studyCall(access: Access, call: Call): Promise<{
   const args = allArgs(call);
   if (args.some(({ kind }) => kind === "held")) return cannot("HELD_BALANCE", "The call uses the balance of another token, unknown before it runs");
 
-  // Two different amounts show which values follow the one received.
+  // With an amount left open, two different amounts show which values follow it.
   const amounts = amountsToTry(call);
   const issuer = await issuerOf(access, call.token);
   const payer = issuer ?? (await xlmHolder(access, call.token, amounts.at(-1)!));

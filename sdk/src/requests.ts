@@ -93,6 +93,7 @@ export function readOutcome(value: xdr.ScVal): Outcome {
   return outcome;
 }
 
+/** True for a transaction that calls `run` of the factory. */
 export function isRun(transaction: Transaction, factory: string): boolean {
   const [operation] = transaction.operations;
   if (operation?.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return false;
