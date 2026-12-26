@@ -1,5 +1,5 @@
 import { Address, hash, StrKey, xdr } from "@stellar/stellar-sdk";
-import { allArgs, MAX_AMOUNT, MAX_CALL_BYTES, MAX_WAIT_SECONDS, NO_END, TOO_LARGE, unixTime, type Call } from "./call.ts";
+import { allArgs, amountProblem, MAX_CALL_BYTES, MAX_WAIT_SECONDS, NO_END, TOO_LARGE, unixTime, type Call } from "./call.ts";
 import { callToScVal } from "./encoding.ts";
 import { SendrunError, type Finding, type RefusalCode } from "./errors.ts";
 import type { Network } from "./network.ts";
@@ -22,7 +22,8 @@ export const OPEN_AMOUNT: Finding<RefusalCode> = {
  */
 export function findInvalid(call: Call, now: bigint = unixTime()): Finding<RefusalCode> | undefined {
   const no = (code: RefusalCode, message: string) => ({ code, message });
-  if (call.amount <= 0n || call.amount > MAX_AMOUNT) return no("BAD_AMOUNT", "The amount must be greater than zero");
+  const wrong = amountProblem(call.amount);
+  if (wrong) return no("BAD_AMOUNT", wrong);
   if (call.steps.length === 0) return no("NO_STEP", "The call does nothing: it has no step");
   if (call.until < 0n || call.until > NO_END) return no("MALFORMED", "The date is not a valid Unix time");
   if (call.salt.length !== 32) return no("MALFORMED", "The salt must be exactly 32 bytes");

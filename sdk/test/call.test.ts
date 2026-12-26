@@ -90,6 +90,13 @@ test("the checks of the factory are made before giving an address", () => {
   for (const call of allowed) assert.equal(findInvalid(call, NOW), undefined);
 });
 
+test("an amount out of range is refused for its true reason", () => {
+  assert.match(findInvalid({ ...base, amount: 0n }, NOW)!.message, /greater than zero/);
+  const { code, message } = findInvalid({ ...base, amount: 2n ** 127n }, NOW)!;
+  assert.deepEqual([code, message], ["BAD_AMOUNT", `The amount is above ${2n ** 127n - 1n}, the most that a token can move`]);
+  assert.equal(findInvalid({ ...base, amount: 2n ** 127n - 1n }, NOW), undefined);
+});
+
 test("a map with keys out of order is refused", () => {
   const entry = (name: string) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val: xdr.ScVal.scvVoid() });
   assert.equal(findInvalid(withArg(fixed(xdr.ScVal.scvMap([entry("b"), entry("a")]))), NOW)?.code, "BAD_VALUE");
