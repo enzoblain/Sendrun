@@ -1,5 +1,5 @@
 import type { Transaction } from "@stellar/stellar-sdk";
-import { SendrunError } from "sendrun";
+import { hex, SendrunError } from "sendrun";
 import { sendrun, server } from "./network.ts";
 import { ResultUnknown } from "./text.ts";
 
@@ -11,7 +11,7 @@ export interface Sent {
 }
 
 /** The hash of a transaction, as explorers write it. */
-export const hashOf = (transaction: Transaction): string => Array.from(transaction.hash(), (byte) => byte.toString(16).padStart(2, "0")).join("");
+export const hashOf = (transaction: Transaction): string => hex(transaction.hash());
 
 export const sentOf = (transaction: Transaction): Sent => ({
   hash: hashOf(transaction),

@@ -1,4 +1,5 @@
 import { Address, scValToNative, StrKey, type rpc, type xdr } from "@stellar/stellar-sdk";
+import { readInstance } from "./instance.ts";
 import { mentions, readAddress, readSymbol, sameValue, visibleText } from "./values.ts";
 
 /** Whose money is followed, and in which token. */
@@ -114,7 +115,7 @@ export function readTraces(changes: readonly rpc.Api.LedgerEntryChange[], { toke
         continue;
       }
       // Everything kept in the instance is rewritten together: compare.
-      const previous = old?.type === "contractData" && old.contractData.val.type === "scvContractInstance" ? old.contractData.val.instance.storage : [];
+      const previous = readInstance(old)?.storage;
       for (const entry of val.instance.storage ?? []) {
         const same = previous?.some((item) => sameValue(item.key, entry.key) && sameValue(item.val, entry.val));
         if (!same) readEntry(at, entry.key, entry.val);

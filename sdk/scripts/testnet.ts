@@ -3,18 +3,17 @@
  * written anywhere: a call is accepted, its address is paid with a plain
  * transfer, a stranger triggers it, and the target is read before and after.
  */
-import { ALL, formatAmount, NO_END, PAYER, saltFromReference, TESTNET, type CallRequest } from "../src/index.ts";
+import { ALL, formatAmount, NO_END, PAYER, saltFromReference, TESTNET, transactionUrl, unixTime, type CallRequest } from "../src/index.ts";
 import { buyUsdc, deployShops, newAccount, pay, sendrun, server } from "./tools.ts";
 
-const link = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 const { XLM, USDC } = TESTNET.tokens;
 
 const [merchant, customer, stranger] = [await newAccount(), await newAccount(), await newAccount()];
 const [shop, till] = (await deployShops(merchant, 2)) as [string, string];
 console.log(`Sample targets (soroban/shop): ${shop} and ${till}`);
-console.log(`Test USDC of Circle, bought on the testnet exchange: ${link(await buyUsdc(customer, "3"))}`);
+console.log(`Test USDC of Circle, bought on the testnet exchange: ${transactionUrl(await buyUsdc(customer, "3"))}`);
 
-const tomorrow = BigInt(Math.floor(Date.now() / 1000)) + 86_400n;
+const tomorrow = unixTime() + 86_400n;
 const common = { until: tomorrow, refund: customer.publicKey() };
 const paid = async (at: string, id: bigint): Promise<bigint> => {
   const { result } = await server.queryContract<bigint>(at, "paid", { id }, TESTNET.passphrase);
@@ -30,12 +29,12 @@ async function play(title: string, request: CallRequest, at: string, id: bigint 
 
   const before = id === undefined ? await sendrun.readBalance(request.token, at) : await paid(at, id);
   console.log(`\n${title}\n  accepted, address ${address}`);
-  console.log(`  paid      ${link(await pay(customer, request.token, address, sent))}`);
+  console.log(`  paid      ${transactionUrl(await pay(customer, request.token, address, sent))}`);
   const { transaction, outcome } = await sendrun.buildRun(call, stranger.publicKey());
   transaction.sign(stranger);
   const run = await sendrun.submit(transaction);
   const after = id === undefined ? await sendrun.readBalance(request.token, at) : await paid(at, id);
-  console.log(`  triggered ${link(run.hash)} by a stranger: ${run.outcome} (simulated: ${outcome})`);
+  console.log(`  triggered ${transactionUrl(run.hash)} by a stranger: ${run.outcome} (simulated: ${outcome})`);
   console.log(`  target    ${formatAmount(before, 7)} -> ${formatAmount(after, 7)}, state: ${(await sendrun.readState(call)).status}`);
   if (run.outcome !== "ran" || after - before < request.amount) throw new Error(`${title}: the call did not land`);
 }

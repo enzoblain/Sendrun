@@ -50,3 +50,6 @@ export const TESTNET = {
     },
   },
 } as const satisfies Network;
+
+/** Page of a testnet transaction in a public explorer. */
+export const transactionUrl = (hash: string): string => `https://stellar.expert/explorer/testnet/tx/${hash}`;

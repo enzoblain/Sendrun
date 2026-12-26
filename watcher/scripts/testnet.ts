@@ -11,9 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { callToLink, PAYER, randomSalt, TESTNET, type Call } from "../../sdk/src/index.ts";
+import { callToLink, PAYER, randomSalt, TESTNET, transactionUrl, unixTime, type Call } from "../../sdk/src/index.ts";
 import { buyUsdc, deployShops, newAccount, pay, sendrun } from "../../sdk/scripts/tools.ts";
-import { txLink } from "../src/log.ts";
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const { XLM, USDC } = TESTNET.tokens;
@@ -29,13 +28,13 @@ const start = (...args: string[]): ChildProcess =>
 const ended = (child: ChildProcess) => new Promise<number | null>((resolve) => child.once("exit", resolve));
 
 async function invoice(title: string, token: string, id: bigint, amount: bigint, seconds: bigint): Promise<{ call: Call; address: string }> {
-  const until = BigInt(Math.floor(Date.now() / 1_000)) + seconds;
+  const until = unixTime() + seconds;
   const args = { from: PAYER, token, id, amount };
   const prepared = await sendrun.prepareCall({ target: shop, func: "pay", args, token, amount, until, refund: customer.publicKey(), salt: randomSalt() });
   if (prepared.verdict !== "accepted") throw new Error(`${title}: ${JSON.stringify(prepared.problems)}`);
   const { transaction } = await sendrun.buildAnnounce(prepared.call, customer.publicKey());
   transaction.sign(customer);
-  console.log(`${title}: ${prepared.address}\n  announced ${txLink((await sendrun.submit(transaction)).hash)}`);
+  console.log(`${title}: ${prepared.address}\n  announced ${transactionUrl((await sendrun.submit(transaction)).hash)}`);
   return prepared;
 }
 
@@ -45,12 +44,12 @@ const partial = await invoice("Invoice of 10 XLM, of which 4 will be paid", XLM.
 
 const first = start("--since", "10m");
 await wait(8_000);
-console.log(`  paid ${txLink(await pay(customer, XLM.address, inXlm.address, 250_000_000n))}`);
+console.log(`  paid ${transactionUrl(await pay(customer, XLM.address, inXlm.address, 250_000_000n))}`);
 first.kill("SIGKILL");
 await ended(first);
 console.log("Watcher killed right after the payment");
-console.log(`  paid ${txLink(await pay(customer, USDC.address, inUsdc.address, 10_000_000n))}`);
-console.log(`  paid in part ${txLink(await pay(customer, XLM.address, partial.address, 40_000_000n))}`);
+console.log(`  paid ${transactionUrl(await pay(customer, USDC.address, inUsdc.address, 10_000_000n))}`);
+console.log(`  paid in part ${transactionUrl(await pay(customer, XLM.address, partial.address, 40_000_000n))}`);
 
 console.log("New watcher, one round then exit, with the calls in a file and no past events");
 const folder = await mkdtemp(join(tmpdir(), "sendrun-"));

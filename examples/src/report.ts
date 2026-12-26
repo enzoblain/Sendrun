@@ -1,10 +1,9 @@
 /** Plays the cases of the demo, tells what happened, and decides the exit code. */
 import { setTimeout as wait } from "node:timers/promises";
+import { transactionUrl } from "sendrun";
 
 /** Writes one line. */
 export type Log = (line: string) => void;
-
-export const txLink = (hash: string): string => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
 /** A contract that cannot serve in the demo. Not used for a server that is down. */
 export class Unusable extends Error {}
@@ -130,7 +129,7 @@ export async function playAll(prepare: (log: Log) => Promise<readonly Case[]>, o
   for (const [index, story] of stories.entries()) {
     const verdict = { passed: "PASS", failed: "FAIL", running: "FAIL (not finished)" }[story.status];
     log(`\n${index + 1}. ${story.title}: ${verdict}`);
-    for (const { text, hash } of story.lines) log(`   - ${text}${hash ? `\n     ${txLink(hash)}` : ""}`);
+    for (const { text, hash } of story.lines) log(`   - ${text}${hash ? `\n     ${transactionUrl(hash)}` : ""}`);
   }
   const replaced = stories.filter((story) => story.replaced);
   for (const story of replaced) log(`\nWARNING: "${story.title}" used our own sample contract, not another team's. ${story.replaced}`);

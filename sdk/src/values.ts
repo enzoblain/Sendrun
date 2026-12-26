@@ -19,6 +19,7 @@ export function readAddress(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvAddress" ? Address.fromScVal(value).toString() : undefined;
 }
 
+/** The text of a symbol, or undefined for any other value. */
 export function readSymbol(value: xdr.ScVal | undefined): string | undefined {
   return value?.type === "scvSymbol" ? value.sym.toString() : undefined;
 }
@@ -194,6 +195,7 @@ export function mentions(value: xdr.ScVal, address: string): boolean {
   }
 }
 
+/** Bytes in lowercase hexadecimal, as explorers write the hash of a transaction. */
 export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

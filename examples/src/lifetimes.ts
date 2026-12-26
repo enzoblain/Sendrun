@@ -4,9 +4,9 @@
  * any entry, so the key is made for the occasion. See docs/testnet.md.
  */
 import { Address, Contract, Operation, SorobanDataBuilder, TransactionBuilder, xdr, type Keypair } from "@stellar/stellar-sdk";
-import { callToScVal, decodeCall, SendrunError, TESTNET } from "sendrun";
+import { callToScVal, decodeCall, relayCodeHash, SendrunError, TESTNET, transactionUrl } from "sendrun";
 import { flag } from "./options.ts";
-import { LEDGERS_PER_DAY, lifeLine, txLink, Unusable } from "./report.ts";
+import { LEDGERS_PER_DAY, lifeLine, Unusable } from "./report.ts";
 import { readShowcase } from "./showcase.ts";
 import { INLET, ORBITPAY, SAMPLE } from "./targets.ts";
 import { Testnet } from "./testnet.ts";
@@ -76,10 +76,9 @@ async function collect(): Promise<void> {
 
 /** Hash of the relay's code, which the factory keeps in its instance. */
 async function relayCode(): Promise<string> {
-  const instance = await net.instanceOf(TESTNET.factory, "reading the factory");
-  const code = instance?.storage?.find(({ key }) => key.type === "scvSymbol" && key.sym.toString() === "code")?.val;
-  if (code?.type !== "scvBytes") throw new Error(`Sendrun's factory, ${TESTNET.factory}, is not on testnet: it may have been reset, see docs/testnet.md`);
-  return Buffer.from(code.bytes.value).toString("hex");
+  const code = relayCodeHash(await net.instanceOf(TESTNET.factory, "reading the factory"));
+  if (code === undefined) throw new Error(`Sendrun's factory, ${TESTNET.factory}, is not on testnet: it may have been reset, see docs/testnet.md`);
+  return code;
 }
 
 /** The longest life that the network gives, less the ledger of the transaction. */
@@ -122,7 +121,7 @@ async function renew(keys: Keypair, doing: string, operation: xdr.Operation, dat
         .build(),
     ),
   );
-  console.log(`  ${doing}: ${txLink(hash)}`);
+  console.log(`  ${doing}: ${transactionUrl(hash)}`);
 }
 
 async function extend(entries: readonly Entry[]): Promise<void> {

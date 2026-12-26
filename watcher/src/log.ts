@@ -18,5 +18,3 @@ export function plain(error: unknown): string {
 
 /** Stroops, or the smallest unit of a classic asset, as a decimal number. */
 export const units = (amount: bigint): string => formatAmount(amount, 7);
-
-export const txLink = (hash: string): string => `https://stellar.expert/explorer/testnet/tx/${hash}`;

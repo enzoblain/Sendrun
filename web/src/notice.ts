@@ -1,5 +1,5 @@
+import { transactionUrl } from "sendrun";
 import { copyButton, fill, h, outside } from "./dom.ts";
-import { transactionUrl } from "./network.ts";
 import { SAMPLE_CONTRACT } from "./samples.ts";
 import { explain, plain, sentence } from "./text.ts";
 

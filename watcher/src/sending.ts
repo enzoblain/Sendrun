@@ -1,5 +1,5 @@
 import { rpc, TransactionBuilder, type Keypair, type Transaction } from "@stellar/stellar-sdk";
-import { readOutcome } from "sendrun";
+import { hex, readOutcome } from "sendrun";
 import { ask } from "./answers.ts";
 import type { Clock, Receipt } from "./chain.ts";
 import { plain } from "./log.ts";
@@ -31,7 +31,7 @@ export async function send(built: Transaction, { server, keys, clock, now }: Sen
   const sorobanData = ext.type === "sorobanData" ? { sorobanData: ext.value } : {};
   const transaction = TransactionBuilder.cloneFrom(built, { ...sorobanData, timebounds: { minTime: 0, maxTime } }).build();
   transaction.sign(keys);
-  const hash = Buffer.from(transaction.hash()).toString("hex");
+  const hash = hex(transaction.hash());
   let reason = "it was not included in time";
   // Not the SDK's `submit`: it gives one error for a transaction that was
   // refused, which costs nothing, and for one that landed and failed.

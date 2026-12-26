@@ -10,6 +10,4 @@ export const sendrun = new Sendrun(TESTNET, { server });
 export const { XLM, USDC } = TESTNET.tokens;
 export const TOKENS = [XLM, USDC] as const;
 
-const EXPLORER = "https://stellar.expert/explorer/testnet";
-export const transactionUrl = (hash: string): string => `${EXPLORER}/tx/${hash}`;
-export const contractUrl = (address: string): string => `${EXPLORER}/${address.startsWith("C") ? "contract" : "account"}/${address}`;
+export const contractUrl = (address: string): string => `https://stellar.expert/explorer/testnet/${address.startsWith("C") ? "contract" : "account"}/${address}`;

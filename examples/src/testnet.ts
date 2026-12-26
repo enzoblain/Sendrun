@@ -1,7 +1,7 @@
 /** Testnet as the demo needs it: throwaway accounts, and servers that can fail. */
 import { setTimeout as sleep } from "node:timers/promises";
-import { Account, Address, Contract, Keypair, Operation, rpc, scValToNative, StrKey, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
-import { Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
+import { Account, Address, Contract, Keypair, Operation, rpc, scValToNative, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
+import { codeHash, hex, NOBODY, readInstance, readSymbol, Sendrun, SendrunError, TESTNET, type ContractInterface } from "sendrun";
 import { Unusable, type Log } from "./report.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL || TESTNET.rpcUrl;
@@ -11,8 +11,6 @@ const TIMEOUT = 20_000;
 const WAITS = [1_000, 3_000, 8_000, 15_000];
 /** Fee offered on top of the resources, in stroops: test money, spent to be fast. */
 const FEE = 100_000n;
-/** Source of read-only simulations: the account whose key is all zeros. */
-const NOBODY = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 
 const hostOf = (url: string): string => new URL(url).host;
 
@@ -187,14 +185,13 @@ export class Testnet {
   /** What the network keeps of a contract itself: its code and its settings. */
   async instanceOf(target: string, doing = "reading a contract"): Promise<xdr.ScContractInstance | undefined> {
     const { entries } = await this.ask(doing, () => this.server.getLedgerEntries(new Contract(target).getFootprint()));
-    const entry = entries[0]?.val;
-    return entry?.type === "contractData" && entry.contractData.val.type === "scvContractInstance" ? entry.contractData.val.instance : undefined;
+    return readInstance(entries[0]?.val);
   }
 
   /** SHA-256 of the code of a contract. */
   async codeOf(target: string): Promise<string | undefined> {
-    const executable = (await this.instanceOf(target))?.executable;
-    return executable?.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.value).toString("hex") : undefined;
+    const instance = await this.instanceOf(target);
+    return instance && codeHash(instance);
   }
 
   /**
@@ -232,7 +229,7 @@ export class Testnet {
   }
 
   async #land(transaction: Transaction, doing: string): Promise<Landed | undefined> {
-    const hash = Buffer.from(transaction.hash()).toString("hex");
+    const hash = hex(transaction.hash());
     try {
       await this.sendrun.submit(transaction);
     } catch (error) {
@@ -281,7 +278,7 @@ function movedIn(events: readonly xdr.ContractEvent[], from: string, to: string)
   for (const { body } of events) {
     const { topics, data } = body.v0;
     const [name, sender, receiver] = topics;
-    if (name?.type !== "scvSymbol" || name.sym.toString() !== "transfer" || !isAddress(sender, from) || !isAddress(receiver, to)) continue;
+    if (readSymbol(name) !== "transfer" || !isAddress(sender, from) || !isAddress(receiver, to)) continue;
     const value: unknown = scValToNative(data);
     total += typeof value === "bigint" ? value : ((value as { amount?: bigint }).amount ?? 0n);
   }

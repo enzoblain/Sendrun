@@ -1,10 +1,10 @@
-import type { Call } from "sendrun";
+import { transactionUrl, type Call } from "sendrun";
 import { account } from "../account.ts";
 import { openAccount } from "../account-view.ts";
 import { announceCall } from "../announce.ts";
 import { actionButton, copyButton, h, outside, refill } from "../dom.ts";
 import type { Happening } from "../history.ts";
-import { contractUrl, sendrun, transactionUrl } from "../network.ts";
+import { contractUrl, sendrun } from "../network.ts";
 import { notice } from "../notice.ts";
 import { standing, type Move } from "../standing.ts";
 import { savedCall } from "../store.ts";
