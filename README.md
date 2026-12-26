@@ -2,11 +2,13 @@
 
 > Turn a contract call into a Stellar address: money sent there pays for the call, and anyone can trigger it.
 
-An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract from the Send screen of a wallet. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. **If that server is down, the client has paid and the contract does not know.**
+An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract, from any wallet that can send to a contract address. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. **If that server is down, the client has paid and the contract does not know.**
 
 With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 
-Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who only has a Send screen that accepts contract addresses.
+Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a wallet that accepts contract addresses. [None was tried with this version](#limits).
+
+Muxed addresses (`W…`) label a payment. A Sendrun address makes the call, once someone triggers it.
 
 **Try it: <https://enzoblain.github.io/Sendrun/>** (Stellar testnet, no wallet needed)
 
@@ -20,7 +22,7 @@ Built for **Stellar Hacks: Full Orbit**. Testnet only, not audited.
 |---|---|
 | Working product | the live page, from a test account to a call on testnet; `npm run demo` ends with `PASS` or `FAIL` |
 | Innovation | [the code of similar projects](docs/comparison.md), and what each does better |
-| Market fit | [sixteen other entries](docs/comparison.md#who-may-credit-a-plain-transfer) credit plain transfers, each through a chosen key. We have no users yet |
+| Market fit | for a team whose contract takes payments from people who only send money: [the problem, with public facts](#the-problem). We have no users yet |
 | Code quality | [CI](https://github.com/enzoblain/Sendrun/actions/workflows/ci.yml) tests every component, and fails if a Linux build of the contracts does not give the published [hashes of the deployed ones](docs/api.md#check-what-is-deployed) |
 
 ## Try it in two minutes
@@ -41,7 +43,11 @@ It pays contracts of two other teams, overpaid, twice, late and in USDC. The mer
 
 ## The problem
 
-Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but contracts cannot read it. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it.
+A team's contract takes payments, but the payer only sends money, without connecting to the team's app. The transfer does not run the contract. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), it can carry a number, but the contract cannot read it. Unless the contract was [written for payment proofs](docs/comparison.md#hindsight), someone has to report the payment. In the sixteen entries we read that credit such transfers, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it.
+
+Public facts on nearby problems, read on 2026-12-26. We found no public request for Sendrun itself.
+- [Stellar protocol meeting, July 16, 2026](https://developers.stellar.org/meetings/2026/07/16/protocol#cap-84-follow-up-why-muxed-contract-addresses): "a contract invocation cannot carry a memo". A team runs a relayer because on and off ramps cannot deposit directly to a contract address. The notes add that muxed contract addresses would remove that relayer, so without Sendrun.
+- The Stellar Community Fund lists [$120.0K awarded to Latch](https://communityfund.stellar.org/project/latch-olg), a project to route deposits to contract accounts. It may be the same team.
 
 ## How it works
 
@@ -98,10 +104,12 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 - A permanent address can run again whenever its balance reaches the amount, so two payments can end in one run. Its refund address can take everything at any time, other people's payments included. The form of the web app creates none.
 
 **It may not fit**
-- The wallet must be able to send to a contract address (`C…`). A classic payment [cannot](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). We tested no exchange.
+- The wallet must be able to send to a contract address (`C…`). Read in code or documentation on 2026-12-26, not tried with this version:
+  - **Can, as written:** the code of Varial (formerly Freighter) 5.55.0 makes it [a token transfer](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/components/send/SendAmount/index.tsx#L351-L354), [XLM included](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/components/send/SendAmount/hooks/useSimulateTxData.tsx#L520-L522). Blockradar sends [tokens such as USDC, not XLM](https://docs.blockradar.co/en/use-cases/withdraw-stablecoins#stellar-recipient-addresses). Circle's `CctpForwarder` [delivers USDC](https://developers.circle.com/cctp/references/stellar#use-cctpforwarder-for-stellar-recipients) from another chain to one.
+  - **Cannot, or not listed:** a [classic payment](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). Kraken lists [only `G` and `M` addresses](https://support.kraken.com/articles/360001474826-supported-address-formats-for-cryptocurrency-withdrawal) for XLM: do not count on a withdrawal from an exchange.
 - The wallet shows an address nobody can read: the payer relies on the payment page.
 - The target's function must be open to anyone.
-- Connecting and signing with the real Varial (formerly Freighter) extension have not been tested with this version, only [connecting with a simulated one](docs/web.md#tests).
+- Connecting, signing and sending with the real Varial (formerly Freighter) extension have not been tested with this version, only [connecting with a simulated one](docs/web.md#tests).
 
 **Someone has to act**
 - Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.
