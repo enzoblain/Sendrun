@@ -39,10 +39,11 @@ export const fails = ({ callFails, reading }: View): boolean => callFails && rea
 
 /**
  * True once a permanent address was paid or used, until the visitor asks to
- * pay it again: that must be a choice and not a mistake. Before they said
+ * pay it again: that must be a choice and not a mistake. The same when its
+ * history is cut, since a call may be in the missing part. Before they said
  * where refunds go, there is no address to pay by mistake.
  */
 export function isRepeat({ reading, again, confirmed }: View): boolean {
   if (reading.call.once || again || !reading.state || confirmed === undefined) return false;
-  return reading.state.status === "ready" || (reading.state.status === "open" && (reading.lastRun() !== undefined || reading.emptied));
+  return reading.state.status === "ready" || (reading.state.status === "open" && (reading.lastRun() !== undefined || reading.emptied || reading.historyCut));
 }

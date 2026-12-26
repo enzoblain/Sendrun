@@ -49,8 +49,8 @@ test("a call that fails before any payment is not said to wait for one", async (
   const answer = world.intercept!;
   let release = (): void => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  world.intercept = async (method, given, func) => {
-    if (func === "state") return answer(method, given, func);
+  world.intercept = async (method, given, func, params) => {
+    if (func === "state") return answer(method, given, func, params);
     await held;
     return undefined;
   };

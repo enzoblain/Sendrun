@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, xdr, type rpc, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Keypair, nativeToScVal, SorobanDataBuilder, TransactionBuilder, xdr, type rpc, type Transaction } from "@stellar/stellar-sdk";
 import { callToScVal, TESTNET, type Call } from "sendrun";
 import { addressOf, type Clock } from "../src/chain.ts";
 import { StellarChain } from "../src/stellar.ts";
@@ -147,6 +147,54 @@ describe("holdings", () => {
     const found = await chain.holdings(at.map((it) => ({ address: it, token: XLM })));
     assert.deepEqual(found.map(({ foreign }) => foreign), [false, false, true, false, false]);
     assert.deepEqual(found.map(({ call }) => call), [paid.call, undefined, undefined, undefined, paid.call]);
+  });
+});
+
+describe("fees already spent", () => {
+  const LATEST = 50_000;
+  const TIME = 1_800_000_000_000;
+  const at = (ledger: number) => TIME - (LATEST - ledger) * 5_000;
+  const calls = [newCall(), newCall(), newCall()];
+  const envelope = (func: string, ...args: xdr.ScVal[]) =>
+    new TransactionBuilder(new Account(keys.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase })
+      .addOperation(new Contract(TESTNET.factory).call(func, ...args))
+      .setTimeout(120)
+      .build()
+      .toEnvelope();
+  const run = (index: number) => envelope("run", callToScVal(calls[index]!.call));
+  /** Oldest first: a refund, an announcement, a run that failed, then a run. */
+  const past = [
+    { hash: "a", ledger: LATEST - 17_000, fee: 300_000n, back: 50_000n, envelopeXdr: run(0), status: "SUCCESS", returnValue: xdr.ScVal.scvU32(2) },
+    { hash: "b", ledger: LATEST - 9_000, fee: 40_000n, back: 10_000n, envelopeXdr: envelope("announce", callToScVal(calls[0]!.call)), status: "SUCCESS", returnValue: xdr.ScVal.scvVoid() },
+    { hash: "c", ledger: LATEST - 8_999, fee: 200_000n, back: 1_000n, envelopeXdr: run(1), status: "FAILED" },
+    { hash: "d", ledger: LATEST, fee: 260_000n, back: 30_000n, envelopeXdr: run(2), status: "SUCCESS", returnValue: xdr.ScVal.scvU32(1) },
+  ];
+  /** A watcher that was just started: all it knows comes from these answers. */
+  const restarted = () => {
+    const events = past.flatMap(({ hash, ledger, fee, back }) => [fee, -back].map((value) => ({ txHash: hash, ledger, ledgerClosedAt: new Date(at(ledger)).toISOString(), value: amount(value) })));
+    return chainWith({
+      getHealth: async () => ({ oldestLedger: 1, latestLedger: LATEST, latestLedgerCloseTime: String(TIME / 1_000) }),
+      _getEvents: async ({ startLedger, endLedger, filters }: Request) => {
+        assert.deepEqual(filters[0]!.topics, [[symbol("fee"), address(keys.publicKey())]]);
+        return { events: events.filter(({ ledger }) => ledger >= startLedger && ledger < endLedger!), cursor: "0-0", latestLedger: LATEST };
+      },
+      getTransaction: async (hash: string) => past.find((transaction) => transaction.hash === hash),
+    });
+  };
+  const runOf = (index: number) => ({ address: calls[index]!.at, target: calls[index]!.call.steps[0]!.to });
+
+  it("counts what each transaction really cost, and what it was for", async () => {
+    assert.deepEqual(await restarted().fees(0), [
+      { time: at(LATEST - 17_000), fee: 250_000n, run: { ...runOf(0), outcome: "refunded" } },
+      { time: at(LATEST - 9_000), fee: 30_000n },
+      { time: at(LATEST - 8_999), fee: 199_000n, run: runOf(1) },
+      { time: at(LATEST), fee: 230_000n, run: { ...runOf(2), outcome: "ran" } },
+    ]);
+  });
+
+  it("leaves out what is older than the time asked", async () => {
+    assert.deepEqual((await restarted().fees(at(LATEST - 9_000))).map(({ fee }) => fee), [199_000n, 230_000n]);
+    assert.deepEqual(await restarted().fees(at(LATEST)), []);
   });
 });
 

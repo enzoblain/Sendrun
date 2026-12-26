@@ -36,9 +36,10 @@ function repeatStep(status: CallState["status"], show: () => void): HTMLElement 
 /**
  * The amount and the address to pay, and the button that pays from here.
  *
- * @param onDone called after an attempt, whatever its result
+ * @param steps `onDone` is called after an attempt, whatever its result
  */
-function paymentStep(toPay: bigint, { reading, transactions, messages, title, announced }: View, onDone: () => void): HTMLElement {
+function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps, "hasNews" | "onDone">): HTMLElement {
+  const { reading, transactions, messages, title, announced } = view;
   const { call } = reading;
   const token = reading.token!;
   const address = reading.address!;
@@ -56,12 +57,20 @@ function paymentStep(toPay: bigint, { reading, transactions, messages, title, an
         // Someone may have paid since this was shown.
         const now = await reading.fetchState();
         if (standing(call, now, token).toPay !== toPay) throw new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+        let payment;
         try {
-          return await sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
+          payment = await sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
         } catch (error) {
           if (!(error instanceof SendrunError) || error.code !== "TARGET_FAILED") throw error;
           throw new AccountError("The token refused this payment", `Nothing was sent. Check that your account holds more than ${amount}, then try again.`, error.message);
         }
+        // Paid then used between two readings, a permanent address has the same state as before.
+        if (!call.once && ((await hasNews()) || isRepeat(view))) {
+          throw reading.historyCut
+            ? new AccountError("The recent transactions could not be read", "Nothing was sent. Look at the address in the explorer, then decide.")
+            : new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+        }
+        return payment;
       },
       reached: () => reading.owed() === undefined || reading.state!.balance >= before + toPay,
     });
@@ -86,6 +95,8 @@ interface Steps {
   readonly verify: (refund: string) => Promise<void>;
   /** They want the address of a call that could not be checked. */
   readonly accept: () => void;
+  /** Reads the history again before they sign: true if it holds something that they did not know. */
+  readonly hasNews: () => Promise<boolean>;
   /** They want to pay a permanent address once more. */
   readonly prepareAnother: () => void;
   /** They tried to pay, whatever the result. */
@@ -93,7 +104,7 @@ interface Steps {
 }
 
 /** The next step of the payment, in `place`. Undefined while too little is known to show one. */
-export function payPanel(view: View, place: HTMLElement, { verify, accept, prepareAnother, onDone }: Steps): Panel | undefined {
+export function payPanel(view: View, place: HTMLElement, { verify, accept, hasNews, prepareAnother, onDone }: Steps): Panel | undefined {
   const { reading, transactions, messages, title, confirmed, accepted } = view;
   const { state, token } = reading;
   if (!view.review || !state || !token) return undefined;
@@ -119,7 +130,7 @@ export function payPanel(view: View, place: HTMLElement, { verify, accept, prepa
 
   function nextStep(toPay: bigint): HTMLElement {
     if (confirmed === undefined) return refundStep(reading, title, verify);
-    if (verdict !== "unchecked" || accepted) return paymentStep(toPay, view, onDone);
+    if (verdict !== "unchecked" || accepted) return paymentStep(toPay, view, { hasNews, onDone });
     return h(
       "div",
       { class: "panel stack" },

@@ -35,6 +35,15 @@ export class Reading {
   #readings = 0;
   interfaces = new Map<string, ContractInterface>();
   history: readonly Happening[] = [];
+  /**
+   * The history lacks its most recent part, or all of it, which may hold the
+   * last call of a permanent address.
+   */
+  historyCut = false;
+  /** The server did not answer: unlike too many events, that can pass. */
+  #historyFailed = false;
+  /** Readings of the history that have not ended. */
+  #tracing = 0;
   /** Transaction that made the call of a permanent address from this page. */
   ranHere: string | undefined;
   /**
@@ -78,6 +87,8 @@ export class Reading {
 
   /** Transaction of the last call, unless a payment came after it. */
   lastRun(): string | undefined {
+    // The last call read is not the last one made.
+    if (this.historyCut) return this.ranHere;
     const last = this.history.findLast(({ kind }) => kind !== "refunded");
     if (last?.kind === "ran") return last.hash;
     return this.history.some(({ hash }) => hash === this.ranHere) ? undefined : this.ranHere;
@@ -146,14 +157,27 @@ export class Reading {
   /**
    * Transactions to link to.
    *
-   * @returns true if a change was waiting for them to be explained
+   * @returns `explained` if a change was waiting for them, `news` if they hold
+   * a call or a payment that was not known, or can no longer tell
    */
-  async readTraces(): Promise<boolean> {
+  async readTraces(): Promise<{ readonly explained: boolean; readonly news: boolean }> {
+    this.#tracing++;
     const history = await readHistory(this.call, this.address!).catch(() => undefined);
-    if (history) this.history = history;
+    this.#tracing--;
+    const cut = history?.cut ?? (this.historyCut || !this.call.once);
+    const known = new Set(this.historyCut ? [] : this.history.map(({ kind, hash }) => kind + hash));
+    const news = cut ? !this.historyCut : (history?.happenings.some(({ kind, hash }) => kind !== "refunded" && hash !== this.ranHere && !known.has(kind + hash)) ?? false);
+    if (history) this.history = history.happenings;
+    this.historyCut = cut;
+    this.#historyFailed = cut && (history?.failed ?? true);
     const explained = this.unexplained;
     this.unexplained = false;
-    return explained;
+    return { explained, news };
+  }
+
+  /** True if the last reading of the history failed, and no other one runs. */
+  get canRetryTraces(): boolean {
+    return this.#historyFailed && this.#tracing === 0;
   }
 
   /** Reads the interfaces that give the arguments their names. */

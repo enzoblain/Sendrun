@@ -154,7 +154,7 @@ class PaymentPage {
       }
     }
     this.#draw();
-    if (moved || !before) void this.#readTraces();
+    if (moved || !before || (this.#reading.canRetryTraces && !this.#transactions.acting)) void this.#readTraces();
   }
 
   #announceHeadline(state: CallState): void {
@@ -193,11 +193,13 @@ class PaymentPage {
     }
   }
 
-  /** Transactions to link to. */
-  async #readTraces(): Promise<void> {
-    const explained = await this.#reading.readTraces();
+  /** Transactions to link to. True if they hold something new: a choice to pay again was made without it. */
+  async #readTraces(): Promise<boolean> {
+    const { explained, news } = await this.#reading.readTraces();
+    if (news) this.#view.again = false;
     if (explained && this.#reading.emptied && this.#reading.state && !this.#transactions.acting) this.#announceHeadline(this.#reading.state);
     this.#draw();
+    return news;
   }
 
   #showStatus(): void {
@@ -270,6 +272,7 @@ class PaymentPage {
           this.#focusOnPay();
         },
         accept: () => ((this.#view.accepted = true), this.#showPay()),
+        hasNews: () => this.#readTraces(),
         prepareAnother: () => {
           this.#view.again = true;
           this.#showTitle();
