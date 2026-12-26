@@ -217,6 +217,30 @@ test("a lost answer is looked up before any other payment", async ({ page }) => 
   await expect(page.getByText("The result is unknown")).toHaveCount(0);
 });
 
+for (const lost of [false, true]) {
+  test(`a payment that failed can be made again${lost ? ", once its lost answer is found" : ""}`, async ({ page }) => {
+    const world = await toPayment(page);
+    const address = (await page.locator("#paid-address").textContent())!;
+    const pay = page.getByRole("button", { name: "Pay 5 XLM" });
+    let found = !lost;
+    world.intercept = (method, answer, func) => {
+      if (method === "getTransaction") return found ? { ...answer, result: { ...(answer.result as object), status: "FAILED" } } : undefined;
+      return func === "state" ? simulated(state(address, 0n, 0)) : answer;
+    };
+    await pay.click();
+    if (lost) {
+      await expect(page.getByText("The result is unknown")).toBeVisible();
+      await expect(pay).toHaveCount(0);
+      found = true;
+      await page.getByRole("button", { name: "Look it up now" }).click();
+    }
+    await expect(page.locator(".notice.bad")).toContainText("The transaction failed");
+    await expect(pay).toBeVisible();
+    // Nothing is left to look for on the next visit.
+    expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
+  });
+}
+
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
   await page.addInitScript(keepNothing);
   await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 });
