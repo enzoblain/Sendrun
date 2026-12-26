@@ -85,13 +85,21 @@ test("a payment that landed is not offered again while the server is late", asyn
   const address = (await page.locator("#paid-address").textContent())!;
   // As if it was announced from another browser.
   await page.evaluate(() => localStorage.setItem("sendrun.calls", "[]"));
-  world.intercept = (_method, answer, func) => (func === "state" ? simulated(state(address, 0n, 0)) : answer);
+  let readings = 0;
+  world.intercept = (_method, answer, func) => {
+    if (func !== "state") return answer;
+    readings++;
+    return simulated(state(address, 0n, 0));
+  };
   const pay = page.getByRole("button", { name: "Pay 5 XLM" });
   await pay.click();
   await expect(page.locator(".notice-title").getByText("Your payment landed")).toBeVisible({ timeout: 20_000 });
   await page.locator("summary").getByText("Link and encoded call").click();
   await expect(page.getByRole("button", { name: "Announce the call" })).toHaveAccessibleDescription("Your payment landed: wait until the address shows it.");
   await expect(page.getByRole("link", { name: "View the transaction" })).toBeVisible();
+  // However many times the server is asked again.
+  const before = readings;
+  await expect.poll(() => readings, { timeout: 20_000 }).toBeGreaterThan(before + 3);
   await expect(pay).toHaveCount(0);
   world.intercept = undefined;
   await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
