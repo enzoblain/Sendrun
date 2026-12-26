@@ -86,7 +86,14 @@ export function createPage(): HTMLElement[] {
         notice(
           "bad",
           wrong.length === 1 ? "One field needs attention" : `${wrong.length} fields need attention`,
-          h("ul", {}, ...wrong.map((item) => h("li", {}, h("button", { type: "button", class: "link", onclick: () => item.control.focus() }, `Go to ${item.label[0]!.toLowerCase()}${item.label.slice(1)}`)))),
+          h(
+            "ul",
+            {},
+            ...wrong.map(({ control, label }) => {
+              const name = label[0]!.toLowerCase() + label.slice(1);
+              return h("li", {}, h("button", { type: "button", class: "link", onclick: () => control.focus() }, `Go to ${name}`));
+            }),
+          ),
         ),
     );
     wrong[0]?.control.focus();

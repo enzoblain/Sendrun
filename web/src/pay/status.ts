@@ -177,6 +177,8 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
     const heading = h("h2", {}, unpaid ? "Cannot be paid now" : reading.headline(now));
     const proof = done ? (history.findLast(({ kind }) => kind === "ran")?.hash ?? reading.ranHere) : reopened ? last : undefined;
     const moves = waiting ? [] : now.moves;
+    // Only then can a call that was not read here change what to do.
+    const lookFirst = !reopened && !call.once && state.status === "open" && " Look there to know if the call was made before you pay.";
     const untouched = state.status === "open" && state.balance === 0n;
     if (done || reopened) places.details.open = true;
     refill(
@@ -201,7 +203,7 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
       messages.status,
       ...(waiting ? [] : reading.strays.map((stray) => strayNotice(stray, call, (move) => moveButton(move, false, messages.stray, view)))),
       messages.stray,
-      historyCut && h("p", { class: "hint" }, `The most recent transactions of this address could not be read here: the explorer has them.${reopened || call.once || state.status !== "open" ? "" : " Look there to know if the call was made before you pay."}`),
+      historyCut && h("p", { class: "hint" }, "The most recent transactions of this address could not be read here: the explorer has them.", lookFirst),
       !historyCut && history.length > 0 && historyList(history.slice(-MOST_LISTED)),
       (historyCut || history.length > 0 || !untouched) && h("p", { class: "solo" }, outside(contractUrl(reading.address!), "View the address in the explorer")),
       places.stale,
@@ -209,5 +211,9 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
     const useful = state.status === "open" || state.status === "ready";
     refill(places.announcing, messages.announce, useful && !announced && announceOffer(view, onAnnounced), messages.announce);
   };
-  return { key: JSON.stringify([now.title, now.text, now.moves, last, history, historyCut, announced, strays, me, waiting, pending !== undefined, pending?.landed, failing, unpaid, elsewhere, blocked]), draw };
+  // All that `draw` shows: it is only drawn again when one of these changes.
+  const standingShown = [now.title, now.text, now.moves, strays];
+  const past = [last, history, historyCut, announced];
+  const sending = [me, waiting, pending !== undefined, pending?.landed, blocked];
+  return { key: JSON.stringify([standingShown, past, sending, failing, unpaid, elsewhere]), draw };
 }

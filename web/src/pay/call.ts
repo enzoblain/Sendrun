@@ -109,7 +109,14 @@ function argsTable({ func, args }: DescribedSub, call: Call, token: Unit): HTMLE
         ...args.map(({ name, type, value }, index) => {
           const amount = type === "i128" && value === String(call.amount) ? ` (${money(call.amount, token)})` : "";
           const known = TOKENS.find(({ address }) => address === value);
-          return h("tr", {}, h("th", { scope: "row" }, name ?? `#${index + 1}`), h("td", {}, h("code", { class: "type" }, type)), h("td", { class: "address" }, `${value}${amount}${known ? ` (${known.symbol})` : ""}`));
+          const symbol = known ? ` (${known.symbol})` : "";
+          return h(
+            "tr",
+            {},
+            h("th", { scope: "row" }, name ?? `#${index + 1}`),
+            h("td", {}, h("code", { class: "type" }, type)),
+            h("td", { class: "address" }, `${value}${amount}${symbol}`),
+          );
         }),
       ),
     ),
