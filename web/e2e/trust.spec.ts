@@ -92,6 +92,8 @@ test("an absurd network fee is not signed", async ({ page }) => {
 });
 
 test("a payment that landed is not offered again while the server is late", async ({ page }) => {
+  // It waits for several readings of the state.
+  test.slow();
   const world = await toPayment(page);
   const address = (await page.locator("#paid-address").textContent())!;
   // As if it was announced from another browser.

@@ -74,6 +74,7 @@ test("a permanent address that holds enough is checked like an empty one", async
   const half = { ...withStep(call, { func: "pay_half", args: call.steps[0]!.args.filter((_, index) => index !== 2) }), once: false };
   const state = { at: deriveAddress(half, TESTNET, now), balance: AMOUNT, status: 1 };
   const retval = nativeToScVal(state, { type: { at: ["symbol", "address"], balance: ["symbol", "i128"], status: ["symbol", "u32"] } });
+  // Unlike `Answering`, it never asks for the state: no answer was recorded for this call.
   class Paid extends rpc.Server {
     override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
       if (calledFunction(args[0] as Transaction) !== "state") return super.simulateTransaction(...args);

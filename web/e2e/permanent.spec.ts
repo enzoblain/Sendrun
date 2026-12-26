@@ -15,6 +15,8 @@ test("a partly paid address without end date does not promise a refund", async (
 });
 
 test("a permanent address says that its call was made before it asks for another payment", async ({ page }) => {
+  // It waits for the page to read the address again at each step.
+  test.slow();
   const asked = call({ token: XLM, once: false });
   const address = deriveAddress(asked, TESTNET);
   const world = new World("invoice-xlm");
