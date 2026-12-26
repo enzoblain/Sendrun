@@ -18,7 +18,7 @@ use crate::{Factory, FactoryClient, Opened, State, Status};
 use sendrun_call::{Arg, Call, Error, Outcome, RelayClient, Step, Sub};
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractimpl, symbol_short,
+    contract, contractimpl, map, symbol_short,
     testutils::{Address as _, Events as _, Ledger as _},
     token::{StellarAssetClient, TokenClient},
     vec, Address, Bytes, BytesN, Env, Event as _, IntoVal, InvokeError, String, Symbol, Val, Vec,
@@ -248,6 +248,26 @@ impl World {
 
     fn balance(&self, of: &Address) -> i128 {
         TokenClient::new(&self.env, &self.token).balance(of)
+    }
+
+    /// What the relay at `at` published during the last call, in the form that
+    /// `docs/api.md` gives.
+    fn said(&self, at: &Address, events: &[(Vec<Val>, i128)]) {
+        let env = &self.env;
+        let mut expected = vec![env];
+        for (topics, amount) in events {
+            let data = map![env, (symbol_short!("amount"), *amount)];
+            expected.push_back((at.clone(), topics.clone(), data.into_val(env)));
+        }
+        assert_eq!(env.events().all().filter_by_contract(at), expected);
+    }
+
+    fn ran(&self) -> Vec<Val> {
+        (symbol_short!("ran"),).into_val(&self.env)
+    }
+
+    fn refunded(&self, to: &Address, token: &Address) -> Vec<Val> {
+        (symbol_short!("refunded"), to, token).into_val(&self.env)
     }
 
     fn till(&self) -> TillClient<'_> {
