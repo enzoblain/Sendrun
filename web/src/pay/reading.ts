@@ -1,4 +1,4 @@
-import { SendrunError, type Call, type CallState, type ContractInterface, type Verification } from "sendrun";
+import { deriveAddress, SendrunError, type Call, type CallState, type ContractInterface, type Verification } from "sendrun";
 import { readHistory, type Happening } from "../history.ts";
 import { sendrun, TOKENS } from "../network.ts";
 import { isPossible, standing, type Standing } from "../standing.ts";
@@ -22,7 +22,7 @@ export interface Stray {
  */
 export class Reading {
   readonly call: Call;
-  /** Undefined for a call that the factory refuses: it must not be paid. */
+  /** Computed here. Undefined for a call that the factory refuses: it must not be paid. */
   readonly address: string | undefined;
   readonly #onFalse: (what: string, reason: string) => void;
   token: Unit | undefined;
@@ -46,9 +46,13 @@ export class Reading {
   emptied = false;
 
   /** @param onFalse told once an answer cannot be true, with what and why */
-  constructor(call: Call, address: string | undefined, onFalse: (what: string, reason: string) => void) {
+  constructor(call: Call, onFalse: (what: string, reason: string) => void) {
     this.call = call;
-    this.address = address;
+    try {
+      this.address = deriveAddress(call, sendrun.network);
+    } catch {
+      // The check says why.
+    }
     this.#onFalse = onFalse;
     this.unexplained = !call.once;
   }
