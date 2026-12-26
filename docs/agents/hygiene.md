@@ -11,7 +11,7 @@ Read when your task adds files, dependencies or folders, and before opening a pu
 
 ## Code quality
 
-- **Small files.** 300 lines at most for a source file, 500 for a test or a stylesheet. No CI job checks it yet, and some files are still longer until a later task splits them: a pull request that did not make a file too long is not blamed for it. Split by responsibility while you write, not at the end: one screen, one state machine or one API client per file. An exception (generated code) goes in `.github/large-files.txt` with its reason, and needs the user's approval.
+- **Small files.** 300 lines at most for a source file, 500 for a test or a stylesheet. The `file-size` job of the CI enforces it on every file of the repository. Split by responsibility while you write, not at the end: one screen, one state machine or one API client per file. An exception (generated code) goes in `.github/large-files.txt` with its reason, and needs the user's approval.
 - **Every important screen has a browser test** (`web/e2e/`): the main path, one error, and a reload in the middle of an action. Anything that sends money is also tested for a double click, a second tab and an unknown result, so that it never pays twice.
 - **Test behavior, not source text.** A test that compares exact CSS or code strings proves nothing.
 - **No duplicated logic.** Look for an existing helper before writing one; the second copy becomes a shared function.
