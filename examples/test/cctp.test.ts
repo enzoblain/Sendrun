@@ -227,11 +227,22 @@ describe("the account on Arc", () => {
 class FakeStellar {
   minted = false;
   done = false;
+  /** The date of the call has passed. */
+  late = false;
+  refunded = false;
+  /** Readings of the address before the server sees the money. */
+  behind = 0;
   received = toStellar(UNITS);
   /** Someone else brings the money first. */
   overtaken = false;
   readonly calls: string[] = [];
-  readonly sendrun = { readState: async () => ({ address, status: this.done ? "done" : this.minted ? "ready" : "open", balance: this.minted && !this.done ? call.amount : 0n }) };
+  readonly sendrun = {
+    readState: async () => ({
+      address,
+      status: this.done ? "done" : this.late ? "expired" : this.minted ? "ready" : "open",
+      balance: this.minted && !this.done && !this.refunded && this.behind-- <= 0 ? call.amount : 0n,
+    }),
+  };
   ask = <T>(_: string, work: () => Promise<T>) => work();
   check = async () => {};
   accounts = async (count: number) => Array.from({ length: count }, () => Keypair.random());
@@ -246,8 +257,9 @@ class FakeStellar {
   }
   async send() {
     this.calls.push("run");
-    this.done = true;
-    return { hash: "d".repeat(64), value: xdr.ScVal.scvU32(1), moved: () => 0n };
+    if (this.late) this.refunded = true;
+    else this.done = true;
+    return { hash: "d".repeat(64), value: xdr.ScVal.scvU32(this.late ? 2 : 1), moved: () => 0n };
   }
 }
 
@@ -341,6 +353,19 @@ describe("from the burn to the paid invoice", () => {
     const { calls, text } = await play({ overtaken: true });
     assert.deepEqual(calls, [mintCall, "run"]);
     assert.match(text, /someone else brought the money/);
+  });
+
+  it("sends the money to the refund address after the date, and says so", async () => {
+    for (const change of [{}, { behind: 1 }]) {
+      const { calls, text } = await play({ late: true, ...change });
+      assert.deepEqual(calls, [mintCall, "run"]);
+      assert.ok(text.includes(`the date of the call has passed: it can no longer be made, and the money goes to the refund address, ${call.refund}`));
+      assert.match(text, /everything went back.*\n.*invoice 3 of an Inlet vault, read from its contract: "Open"/);
+    }
+    assert.deepEqual((await play({ late: true, minted: true })).calls, ["run"]);
+    const again = await play({ late: true, minted: true, refunded: true });
+    assert.deepEqual(again.calls, []);
+    assert.match(again.text, /the money had already gone back/);
   });
 
   it("stops if the exact amount did not arrive", async () => {
