@@ -3,12 +3,12 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
-import { decodeCall, TESTNET } from "sendrun";
+import { decodeCall, deriveAddress, TESTNET } from "sendrun";
 import { decodeFunctionData, encodeFunctionData, parseAbi, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Arc, arcAccount, MESSENGER } from "../src/cctp/arc.ts";
 import { ARC_USDC, contractBytes, decodeHook, encodeBurn, encodeHook, FORWARDER, readBurn, toStellar, toUnits } from "../src/cctp/burn.ts";
-import { checkFee, MINTER, waitForAttestation, type Get } from "../src/cctp/circle.ts";
+import { checkFee, checkMessage, MINTER, waitForAttestation, type Get } from "../src/cctp/circle.ts";
 import { finish, FORWARDER_CODE, prepareCctp, resumeCommand, TRANSMITTER } from "../src/cctp/payment.ts";
 import { readCctpOptions } from "../src/options.ts";
 import { Story, Unusable } from "../src/report.ts";
@@ -96,6 +96,12 @@ describe("the burn", () => {
     for (const [index, value, reason] of wrong) assert.throws(() => readBurn(changed(index, value)), reason);
   });
 
+  it("is refused for a call that waits for another token than USDC", () => {
+    const other = { ...call, token: TESTNET.tokens.XLM.address };
+    // Its own address: nothing else is wrong.
+    assert.throws(() => readBurn(encodeBurn(other, deriveAddress(other, TESTNET, other.until - 1n))), /not paid in USDC/);
+  });
+
   it("converts 6 decimals to 7 and back, and refuses what CCTP cannot carry", () => {
     assert.equal(toStellar(123_456n), 1_234_560n);
     assert.equal(toUnits(10_000_000n), 1_000_000n);
@@ -135,6 +141,16 @@ describe("Circle's service", () => {
     await assert.rejects(wait(messageOf({ hook: `0x${"00".repeat(100)}` })), /not the one of this burn/);
     await assert.rejects(wait(messageOf({ fee: 100n })), /kept a fee of 100/);
   });
+
+  // Last byte of each field, by its place in the message.
+  for (const [what, at] of [["source network", 7], ["destination network", 11], ["minter", 107], ["contract allowed to finish it", 139], ["recipient", 148 + 67], ["amount", 148 + 99]] as const) {
+    it(`is not believed when it signs another ${what}`, () => {
+      const message = messageOf();
+      checkMessage(message, burn);
+      message[at]! ^= 1;
+      assert.throws(() => checkMessage(message, burn), /not the one of this burn/);
+    });
+  }
 });
 
 describe("the account on Arc", () => {
