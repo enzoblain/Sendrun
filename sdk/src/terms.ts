@@ -26,9 +26,8 @@ export function checkTerms(call: Call, now: bigint): Finding<RefusalCode> | unde
   return undefined;
 }
 
-/** What to know about the token and the refund address. */
-export async function termWarnings(access: Access, call: Call): Promise<Finding<WarningCode>[]> {
-  const warnings: Finding<WarningCode>[] = [];
+/** Adds to `warnings` what to know about the token and the refund address. */
+export async function termWarnings(access: Access, call: Call, warnings: Finding<WarningCode>[]): Promise<void> {
   if (!knownToken(access, call.token)) {
     warnings.push({ code: "UNKNOWN_TOKEN", message: `${call.token} is not a token the SDK knows: its name may imitate another one` });
   }
@@ -47,7 +46,6 @@ export async function termWarnings(access: Access, call: Call): Promise<Finding<
       });
     }
   }
-  return warnings;
 }
 
 /** Why an address must not be paid, from where it stands. */

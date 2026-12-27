@@ -82,6 +82,8 @@ It accepts a link, an encoded call or a `Call`. It simulates the call again, req
 | `refused` | paying would fail, lose money or do something else | "Do not pay", and the reasons |
 | `unchecked` | the SDK cannot tell | "Could not be checked", and the reasons; not a danger, not a guarantee |
 
+One certain danger is enough for `refused`: what was found before the server stopped answering is kept, next to `NETWORK`.
+
 Every problem and warning is `{ code, message }`: test the code, show the message.
 
 | Refused | When |

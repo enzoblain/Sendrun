@@ -61,4 +61,7 @@ test("already paid is not shown as a danger, unless something else is wrong", ()
   assert.equal(isSettled([{ code: "ALREADY_DONE" }]), true);
   assert.equal(isSettled([{ code: "ALREADY_PAID" }, { code: "CALL_FAILS" }]), false);
   assert.equal(isSettled([]), false);
+  // The server stopped answering after it said where the address stands.
+  assert.equal(isSettled([{ code: "ALREADY_DONE" }, { code: "NETWORK" }]), true);
+  assert.equal(isSettled([{ code: "NETWORK" }]), false);
 });
