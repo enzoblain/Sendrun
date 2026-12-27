@@ -6,7 +6,7 @@ export const lead = (): HTMLElement =>
     "div",
     { class: "lead stack" },
     h("p", {}, "An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract, from any wallet that can send to a contract address. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. If that server is down, the client has paid and the contract does not know."),
-    h("p", {}, "With Sendrun, the address itself means \"pay invoice 42\". Once the money is there, anyone with the full call (payment link or announcement) can trigger it; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified."),
+    h("p", {}, "With Sendrun, the address itself means \"pay invoice 42\". Once paid, anyone with the full call can trigger it; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified."),
   );
 
 /** Where it stands next to what already exists: after the button to try it, which must show on the first screen of a phone. */
