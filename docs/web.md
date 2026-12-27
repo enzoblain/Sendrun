@@ -59,7 +59,7 @@ A wallet on another network is detected, and the page explains how to switch. If
 - The address shown and paid is computed in the browser from the link. If the server gives another one, the page hides the payment and says not to pay.
 - It does the same for a balance that cannot be true, such as a negative one: the amount asked never exceeds the one in the link. A network fee above 5 XLM is not signed.
 - Only the contracts of the real XLM and USDC are shown by name. Any other token is "an unknown token" with its contract ID, next to every amount, and with a warning in the payment step. The name it gives itself is quoted once, cleaned and cut to 12 characters. If it declares an absurd number of decimals, amounts are in raw units.
-- XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
+- XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page, with the link of the call: after the date, the page says to keep it. If the refund address is a contract, it has to do it itself.
 - An accepted call says nothing about who made the link, and the warning about the unknown contract (`UNKNOWN_TARGET`) is always shown, even for the sample contract, which is named as such. Once the call is made, the checks are folded.
 
 ## Limits

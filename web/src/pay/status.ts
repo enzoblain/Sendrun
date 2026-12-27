@@ -44,8 +44,12 @@ function traces(call: Call, proof: string | undefined): HTMLElement {
   );
 }
 
-/** Money in another token than the payment: its refund address can take it back. */
-function strayNotice({ token, balance }: Stray, call: Call, moveButton: (move: Move) => HTMLElement): HTMLElement {
+/**
+ * Money in another token than the payment: its refund address can take it back.
+ *
+ * @param alone the date has passed, and nothing else on the page says to keep the link
+ */
+function strayNotice({ token, balance }: Stray, call: Call, alone: boolean, moveButton: (move: Move) => HTMLElement): HTMLElement {
   const { refund } = call;
   const held = money(balance, token);
   const mine = myRefund(call) !== undefined;
@@ -56,6 +60,7 @@ function strayNotice({ token, balance }: Stray, call: Call, moveButton: (move: M
     isContract
       ? "This is not what the link asks for, so it does not count as the payment. The refund address is a contract: it has to take this money back itself."
       : `This is not what the link asks for, so it does not count as the payment. Only the refund address, ${shorten(refund)}, can take it back.`,
+    alone && h("p", {}, "Keep this link: it is needed to take that money back."),
     !isContract &&
       h(
         "div",
@@ -217,7 +222,7 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
       needsAccount && !waiting && h("p", { class: "hint" }, "No wallet? The test account that this page can make does it too."),
       messages.status,
       advice && notice("info", advice.title, advice.text, h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call)))),
-      ...(waiting ? [] : reading.strays.map((stray) => strayNotice(stray, call, (move) => moveButton(move, false, messages.stray, view)))),
+      ...(waiting ? [] : reading.strays.map((stray) => strayNotice(stray, call, state.status === "expired" && advice === undefined, (move) => moveButton(move, false, messages.stray, view)))),
       messages.stray,
       historyCut && h("p", { class: "hint" }, "The most recent transactions of this address could not be read here: the explorer has them.", lookFirst),
       !historyCut && history.length > 0 && historyList(history.slice(-MOST_LISTED)),

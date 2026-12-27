@@ -38,6 +38,13 @@ test("a token cannot write sentences on the page, nor freeze it", async ({ page 
   await expect(page.getByText(/safe to pay/)).toHaveCount(0);
 });
 
+test("whoever sent the wrong token is told to keep the link after the date", async ({ page }) => {
+  await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 }, { usdc: 20_000_000n, status: 3 });
+  await expect(page.getByRole("heading", { name: "The date has passed" })).toBeVisible();
+  await expect(page.getByText("The address also holds 2 USDC")).toBeVisible();
+  await expect(page.getByText("Keep this link: it is needed to take that money back.")).toBeVisible();
+});
+
 test("money sent in the wrong token can be taken back by the refund address", async ({ page }) => {
   await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 }, { usdc: 50_000_000n });
   await expect(page.getByText("The address also holds 5 USDC")).toBeVisible();

@@ -17,8 +17,9 @@ export interface LinkCase {
 
 /**
  * What to do with the link of an address that the merchant may not follow.
- * Undefined when no money is or may be there, and once the call was made: the
- * page then gives the link with the traces of the call.
+ * Undefined when no money of the call is or may be there, and once the call was
+ * made: the page then gives the link with the traces of the call. Money in
+ * another token has its own notice.
  */
 export function linkAdvice({ state: { status, balance }, own, failing, paying, endless, alone }: LinkCase): { readonly title: string; readonly text: string } | undefined {
   const held = balance > 0n;
