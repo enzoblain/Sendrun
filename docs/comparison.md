@@ -96,4 +96,4 @@ On 2026-12-25: about fourteen searches of GitHub repositories, by words such as 
 
 </details>
 
-None combined an address derived from an arbitrary contract call, a target that needs no change, a trigger open to anyone and a refund. This does not prove that there is none: GitHub indexes the code of few recent repositories, and private or later ones were not seen.
+None combined an address derived from an arbitrary contract call, a target that needs no change, a trigger open to anyone with the call, and a refund. This does not prove that there is none: GitHub indexes the code of few recent repositories, and private or later ones were not seen.

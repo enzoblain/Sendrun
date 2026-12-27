@@ -92,7 +92,7 @@ Nobody signs anything except for `take`. Every function takes the full `Call`.
 | `address(call)` | `Address` | the address to pay. Read only. Refuses malformed calls, and one-time calls more than 366 days away. Still answers after `until` |
 | `announce(call)` | `Address` | same, and publishes the call in an `opened` event. Also refuses a past `until` |
 | `state(call)` | `State { at, status, balance }` | where the call stands. Read only |
-| `run(call)` | `Outcome` | makes the call or refunds. Anyone can trigger it |
+| `run(call)` | `Outcome` | makes the call or refunds. Anyone who has the full call can trigger it: its payment link and its `opened` event hold it |
 | `take(call, token)` | `i128` | sends all of `token` to `refund`, which signs |
 
 `Status`: `Open` = 0, `Ready` = 1 (enough received, `run` will try the call), `Done` = 2, `Expired` = 3. Tell people to pay only when `Open`, or `Ready` for a permanent address.

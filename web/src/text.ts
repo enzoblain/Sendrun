@@ -85,10 +85,10 @@ export interface Explained {
 
 const ADVICE: Partial<Record<SendrunErrorCode, readonly [title: string, advice: string]>> = {
   NOTHING_RECEIVED: ["The address holds nothing yet", "Pay it first, or wait a few seconds if the payment was just sent."],
-  NOT_ENOUGH: ["The address has not received enough", "Send what is missing. After the date, anyone can trigger the refund."],
+  NOT_ENOUGH: ["The address has not received enough", "Send what is missing. After the date, anyone with this link can trigger the refund."],
   READY_TO_RUN: ["The full amount was received", "Trigger the call instead. If the call keeps failing, the money comes back after the date."],
-  WRONG_SPEND: ["The contract no longer takes the announced amount", "Nothing moved. After the date, anyone can trigger the refund."],
-  TARGET_FAILED: ["The contract refused the call", "Nothing moved. Try again later. After the date, anyone can trigger the refund."],
+  WRONG_SPEND: ["The contract no longer takes the announced amount", "Nothing moved. After the date, anyone with this link can trigger the refund."],
+  TARGET_FAILED: ["The contract refused the call", "Nothing moved. Try again later. After the date, anyone with this link can trigger the refund."],
   UNEXPECTED_AUTHORIZATION: ["This transaction was not signed", "It would have allowed more than what it is for, which may be a theft. Do not use this contract or token."],
   NETWORK: ["The testnet server did not answer as expected", "Wait a moment, then try again."],
   TRANSACTION_FAILED: ["The transaction failed", "Nothing moved except a small fee. Try again."],

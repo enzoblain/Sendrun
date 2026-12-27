@@ -8,8 +8,8 @@ import type { KnownToken } from "./network.ts";
 export interface CallState {
   readonly address: string;
   /**
-   * `open`: waiting for money. `ready`: enough was received, anyone can trigger
-   * it. `done`: the one-time call was made. `expired`: the date has passed.
+   * `open`: waiting for money. `ready`: enough was received, anyone
+   * with the full call can trigger it. `done`: the one-time call was made. `expired`: the date has passed.
    */
   readonly status: "open" | "ready" | "done" | "expired";
   readonly balance: bigint;

@@ -25,7 +25,7 @@ export function purposeOf(call: Call, amount: string, owed: boolean): (Node | st
   const otherwise =
     isEndless(call.until)
       ? `It has no end date: only the refund address, ${shorten(call.refund)}, can take the money back.`
-      : `If the call has not been made by ${dateText(call.until)}, anyone can send the money back to ${shorten(call.refund)}.`;
+      : `If the call has not been made by ${dateText(call.until)}, anyone with this link can send the money back to ${shorten(call.refund)}.`;
   return [owed ? "This link asks for " : "This link was made to send ", h("strong", {}, amount), ` ${aim}. `, owed && otherwise];
 }
 

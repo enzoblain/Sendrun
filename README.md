@@ -4,7 +4,7 @@
 
 An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract, from any wallet that can send to a contract address. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. **If that server is down, the client has paid and the contract does not know.**
 
-With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
+With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone with the full call (the payment link holds it, and so does an announcement) can trigger it; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 
 Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a [wallet that accepts contract addresses](#limits).
 
@@ -55,16 +55,16 @@ Public facts on nearby problems, read on 2026-12-26. We found no public request 
 flowchart LR
     Call["Full call:<br/>contract, function, arguments,<br/>amount, date, refund address"] -->|hash| Address["Stellar address"]
     Payer -->|plain transfer| Address
-    Anyone -->|trigger| Address
+    Anyone["Anyone with<br/>the full call"] -->|trigger| Address
     Address -->|"in time: makes the call"| Target["Target contract"]
     Address -->|"excess, second or late payment"| Refund["Refund address"]
 ```
 
 1. **Create.** The address is a hash of the whole call: changing anything gives another address.
 2. **Pay.** Nothing is deployed yet.
-3. **Trigger.** Anyone can ask the [factory](docs/api.md) to deploy a relay at the address. The relay can only make the call or refund.
+3. **Trigger.** Anyone with the full call can ask the [factory](docs/api.md) to deploy a relay at the address. The relay can only make the call or refund.
 
-A merchant shares a request, not a final address: each payer says where a refund should go, and gets their own address for the same call. The page of one does not show the payment of another.
+A merchant shares a request, not a final address: each payer says where a refund should go, and gets their own address for the same call. The page of one does not show the payment of another: the payer sends their own link to the merchant, who sees the payment there and can trigger the call.
 
 The [SDK](docs/sdk.md) simulates a call with a payment before giving an address. The [web app](docs/web.md) has no server. The [watcher](docs/watcher.md) triggers paid addresses, with no special right.
 
@@ -82,7 +82,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 | Claim | Proof |
 |---|---|
 | A plain transfer ends up paying an invoice in another team's unmodified contract | our own merchant opened both invoices, the first in a vault made by Inlet's factory. Inlet: [transfer](https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d), [call](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189). OrbitPay: [transfer](https://stellar.expert/explorer/testnet/tx/6cb2e8159dca54a49949aa35acd90bcce984145cff764a2c9d2c8cba4a2c3b63), [call](https://stellar.expert/explorer/testnet/tx/4a2cf33ed43f6b65de95eaa8da5dead3609c18e2244bef52fd888266672bf811) |
-| Anyone can trigger the call | those transfers and calls come from different accounts; `run` [asks for no signature](soroban/factory/src/lib.rs#L131) |
+| Anyone with the full call can trigger it | those transfers and calls come from different accounts; `run` [asks for no signature](soroban/factory/src/lib.rs#L131) |
 | The address depends on every detail of the call | [test](soroban/factory/src/test/diversion.rs#L5) |
 | An excess goes to the refund address in the same transaction | [27 XLM received, 25 paid, 2 returned](https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189) |
 | So do a second and a late payment, once someone triggers it | second: [transfer](https://stellar.expert/explorer/testnet/tx/cde179f36c484b949006adbfef04426dd943af64902790da767332a039f27ded), [refund](https://stellar.expert/explorer/testnet/tx/eee1888bce49cd80ee6524fe2c8efa157cd0d4ef980909c53116901b81fdd8e0). Late: [transfer](https://stellar.expert/explorer/testnet/tx/b8a73f7c4159b10dba203c6a225dbf81db0c37c2f3b8ec0945c666df6a53681a), [refund](https://stellar.expert/explorer/testnet/tx/6093518acc8ae1dd8060814f88408ad84d854a49b8a0703fee57f1d0e1001494) |
@@ -113,6 +113,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 
 **Someone has to act**
 - Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.
+- **The merchant does not see every payment.** A payer with another refund address pays another address: the merchant finds it only with the payer's link or an announcement, which takes a signature. The page tells the payer to [send that link](docs/web.md#what-the-merchant-sees).
 - An incomplete payment does not run the call. It waits for the rest, for the refund address to take it back, or for the date.
 - If the call fails, the money waits for a later try, or for the date. A permanent address may have no date: then only its refund address can take the money back.
 - After about 7 days, public servers forget events: a watcher no longer finds a call by itself. The payment link [still works](docs/testnet.md#what-happens-to-an-archived-entry).
@@ -129,7 +130,7 @@ Read in their code on 2026-12-25.
 | [Hindsight](https://github.com/codeswithroh/hindsight): proves to a contract that a payment happened | works with classic payments | the contract has to be written for its proofs |
 | [Daimo Pay](https://github.com/daimo-eth/sdk): the same mechanism on EVM chains | pays from other chains and tokens | not on Stellar |
 
-An address that stands for a call is not a new idea. We found no Stellar repository that combines an arbitrary call, an unmodified target, a trigger open to anyone and a refund ([how we searched](docs/comparison.md#how-we-searched)). [Others, and the code of all](docs/comparison.md)
+An address that stands for a call is not a new idea. We found no Stellar repository that combines an arbitrary call, an unmodified target, a trigger open to anyone with the call, and a refund ([how we searched](docs/comparison.md#how-we-searched)). [Others, and the code of all](docs/comparison.md)
 
 ## Layout and credits
 

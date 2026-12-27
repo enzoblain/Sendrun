@@ -3,7 +3,7 @@ import { dateText, isEndless, money, type Unit } from "./text.ts";
 
 /** What can be done with the money of an address right now. */
 export interface Move {
-  /** `run` is open to anyone, `take` to the refund account alone. */
+  /** `run` is open to anyone with the full call, `take` to the refund account alone. */
   readonly kind: "run" | "take";
   /** For `take`, when it is not the token of the call. */
   readonly token?: string;
@@ -48,7 +48,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
       const rule =
         isEndless(call.until)
           ? "This address has no end date: only its refund address can take the money back."
-          : `If the call has not been made by ${dateText(call.until)}, anyone can trigger the refund.`;
+          : `If the call has not been made by ${dateText(call.until)}, anyone with this link can trigger the refund.`;
       if (balance === 0n) return { tone: "waiting", title: "Waiting for payment", text: rule, moves: [], toPay: call.amount };
       return {
         tone: "waiting",
@@ -72,7 +72,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
         : {
             tone: "done",
             title: "Call made, with money left over",
-            text: `${held} arrived on top of the payment. Anyone can trigger its return to the refund address. Do not pay this address again.`,
+            text: `${held} arrived on top of the payment. Anyone with this link can trigger its return to the refund address. Do not pay this address again.`,
             moves: refund(`Send back ${held}`),
           };
     case "expired": {
@@ -84,7 +84,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
         : {
             tone: "ready",
             title: "The date has passed: the money can go back",
-            text: `The address still holds ${held}. Anyone can trigger its return to the refund address. Do not pay this address.`,
+            text: `The address still holds ${held}. Anyone with this link can trigger its return to the refund address. Do not pay this address.`,
             moves: refund(`Refund ${held}`),
           };
     }

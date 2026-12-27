@@ -34,7 +34,7 @@ export function terms(draft: Draft | null, keepDraft: () => void): Terms {
     check: () => errorOf(typedAmount()),
   });
   const period = field("Last moment to pay", select("period", PERIODS, initial("period", "604800")), {
-    hint: "After it, the call can no longer be made and anyone can trigger the refund.",
+    hint: "After it, the call can no longer be made and anyone with the payment link can trigger the refund.",
   });
   const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const custom = field("Date and time", input("custom", { type: "datetime-local", value: initial("custom", "") }), {

@@ -27,7 +27,7 @@ const PATIENCE = 300_000;
 /**
  * Finds paid addresses and triggers them.
  *
- * It has no special right: anyone can trigger the same addresses, and it only
+ * It has no special right: anyone with the same calls can trigger them, and it only
  * spends its own fees. It keeps nothing on disk. Everything comes from the
  * chain: it starts from the money received, then looks for the call announced
  * for that address, so an announcement that nobody paid is never even read.
