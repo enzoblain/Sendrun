@@ -11,6 +11,8 @@ export interface SavedCall {
   readonly announced?: string;
   /** Address of the link it was made from, whose refunds went to someone else. */
   readonly replaces?: string;
+  /** Kept when it was paid from a link: nothing tells who else has that link. */
+  readonly received?: true;
 }
 
 const CALLS = "sendrun.calls";

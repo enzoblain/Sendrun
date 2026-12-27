@@ -8,7 +8,7 @@ import { saveCall, savedCall } from "../store.ts";
 import { AccountError, isKnownToken, money, type Unit } from "../text.ts";
 import { linkOf } from "./call.ts";
 import { isDanger } from "./check.ts";
-import { madeNotice, refundStep } from "./refund.ts";
+import { isPayersOwn, madeNotice, merchantMayLackIt, refundStep } from "./refund.ts";
 import { fails, isRepeat, type Panel, type View } from "./view.ts";
 
 /** Right where the money leaves: a familiar name would cost real money. */
@@ -46,7 +46,7 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
   const amount = money(toPay, token);
   const me = account();
   // Whoever pays can lose this tab: the call is kept before the money leaves.
-  const kept = savedCall(address) !== undefined || saveCall({ link: linkOf(call), address, title: title.textContent, savedAt: Date.now() });
+  const kept = savedCall(address) !== undefined || saveCall({ link: linkOf(call), address, title: title.textContent, savedAt: Date.now(), received: true });
   const before = reading.state!.balance;
   const payButton = actionButton(`Pay ${amount}`, async (say) => {
     await transactions.act(say, {
@@ -77,6 +77,8 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
     onDone();
   });
   payButton.dataset.key = "pay";
+  // The notice of an address made for the payer already says it.
+  const unsure = merchantMayLackIt(address) && !isPayersOwn(address);
   return h(
     "div",
     { class: "panel stack" },
@@ -84,7 +86,8 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
     h("p", {}, "Send exactly ", h("strong", {}, amount), " to this address, from any wallet that can send to a contract. No memo is needed."),
     h("p", { class: "address strong", id: "paid-address" }, address),
     h("div", { class: "actions" }, payButton, copyButton("Copy address", address), copyButton("Copy amount", formatAmount(toPay, token.decimals))),
-    h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call."),
+    h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call.", unsure && " Unless the merchant gave you this exact link, send it to them: they cannot see this payment without it."),
+    unsure && h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
     !kept && notice("warn", "This browser cannot keep the link", "Copy it before you pay, under \"Link and encoded call\": it is needed to trigger the call or the refund."),
   );
 }

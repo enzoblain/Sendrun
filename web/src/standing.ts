@@ -61,7 +61,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
       return {
         tone: "ready",
         title: "Paid: the call can be made",
-        text: `The address holds ${held}. Someone now has to trigger the call. Anyone can: you, the merchant or a stranger, for a small network fee.`,
+        text: `The address holds ${held}. Someone now has to trigger the call. Whoever has the full call can, from this link or an announcement, for a small network fee.`,
         moves: [{ kind: "run", label: "Trigger the call", outcome: "ran" }, ...(call.once ? [] : take)],
         ...(!call.once && { toPay: call.amount }),
       };

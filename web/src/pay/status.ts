@@ -11,7 +11,7 @@ import { savedCall } from "../store.ts";
 import { AccountError, dateText, money, shorten } from "../text.ts";
 import { contractLinks, linkOf } from "./call.ts";
 import type { Stray } from "./reading.ts";
-import { isPayersOwn, myRefund } from "./refund.ts";
+import { isPayersOwn, knownRefund, merchantMayLackIt, myRefund, sendLinkNotice } from "./refund.ts";
 import type { Pending } from "./transactions.ts";
 import { fails, type Panel, type View } from "./view.ts";
 
@@ -173,6 +173,11 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
   const elsewhere = !unpaid && state.status === "open" && !isPayersOwn(reading.address!);
   const blocked = pending !== undefined && !waiting && (now.moves.length > 0 || (strays.length > 0 && myRefund(call) !== undefined));
 
+  // Until then, the payment step gives the link. After a reload, it first asks for the refund address again.
+  const sent = done ? false : state.balance > 0n || pending?.kind === "pay" || (isPayersOwn(reading.address!) && knownRefund(call) === undefined);
+  const forMerchant = sent && merchantMayLackIt(reading.address!);
+  const needsAccount = me === undefined && now.moves.some(({ kind }) => kind === "run");
+
   const draw = (): void => {
     const heading = h("h2", {}, unpaid ? "Cannot be paid now" : reading.headline(now));
     const proof = done ? (history.findLast(({ kind }) => kind === "ran")?.hash ?? reading.ranHere) : reopened ? last : undefined;
@@ -194,13 +199,15 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
         !untouched && h("p", {}, reopened && `${now.title}. `, now.text),
       ),
       unpaid && h("p", {}, `The call fails when it is simulated. If it pays an invoice, that invoice may already have been paid${call.once ? " at another address" : ""}: this page cannot tell. Check the contract, or ask the person who sent the link.`),
-      elsewhere && h("p", { class: "hint" }, "This page only follows its own address. Someone else may already have paid the same call at another address, and the contract may accept a second payment. Check the contract to know."),
+      elsewhere && h("p", { class: "hint" }, "This page only follows its own address. If you are the merchant: a payer with another refund address pays another address, so ask them for their link to see the payment and trigger the call. If you are the payer: someone else may already have paid the same call at another address, and the contract may accept a second payment. Check the contract to know."),
       (unpaid || elsewhere) && contractLinks(call),
       (done || reopened) && traces(call, proof),
       waiting && transactions.pendingNotice(),
       moves.length > 0 && h("div", { class: "actions" }, ...moves.map((move, index) => moveButton(move, index === 0, messages.status, view))),
       blocked && h("p", { class: "hint", id: WAIT_ID }, waitReason(pending)),
+      needsAccount && !waiting && h("p", { class: "hint" }, "No wallet? The test account that this page can make does it too."),
       messages.status,
+      forMerchant && sendLinkNotice(call, reading.address!),
       ...(waiting ? [] : reading.strays.map((stray) => strayNotice(stray, call, (move) => moveButton(move, false, messages.stray, view)))),
       messages.stray,
       historyCut && h("p", { class: "hint" }, "The most recent transactions of this address could not be read here: the explorer has them.", lookFirst),
@@ -215,5 +222,5 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
   const standingShown = [now.title, now.text, now.moves, strays];
   const past = [last, history, historyCut, announced];
   const sending = [me, waiting, pending !== undefined, pending?.landed, blocked];
-  return { key: JSON.stringify([standingShown, past, sending, failing, unpaid, elsewhere]), draw };
+  return { key: JSON.stringify([standingShown, past, sending, failing, unpaid, elsewhere, forMerchant, needsAccount]), draw };
 }

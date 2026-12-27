@@ -1,7 +1,7 @@
 import { deriveAddress, type Call } from "sendrun";
 import { account } from "../account.ts";
 import { openAccount } from "../account-view.ts";
-import { busy, h } from "../dom.ts";
+import { busy, copyButton, h } from "../dom.ts";
 import { field, input } from "../field.ts";
 import { errorOf, readAddress } from "../form.ts";
 import { sendrun } from "../network.ts";
@@ -35,6 +35,27 @@ export function myRefund(call: Call): string | undefined {
 
 /** This address was made for one payer. Any other can be a merchant's, whose payers pay elsewhere. */
 export const isPayersOwn = (address: string): boolean => made === address || savedCall(address)?.replaces !== undefined;
+
+/** False when the link of this address was made here: whoever asked for the payment has it. */
+export function merchantMayLackIt(address: string): boolean {
+  if (isPayersOwn(address)) return true;
+  const saved = savedCall(address);
+  return saved === undefined || saved.received === true;
+}
+
+/**
+ * Money is at an address that the merchant may not follow. Its link is all
+ * they need to see it and to trigger the call.
+ */
+export function sendLinkNotice(call: Call, address: string): HTMLElement {
+  const own = isPayersOwn(address);
+  return notice(
+    "info",
+    own ? "Send this link to the merchant" : "Did you pay here? Send this link to the merchant",
+    `${own ? "The merchant follows another address, and" : "Unless they gave you this exact link, the merchant"} cannot see this payment without it. Whoever opens it can trigger the call, so sending it is enough: you need no wallet.`,
+    h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
+  );
+}
 
 /**
  * Asks once where refunds go. The answer is the payer's own: showing them
@@ -102,6 +123,8 @@ export function madeNotice(call: Call, address: string, announced: boolean): HTM
     "info",
     "This address was made for you",
     `Same call as the link you received, with refunds to ${shorten(call.refund)}. Pay only this address: if both are paid, only the contract can refuse the second payment.`,
-    !announced && mine?.announced === undefined && "After you pay, trigger the call here. For a watcher to find it, announce it first, under \"Link and encoded call\".",
+    h("p", {}, h("strong", {}, "Send its link to the merchant, now or once you have paid."), " They follow another address, and cannot see this payment without it. Whoever opens it can trigger the call, so you need no wallet."),
+    h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
+    !announced && mine?.announced === undefined && "For a watcher to find it, announce the call before you pay, under \"Link and encoded call\".",
   );
 }
