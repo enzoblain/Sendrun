@@ -77,14 +77,14 @@ export type SendrunErrorCode =
    * is for, which may be a theft. Do not sign it.
    */
   | "UNEXPECTED_AUTHORIZATION"
-  /**
-   * The RPC server did not answer, or not as expected. Try again, except after
-   * `submit`: the `run` landed, only its outcome could not be read.
-   */
+  /** The RPC server did not answer, or not as expected. Try again. */
   | "NETWORK"
   /** The transaction was refused or failed on the network. */
   | "TRANSACTION_FAILED"
-  /** No result in time, or no answer: look the hash up before sending anything again. */
+  /**
+   * No result in time, no answer, or a `run` that landed without its outcome:
+   * look the hash up before sending anything again.
+   */
   | "TRANSACTION_PENDING";
 
 /** The only error class the SDK throws on purpose. */

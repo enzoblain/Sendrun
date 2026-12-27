@@ -1,6 +1,6 @@
 import { rpc, type Transaction } from "@stellar/stellar-sdk";
 import { SendrunError } from "./errors.ts";
-import { ask, isRun, requireOutcome, type Access } from "./requests.ts";
+import { ask, isRun, readOutcome, type Access } from "./requests.ts";
 import type { Outcome } from "./types.ts";
 import { hex } from "./values.ts";
 
@@ -39,6 +39,9 @@ export async function submit({ server, network }: Access, transaction: Transacti
   if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
     throw new SendrunError("TRANSACTION_FAILED", "The transaction failed and moved nothing except its fee: build it again", { hash });
   }
-  const outcome = isRun(transaction, network.factory) && result.returnValue ? requireOutcome(result.returnValue) : undefined;
-  return { hash, ...(outcome && { outcome }) };
+  if (!isRun(transaction, network.factory)) return { hash };
+  const outcome = readOutcome(result.returnValue);
+  // Not a success, which would pass for a paid invoice, nor an invitation to send again.
+  if (!outcome) throw new SendrunError("TRANSACTION_PENDING", "The transaction landed, but the server does not say if the call ran or was refunded: read the state of the address, do not send another", { hash });
+  return { hash, outcome };
 }
