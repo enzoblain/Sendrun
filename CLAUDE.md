@@ -50,7 +50,7 @@ One component per folder, created by its own task; the folder name is the commit
 - `watcher/`: needs Node 22.18+. From that folder: `npm run setup` (builds the SDK, then installs; again after a change in `sdk/`), `npm start`, `npm run check` (types), `npm test` (offline). `npm run testnet` uses testnet and needs the built contracts. Guide: [`docs/watcher.md`](docs/watcher.md).
 - `web/`: needs Node 22.18+. From that folder: `npm run setup` (builds the SDK, then installs; again after a change in `sdk/`), `npm run dev`, `npm run check` (types), `npm test`, `npm run build`. `npm run e2e:install` once, then `npm run e2e` (browser tests, offline). `npm run e2e:record` plays them on testnet. Guide: [`docs/web.md`](docs/web.md).
 
-- Root: needs Node 22.18+. `npm run demo` plays the end-to-end demo on testnet ([`docs/demo.md`](docs/demo.md)); `npm run lifetimes` reads how long testnet keeps our contracts, `-- --extend` extends them ([`docs/testnet.md`](docs/testnet.md)). Both install `sdk/`, `watcher/` and `examples/` when these changed.
+- Root: needs Node 22.18+. `npm run demo` plays the end-to-end demo on testnet ([`docs/demo.md`](docs/demo.md)); `npm run demo:cctp` pays an invoice with USDC from Arc Testnet, needs `ARC_PRIVATE_KEY` and spends its test USDC; `npm run lifetimes` reads how long testnet keeps our contracts, `-- --extend` extends them ([`docs/testnet.md`](docs/testnet.md)). All install `sdk/`, `watcher/` and `examples/` when these changed.
 - `examples/`: from that folder, `npm run setup` (builds the SDK, then installs), `npm run check` (types), `npm test` (offline).
 
 ## Rules

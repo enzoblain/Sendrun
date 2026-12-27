@@ -98,19 +98,24 @@ export function inlet(net: Testnet, merchant: Keypair): Desk {
       const invoice = { token, amount, due: 0n, ref_hash: crypto.getRandomValues(new Uint8Array(32)) };
       const { value } = await soon(() => net.invoke(merchant, target, "create_invoice", invoice));
       const id = idOf(value);
-      const reading = { func: "invoice", args: { id: id.toString() } };
-      return {
-        label: `invoice ${id} of an Inlet vault`,
-        team: INLET,
-        target,
-        func: "pay",
-        args: { id, from: PAYER, amount },
-        reading,
-        async status() {
-          const { status } = (await net.read(target, reading.func, reading.args)) as { status: [string] };
-          return { paid: status[0] === "Paid", text: status[0] };
-        },
-      };
+      return inletInvoice(net, target, id, amount);
+    },
+  };
+}
+
+/** An invoice already written in a vault of Inlet. */
+export function inletInvoice(net: Pick<Testnet, "read">, target: string, id: bigint, amount: bigint): Bill {
+  const reading = { func: "invoice", args: { id: id.toString() } };
+  return {
+    label: `invoice ${id} of an Inlet vault`,
+    team: INLET,
+    target,
+    func: "pay",
+    args: { id, from: PAYER, amount },
+    reading,
+    async status() {
+      const { status } = (await net.read(target, reading.func, reading.args)) as { status: [string] };
+      return { paid: status[0] === "Paid", text: status[0] };
     },
   };
 }

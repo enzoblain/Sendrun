@@ -10,6 +10,7 @@
   },
   "scripts": {
     "demo": "node scripts/run.mjs demo",
+    "demo:cctp": "node scripts/run.mjs cctp",
     "lifetimes": "node scripts/run.mjs lifetimes"
   }
 }

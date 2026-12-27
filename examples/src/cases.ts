@@ -22,7 +22,7 @@ const children = new Set<ChildProcess>();
 export const stopChildren = (): void => children.forEach((child) => child.kill());
 
 /** A call that the SDK accepted, for a bill that is still to be paid. */
-interface Sale extends PreparedCall {
+export interface Sale extends PreparedCall {
   readonly bill: Bill;
   readonly amount: bigint;
   readonly token: KnownToken;
@@ -119,7 +119,7 @@ export async function prepareCases(log: Log, save?: (example: Example) => void):
 }
 
 /** What every case does, through the SDK and the watcher as anyone would. */
-class Kit {
+export class Kit {
   readonly #net: Testnet;
 
   constructor(net: Testnet) {
@@ -127,7 +127,7 @@ class Kit {
   }
 
   /** Writes a bill in the first contract that works, and gets its address. */
-  sell(story: Story, desks: readonly Desk[], order: { token: KnownToken; amount: string; refund: Keypair; wait: bigint; once?: boolean }): Promise<Sale> {
+  sell(story: Story, desks: readonly Desk[], order: { token: KnownToken; amount: string; refund: Pick<Keypair, "publicKey">; wait: bigint; once?: boolean }): Promise<Sale> {
     const { token, refund, once = true } = order;
     const amount = parseAmount(order.amount, token.decimals);
     const open = async (desk: Desk): Promise<Sale> => {
@@ -241,6 +241,6 @@ function exampleOf(title: string, sale: Sale, transactions: Record<string, Lande
   };
 }
 
-function check(condition: boolean, message: string): asserts condition {
+export function check(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }

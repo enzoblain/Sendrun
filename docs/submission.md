@@ -28,6 +28,8 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 >
 > The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone with the full call can then trigger it, such as the merchant once the payer sends back their own link: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
 >
+> The money can also come from another chain: on 27 December 2026, a script burned 1 test USDC on Arc Testnet, and it paid an invoice that our own merchant had opened in another team's contract on Stellar testnet, through Circle's CCTP. There were two such payments, between test networks; the web page does not do it.
+>
 > Try it without a wallet: https://enzoblain.github.io/Sendrun/
 > Or run it from a clean clone, with Node 22.18+ only: npm run demo
 
@@ -43,17 +45,19 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 > 1. An invoice of another team's contract, overpaid by a plain transfer: https://stellar.expert/explorer/testnet/tx/93d90be0df35dbcec052264b7a7659913eb949ee0bd6b3d2785503a01587b89d
 > 2. A stranger's account triggers the call; 25 XLM pay the invoice and 2 XLM come back: https://stellar.expert/explorer/testnet/tx/48059ef66edc54144488075fface14db60c892771b7feef15582912a7792f189
-> 3. The table of claims and proofs in the README: https://github.com/enzoblain/Sendrun#claims-and-proofs
+> 3. An invoice of the same contract, opened by our own merchant and paid from another chain: 1 USDC burned on Arc Testnet, https://explorer.testnet.arc.io/tx/0x6051c28c61dee7a71430193f96f8fdd308dff638a02b5d840ee1673cb9b32cf7, then the call on Stellar: https://stellar.expert/explorer/testnet/tx/288515b5724d533edc94df1f7fc826bf1269b2eeb7e24f198647bdfe602a1965
+> 4. The table of claims and proofs in the README: https://github.com/enzoblain/Sendrun#claims-and-proofs
 
 **Technology**
 
-> Rust and soroban-sdk 28 for the contracts (deployer API, contract authorizations), TypeScript for the SDK and the watcher (RPC simulation, events and ledger entries), a static Vite page for the web app, Varial (formerly Freighter) for wallets, XLM and Circle's test USDC. Stellar testnet.
+> Rust and soroban-sdk 28 for the contracts (deployer API, contract authorizations), TypeScript for the SDK and the watcher (RPC simulation, events and ledger entries), a static Vite page for the web app, Varial (formerly Freighter) for wallets, XLM and Circle's test USDC. Circle's CCTP and viem for the payment from Arc Testnet. Stellar testnet.
 
 **Links**
 
 > Repository: https://github.com/enzoblain/Sendrun
 > Live app: https://enzoblain.github.io/Sendrun/
 > Demo guide: https://github.com/enzoblain/Sendrun/blob/main/docs/demo.md
+> Payment from another chain: https://github.com/enzoblain/Sendrun/blob/main/docs/demo.md#pay-from-another-chain
 > Comparison with similar projects: https://github.com/enzoblain/Sendrun/blob/main/docs/comparison.md
 
 Only if there is a video, add this line with its link:
@@ -72,7 +76,7 @@ Only if there is a video, add this line with its link:
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. No real wallet was tried with this version: connecting, signing and sending with the wallet extension are untested, except for connecting with a simulated one. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. The merchant does not see a payment made with another refund address until the payer sends their link; an announcement, which takes a signature, only lets a watcher find it.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. No real wallet was tried with this version: connecting, signing and sending with the wallet extension are untested, except for connecting with a simulated one. Do not count on a withdrawal from an exchange. The payment from another chain was made twice, by a script, between test networks: it relies on Circle's signature and contracts and on someone to finish it on Stellar, and a refund can only go to a Stellar address. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. The merchant does not see a payment made with another refund address until the payer sends their link; an announcement, which takes a signature, only lets a watcher find it.
 
 ## Video script, two minutes
 
