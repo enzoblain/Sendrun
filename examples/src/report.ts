@@ -8,6 +8,7 @@ export type Log = (line: string) => void;
 /** A contract that cannot serve in the demo. Not used for a server that is down. */
 export class Unusable extends Error {}
 
+/** One fact told by a case. */
 export interface Line {
   readonly text: string;
   /** The transaction that proves it. */
@@ -41,6 +42,7 @@ export class Story {
   }
 }
 
+/** One story of the demo, played on testnet. */
 export interface Case {
   readonly title: string;
   play(story: Story): Promise<void>;

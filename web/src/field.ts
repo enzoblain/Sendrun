@@ -52,9 +52,11 @@ export function field(label: string, control: Control, options: { hint?: string;
   return { root: h("div", { class: "field" }, h("label", { for: id }, label), hint, control, error), control, label, fail };
 }
 
+/** A text field for `field`. Browsers neither complete nor correct it: it holds addresses and amounts. */
 export const input = (id: string, props: Record<string, string> = {}): HTMLInputElement =>
   h("input", { id, name: id, type: "text", autocomplete: "off", spellcheck: "false", ...props });
 
+/** A list for `field`, with `value` chosen. */
 export const select = (id: string, options: readonly (readonly [value: string, text: string])[], value: string): HTMLSelectElement => {
   const element = h("select", { id, name: id }, ...options.map(([key, text]) => h("option", { value: key }, text)));
   element.value = value;

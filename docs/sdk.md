@@ -118,7 +118,7 @@ Every problem and warning is `{ code, message }`: test the code, show the messag
 
 ## Follow and trigger
 
-Anyone can trigger a paid address.
+Anyone who has the full call, from its link or an announcement, can trigger a paid address.
 
 | Method | Gives |
 |---|---|

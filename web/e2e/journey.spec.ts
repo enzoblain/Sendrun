@@ -134,6 +134,8 @@ test("a payment left alone is refunded after the date", async ({ page }) => {
   await page.getByRole("button", { name: "Refund 5 XLM" }).click();
   await expect(page.getByRole("heading", { name: "The date has passed", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Money sent back" })).toBeVisible();
+  await expect(page.getByText("its money went back to the refund address")).toBeVisible();
+  await expect(page.getByText(/it was never paid/)).toHaveCount(0);
   await expect(page.locator("#paid-address")).toHaveCount(0);
   await printTransactions(page, "Refund");
   await world.finish(page);
@@ -184,7 +186,12 @@ test("a merchant's link is paid by another account, at an address that refunds i
   await checkPage(page);
   await submit(page);
   await page.getByRole("link", { name: "Open the payment page" }).click();
-  await expect(page.getByText("This link sends refunds to GBRP…OX2H. If this address is not yours, do not pay the address of this link: give your own refund address, and you will get another address to pay")).toBeVisible();
+  await expect(page.getByText("This link refunds GBRP…OX2H. If that is not you, do not pay its address: give your own refund address, and you get another address to pay")).toBeVisible();
+  // One block, whose title gives the result: the payment stays near on a phone.
+  const checks = page.getByRole("region", { name: "Check" }).locator(".notice");
+  await expect(checks).toHaveCount(1);
+  await expect(checks).toContainText("The call works, simulated just now. Before you pay:");
+  await expect(checks).toContainText("Nothing tells who is behind the contract CDVT…LY3V, who made the link, or whether it is your invoice: compare the contract and the amount with what you expect");
   // This page would wait for ever if the payer gets another address.
   await expect(page.getByText(/^This page only follows its own address/)).toBeVisible();
   await page.getByText("Show details of the call").click();
@@ -208,7 +215,7 @@ test("a merchant's link is paid by another account, at an address that refunds i
   await expect(page.getByText("This address was made for you")).toBeVisible();
   await expect(page.getByText(/^This page only follows its own address/)).toHaveCount(0);
   await expect(page.getByText(/Nothing tells who is behind the contract/).first()).toBeVisible();
-  await expect(page.getByText(/This link sends refunds to/)).toHaveCount(0);
+  await expect(page.getByText(/This link refunds/)).toHaveCount(0);
   await checkPage(page);
 
   await page.locator("summary").getByText("Link and encoded call").click();

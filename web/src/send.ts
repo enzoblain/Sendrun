@@ -13,6 +13,7 @@ export interface Sent {
 /** The hash of a transaction, as explorers write it. */
 export const hashOf = (transaction: Transaction): string => hex(transaction.hash());
 
+/** What to remember of a transaction to look it up later. */
 export const sentOf = (transaction: Transaction): Sent => ({
   hash: hashOf(transaction),
   expires: Number(transaction.timeBounds?.maxTime ?? 0) || Number.MAX_SAFE_INTEGER,

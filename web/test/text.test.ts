@@ -42,9 +42,11 @@ test("a raw error of the network never reaches a sentence", () => {
 
 test("a shorter warning still names the address it is about", () => {
   const G = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
-  assert.equal(sentence({ code: "REFUND_NOT_CONFIRMED", message: `If the call fails, the money goes to ${G}. Pay` }), "This link sends refunds to GBRP…OX2H. If this address is not yours, do not pay the address of this link: give your own refund address, and you will get another address to pay");
+  assert.equal(sentence({ code: "REFUND_NOT_CONFIRMED", message: `If the call fails, the money goes to ${G}. Pay` }), "This link refunds GBRP…OX2H. If that is not you, do not pay its address: give your own refund address, and you get another address to pay");
   // Without the address, the SDK's own words are better than a hole.
   assert.equal(sentence({ code: "UNKNOWN_TARGET", message: "Check it" }), "Check it");
+  // Both dangers of a permanent address stay in its short sentence.
+  assert.match(sentence({ code: "PERMANENT", message: "" }), /run again each time .* refund address can empty it at any time/);
 });
 
 test("only the real tokens are named: any other is shown by its contract", () => {

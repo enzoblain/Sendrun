@@ -18,6 +18,7 @@ const DAY = 24n * HOUR;
 
 /** Processes to stop if the demo ends before them. */
 const children = new Set<ChildProcess>();
+/** Stops the watchers that the demo started. */
 export const stopChildren = (): void => children.forEach((child) => child.kill());
 
 /** A call that the SDK accepted, for a bill that is still to be paid. */

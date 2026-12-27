@@ -58,6 +58,7 @@ export class Budget {
     return this.#now() - WINDOW;
   }
 
+  /** Fees of the window, in stroops. */
   get spent(): bigint {
     return sum(this.#recent());
   }

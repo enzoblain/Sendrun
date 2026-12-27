@@ -8,6 +8,8 @@ export interface Happening {
   readonly hash: string;
   /** ISO date of its ledger. */
   readonly at: string;
+  /** For `refunded`: it was another token than the one of the call, sent by mistake. */
+  readonly stray?: true;
 }
 
 /** What was read of the recent events of an address, oldest first. */
@@ -42,6 +44,7 @@ const MOST_PAGES = 5;
 export async function readHistory(call: Call, address: string): Promise<History> {
   const { latestLedger } = await server.getHealth();
   const to = addressTopic(address);
+  const token = addressTopic(call.token);
   const filters: rpc.Api.EventFilter[] = [
     { type: "contract", contractIds: [address], topics: [[symbolTopic("ran")], [symbolTopic("refunded"), "*", "*"]] },
     { type: "contract", contractIds: [call.token], topics: [[symbolTopic("transfer"), "*", to, "*"], [symbolTopic("transfer"), "*", to]] },
@@ -62,7 +65,8 @@ export async function readHistory(call: Call, address: string): Promise<History>
   }
   const happenings = events.map(({ topic, txHash, ledgerClosedAt }): Happening => {
     const text = readSymbol(topic[0]);
-    return { kind: text === "ran" || text === "refunded" ? text : "paid", hash: txHash, at: ledgerClosedAt };
+    const stray = text === "refunded" && topic[2]?.toXdr("base64") !== token;
+    return { kind: text === "ran" || text === "refunded" ? text : "paid", hash: txHash, at: ledgerClosedAt, ...(stray && { stray }) };
   });
   return { happenings, cut, failed };
 }

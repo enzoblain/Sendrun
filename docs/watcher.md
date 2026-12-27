@@ -2,7 +2,7 @@
 
 Finds paid Sendrun addresses and triggers them on testnet. Code: [`watcher/`](../watcher). Contracts: [api.md](api.md). SDK: [sdk.md](sdk.md).
 
-**Anyone can trigger a paid address**: this watcher is one way among others, without any special right. It cannot take or redirect the money, only pay the fee that makes the call or the refund. If it stops, anyone else can do the same with the full call. Nothing pays it back.
+**Anyone with the full call can trigger a paid address**: this watcher is one way among others, without any special right. It cannot take or redirect the money, only pay the fee that makes the call or the refund. If it stops, anyone else who has the call can do the same. Nothing pays it back.
 
 ## Run it
 

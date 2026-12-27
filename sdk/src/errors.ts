@@ -66,6 +66,7 @@ export interface Finding<Code extends string = string> {
 /** Errors of `run` and `take` raised by the factory or the relay. */
 export type RunErrorCode = "NOTHING_RECEIVED" | "NOT_ENOUGH" | "READY_TO_RUN" | "WRONG_SPEND";
 
+/** Every `code` of a `SendrunError`. */
 export type SendrunErrorCode =
   | RefusalCode
   | RunErrorCode

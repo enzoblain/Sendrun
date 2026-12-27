@@ -20,13 +20,13 @@ Texts to paste in the DoraHacks form, and the script of the video. Facts are the
 
 > An example: a small shop takes payments through an invoice contract. A client sends 25 XLM to that contract, from any wallet that can send to a contract address. The money arrives, but the invoice stays open: a contract does not learn of a transfer until someone calls it, and here only the shop's server may report it. If that server is down, the client has paid and the contract does not know.
 >
-> With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone can trigger the call; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
+> With Sendrun, the address itself means "pay invoice 42". Once the money is there, anyone with the full call (the payment link holds it, and so does an announcement) can trigger it; otherwise the money can be refunded. It works with calls that anyone can make and that give nothing to the payer, such as paying an invoice. The target contract is not modified.
 >
 > Why not a "Pay" button? It is enough for a client connected to the shop's app. Sendrun is for the one who can only send money, from a wallet that accepts contract addresses.
 >
 > Muxed addresses label a payment. A Sendrun address makes the call, once someone triggers it.
 >
-> The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone can then trigger the call: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
+> The merchant picks a contract, a function and an amount, and shares a payment link. The payer says where a refund should go, gets their own address for that call, and sends the money like to any contract address. Anyone with the full call can then trigger it, such as the merchant once the payer sends back their own link: a small contract is deployed at the address, pays the target, and returns any excess. A late or second payment to the same address goes back to the refund address once someone triggers it.
 >
 > Try it without a wallet: https://enzoblain.github.io/Sendrun/
 > Or run it from a clean clone, with Node 22.18+ only: npm run demo
@@ -72,7 +72,7 @@ Only if there is a video, add this line with its link:
 
 **Limits**
 
-> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. No real wallet was tried with this version: connecting, signing and sending with the wallet extension are untested, except for connecting with a simulated one. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment.
+> Not audited, testnet only. Nothing is automatic: someone has to trigger the call, and no watcher is hosted today. The wallet must be able to send to a contract address; a classic payment cannot. No real wallet was tried with this version: connecting, signing and sending with the wallet extension are untested, except for connecting with a simulated one. Do not count on a withdrawal from an exchange. Contracts that credit their payer, or need another signature, are excluded. A simulation cannot see what a hostile contract will do later. If the payment link is lost, the money is stuck. Refunds go to the address written in the call. An incomplete payment does not run it. Two payers with two refund addresses pay two addresses for one invoice: only the target contract can refuse the second payment. The merchant does not see a payment made with another refund address until the payer sends their link; an announcement, which takes a signature, only lets a watcher find it.
 
 ## Video script, two minutes
 
@@ -84,7 +84,7 @@ Record the browser at 1280 x 720, with a new private window so that no personal 
 | 0:15 | click **Try it with a test account**; wait for "Accepted" | "I choose a call: pay this invoice, five XLM. The page simulates it with a payment, and accepts it. The address is a hash of the whole call." |
 | 0:30 | click **Open the payment page**; point at the amount, the contract and the refund address | "The payer sees what will be called, how much, and until when. The refund already comes to this account. With a merchant's link, the page asks for the payer's address first." |
 | 0:45 | click **Pay 5 XLM** | "This is a plain transfer. There is no contract at this address yet." |
-| 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
+| 0:55 | click **Trigger the call**; open "Call made" in the explorer | "Now anyone who has this link can trigger the call. A small contract is deployed at the address and pays the invoice. It can only do that, or refund." |
 | 1:10 | terminal: `npm run demo`, scroll to an overpaid invoice | "It works with contracts that know nothing about us. These were deployed by two other teams, and our own merchant opened the invoices. Here, 27 XLM are sent for an invoice of 25: a stranger triggers it, and two come back." |
 | 1:30 | back to the form: **Deposit into a vault (gets refused)**, **Create the address** | "Some contracts would lose the money. When the simulation shows it, no address is given." |
 | 1:45 | the "Limits" section of the README | "It runs on testnet and is not audited. Someone has to trigger each call. Everything is in the README, with a proof for each claim." |

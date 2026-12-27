@@ -195,8 +195,8 @@ export class Sendrun {
   }
 
   /**
-   * The transaction that makes the call or refunds. Anyone can sign and send
-   * it. Build it again if it fails: a resubmitted one would fail the same way.
+   * The transaction that makes the call or refunds. Anyone who has the call
+   * can sign and send it. Build it again if it fails: a resubmitted one would fail the same way.
    *
    * @returns also what it would do if it landed now
    * @throws SendrunError `NOTHING_RECEIVED`, `NOT_ENOUGH`, `WRONG_SPEND`,
