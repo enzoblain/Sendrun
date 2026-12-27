@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { nativeToScVal, rpc, type Transaction } from "@stellar/stellar-sdk";
-import { PAYER, Sendrun, TESTNET, type Step } from "../../src/index.ts";
+import { ALL, NO_END, PAYER, Sendrun, TESTNET, type Step } from "../../src/index.ts";
 import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
 import { accepted, AMOUNT, Answering, calledFunction, imitation, invoice, rejected, shop, simple, till, USDC, verdictOf, withStep, XLM } from "./requests.ts";
 import { now } from "../world.ts";
@@ -15,6 +15,15 @@ describe("what cannot be checked is not called dangerous", () => {
       const server = new Answering("balance", () => nativeToScVal(holds, { type: "i128" }));
       const prepared = await new Sendrun(TESTNET, { now: () => now, server }).prepareCall(invoice("xlm"));
       assert.deepEqual([prepared.verdict, prepared.problems.map(({ code }) => code)], [verdict, verdict === "accepted" ? [] : ["NOT_ENOUGH_TEST_FUNDS"]]);
+    }
+  });
+  test("with an amount left open, the account must also hold the largest payment tried", async () => {
+    const most = AMOUNT * 2n + 1n + 1_000_000_000n;
+    const open = invoice("open", { once: false, until: NO_END, args: { from: PAYER, token: XLM, id: 7n, amount: ALL } });
+    for (const [holds, verdict] of [[most, "accepted"], [most - 1n, "unchecked"]] as const) {
+      const server = new Answering("balance", () => nativeToScVal(holds, { type: "i128" }));
+      const { verdict: given } = await new Sendrun(TESTNET, { now: () => now, server }).prepareCall(open);
+      assert.equal(given, verdict);
     }
   });
   test("a token that is not a classic asset", () => rejected(invoice("token", { token: till }), "unchecked", "TOKEN_NOT_CHECKABLE"));

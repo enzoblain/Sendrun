@@ -59,7 +59,11 @@ describe("the account used for simulations has rights that an address does not h
 describe("incompatible targets are refused", () => {
   test("the signature of someone else is needed", () => rejected(simple("pay_approved"), "refused", "OTHER_SIGNATURE"));
 
-  test("the target takes less than announced", () => rejected(simple("pay_half"), "refused", "WRONG_AMOUNT"));
+  test("the target takes less than announced", async () => {
+    await rejected(simple("pay_half"), "refused", "WRONG_AMOUNT");
+    const { problems } = await sendrun.prepareCall(simple("pay_half"));
+    assert.match(problems[0]!.message, /spends 12\.5 XLM, not the 25 XLM announced/);
+  });
   test("the target gives a part back, in XLM and in USDC", async () => {
     await rejected(simple("pay_cashback"), "refused", "WRONG_AMOUNT");
     await rejected(simple("pay_cashback", { token: USDC }), "refused", "WRONG_AMOUNT");
