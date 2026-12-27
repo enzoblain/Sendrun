@@ -160,7 +160,7 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
   if (!state || !token) return undefined;
   const { pending } = transactions;
   const me = account()?.address;
-  const now = standing(call, state, token, me, view.callFails);
+  const now = standing(call, state, token, me, view.callFails, reading.wentBack);
   const last = reading.lastRun();
   const waiting = pending?.kind === "move";
   const announced = view.announced || savedCall(reading.address!)?.announced !== undefined;

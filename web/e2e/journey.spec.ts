@@ -134,6 +134,8 @@ test("a payment left alone is refunded after the date", async ({ page }) => {
   await page.getByRole("button", { name: "Refund 5 XLM" }).click();
   await expect(page.getByRole("heading", { name: "The date has passed", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Money sent back" })).toBeVisible();
+  await expect(page.getByText("its money went back to the refund address")).toBeVisible();
+  await expect(page.getByText(/it was never paid/)).toHaveCount(0);
   await expect(page.locator("#paid-address")).toHaveCount(0);
   await printTransactions(page, "Refund");
   await world.finish(page);

@@ -27,11 +27,21 @@ test("a balance that the factory cannot give is not a state to pay from", () => 
   for (const status of ["open", "ready", "done", "expired"] as const) assert.equal(isPossible(call, state(status, -1n)), false, status);
 });
 
-test("anyone can trigger the call or the refund, whatever their account", () => {
+test("whoever has the link can trigger the call or the refund, whatever their account", () => {
   assert.deepEqual(moves(standing(call, state("ready", 50_000_000n), XLM)), [["run", "ran"]]);
   assert.deepEqual(moves(standing(call, state("expired", 1n), XLM)), [["run", "refunded"]]);
   assert.deepEqual(moves(standing(call, state("done", 1n), XLM)), [["run", "refunded"]]);
   for (const status of ["open", "done", "expired"] as const) assert.deepEqual(moves(standing(call, state(status, 0n), XLM)), []);
+  // Without the full call, nobody can: the address does not give it back.
+  assert.match(standing(call, state("ready", 50_000_000n), XLM).text, /Whoever has the full call can/);
+});
+
+test("the page only doubts a refund that it does not know of", () => {
+  const past = state("expired", 0n);
+  assert.match(standing(call, past, XLM).text, /it was never paid, or its money went back/);
+  const { text } = standing(call, past, XLM, undefined, false, true);
+  assert.match(text, /nothing: its money went back to the refund address/);
+  assert.doesNotMatch(text, /never paid/);
 });
 
 test("only the refund account can take a partial payment back before the date", () => {

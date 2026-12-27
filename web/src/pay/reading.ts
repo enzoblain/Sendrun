@@ -53,6 +53,8 @@ export class Reading {
   unexplained: boolean;
   /** Money left a permanent address, for a reason the history may not give. */
   emptied = false;
+  /** This page saw a one-time address lose its money without its call: only a refund does that. */
+  #refunded = false;
 
   /** @param onFalse told once an answer cannot be true, with what and why */
   constructor(call: Call, onFalse: (what: string, reason: string) => void) {
@@ -92,6 +94,12 @@ export class Reading {
     const last = this.history.findLast(({ kind }) => kind !== "refunded");
     if (last?.kind === "ran") return last.hash;
     return this.history.some(({ hash }) => hash === this.ranHere) ? undefined : this.ranHere;
+  }
+
+  /** True once the money of a one-time call is known to have gone back, and none came since. */
+  get wentBack(): boolean {
+    if (!this.call.once || this.state?.status === "done" || this.state?.balance !== 0n) return false;
+    return this.#refunded || this.history.some(({ kind, stray }) => kind === "refunded" && !stray);
   }
 
   /** What the visitor came for. The sample contract takes any token: only real money pays an invoice. */
@@ -154,7 +162,8 @@ export class Reading {
     const before = this.state;
     this.state = state;
     if (!before || (before.balance === state.balance && before.status === state.status)) return false;
-    if (!this.call.once) {
+    if (this.call.once) this.#refunded ||= before.balance > 0n && state.balance === 0n && state.status !== "done";
+    else {
       this.emptied = state.balance < before.balance && !acting;
       this.unexplained = this.emptied;
     }
