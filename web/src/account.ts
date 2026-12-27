@@ -83,10 +83,25 @@ export async function refreshWallet(): Promise<void> {
   if (current?.kind === "wallet" && address) use({ kind: "wallet", address, ...network });
 }
 
-/** Makes a throwaway account and asks the public faucet for test XLM. */
+/** The key kept in this browser, by this tab or another one. Undefined if it cannot be used. */
+function storedKeys(): Keypair | undefined {
+  try {
+    return Keypair.fromSecret(readTestKey()!);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Makes a throwaway account and asks the public faucet for test XLM. Uses the
+ * one of another tab instead if there is one by now: writing over its key would
+ * lose what it holds.
+ */
 export async function createTestAccount(): Promise<{ readonly kept: boolean }> {
+  if (storedKeys()) return { kept: useTestAccount() };
   const keys = Keypair.random();
   await fund(keys.publicKey());
+  if (storedKeys()) return { kept: useTestAccount() };
   // Kept only once it exists, and before anything can be sent to it.
   const kept = saveTestKey(keys.secret());
   testKeys = keys;
@@ -96,13 +111,8 @@ export async function createTestAccount(): Promise<{ readonly kept: boolean }> {
 
 /** Uses the test account already made in this browser. */
 export function useTestAccount(): boolean {
-  const secret = readTestKey();
-  if (!testKeys && !secret) return false;
-  try {
-    testKeys ??= Keypair.fromSecret(secret!);
-  } catch {
-    return false;
-  }
+  testKeys = storedKeys() ?? testKeys;
+  if (!testKeys) return false;
   use({ kind: "test", address: testKeys.publicKey() });
   return true;
 }
@@ -110,10 +120,11 @@ export function useTestAccount(): boolean {
 /** Stops using the account. A test account stays in this browser. */
 export const disconnect = (): void => use(undefined);
 
-/** Deletes the key of the test account: nobody can use the account any more. */
+/** Deletes the key of the test account: nobody can use the account any more. The one of another tab stays. */
 export function deleteTestAccount(): void {
+  const stored = storedKeys();
+  if (!stored || !testKeys || stored.secret() === testKeys.secret()) saveTestKey(null);
   testKeys = undefined;
-  saveTestKey(null);
   use(undefined);
 }
 

@@ -1,8 +1,9 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
-import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
+import { Keypair, nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
 import { expect, test } from "@playwright/test";
 import { NO_END } from "sendrun";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
+import { OWNER } from "./signing.ts";
 import { createTestAccount, setDate, toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
@@ -279,6 +280,30 @@ test("a link is kept under the invoice that was checked, not the one typed durin
   await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Invoice 42001, 5 XLM" })).toBeVisible();
   await expect(page.getByText("Invoice 42002")).toHaveCount(0);
+});
+
+test("a test account made in another tab is used, and its key is never lost", async ({ page }) => {
+  const world = new World("trial");
+  await world.attach(page);
+  await page.goto("./");
+  const key = () => page.evaluate(() => localStorage.getItem("sendrun.test-key"));
+  // The other tab makes its account while the faucet answers this one.
+  await page.route("https://friendbot.stellar.org/**", async (route) => {
+    await page.evaluate((secret) => localStorage.setItem("sendrun.test-key", secret), OWNER.secret());
+    await route.fallback();
+  });
+  await createTestAccount(page);
+  expect(await key()).toBe(OWNER.secret());
+  const mine = page.getByRole("button", { name: `Test account ${OWNER.publicKey().slice(0, 4)}` });
+  await expect(mine).toBeVisible();
+
+  // It deleted that one and made another: this tab only deletes its own.
+  const other = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(20)).secret();
+  await page.evaluate((secret) => localStorage.setItem("sendrun.test-key", secret), other);
+  await mine.click();
+  await page.getByRole("button", { name: "Delete test account…" }).click();
+  await page.getByRole("button", { name: "Delete test account", exact: true }).click();
+  expect(await key()).toBe(other);
 });
 
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
