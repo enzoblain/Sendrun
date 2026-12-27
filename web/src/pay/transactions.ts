@@ -6,7 +6,7 @@ import { actionButton, fill, h, outside } from "../dom.ts";
 import { notice, showError, slowSteps, WALLET } from "../notice.ts";
 import { buildFrom, lookUp, send, sentOf, type Sent } from "../send.ts";
 import { readSent, saveSent } from "../store.ts";
-import { ResultUnknown } from "../text.ts";
+import { AccountError, ResultUnknown } from "../text.ts";
 import type { Reading } from "./reading.ts";
 
 /** What a button starts. Only one runs at a time on the page. */
@@ -98,6 +98,12 @@ export class Transactions {
       say(me.kind === "wallet" ? WALLET : "Signing…");
       const signed = await sign(transaction, me.address);
       const sent = sentOf(signed);
+      // The same once signed, which can take minutes: that payment must be neither forgotten nor made twice.
+      const rival = kind === "pay" ? readSent(address) : undefined;
+      if (rival) {
+        this.pending = { sent: rival, kind, message, reached };
+        throw new AccountError("Another payment was sent from this browser", "Nothing was sent from here. Wait for the result of that one.");
+      }
       say("Sending…");
       // Remembered before it leaves: this page can be closed at any moment.
       if (kind === "pay") saveSent(address, sent);

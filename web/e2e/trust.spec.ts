@@ -152,6 +152,24 @@ test("a tab opened earlier does not pay what another tab has sent", async ({ pag
   expect(sent).toBe(0);
 });
 
+test("a payment sent by another tab while this one signs is not sent twice", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  let sent = 0;
+  world.intercept = async (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    if (method === "getTransaction") return undefined;
+    if (func === "transfer") await rememberPayment(page, address, world);
+    return func === "state" ? simulated(state(address, 0n, 0)) : answer;
+  };
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await expect(page.getByText("The result is unknown")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction" })).toHaveAttribute("href", new RegExp(`${"ab".repeat(32)}$`));
+  await expect(page.getByRole("button", { name: "Pay 5 XLM" })).toHaveCount(0);
+  expect(sent).toBe(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toContain("ab".repeat(32));
+});
+
 test("one click sends one transaction, and its button stays busy", async ({ page }) => {
   const world = await toPayment(page);
   await page.getByRole("button", { name: "Pay 5 XLM" }).click();
