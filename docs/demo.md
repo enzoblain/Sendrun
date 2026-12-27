@@ -102,14 +102,22 @@ It reads the five addresses, triggers those that hold a payment, then stops with
 
 ## Pay from another chain
 
-Played once, on 2026-12-27, with 1 USDC, from Arc Testnet to Stellar testnet. It is a script: the web page does not do it, and no wallet was used.
+Played twice, on 2026-12-27, with 1 USDC each time, from Arc Testnet to Stellar testnet. It is a script: the web page does not do it, and no wallet was used. Our own merchant opened the vaults and the invoices.
+
+**In one go:**
 
 - Paid contract: invoice 1 of an Inlet vault, [`CAUMEPHRCBQVRXKFUEEUY3MV6BGNGSH4PJP27M7L2MPIOZK5FU2MTQW6`](https://stellar.expert/explorer/testnet/contract/CAUMEPHRCBQVRXKFUEEUY3MV6BGNGSH4PJP27M7L2MPIOZK5FU2MTQW6). It answered "Paid" after the call
 - Address: [`CA5MRY6WLM2YPNBLOXKP2435PPNJHAEDEDDFK77JIEVAL6NOHTYX2MZU`](https://stellar.expert/explorer/testnet/contract/CA5MRY6WLM2YPNBLOXKP2435PPNJHAEDEDDFK77JIEVAL6NOHTYX2MZU)
 - On Arc: [approval of 1 USDC](https://explorer.testnet.arc.io/tx/0xe1e81afb67d989f733b0c6e4f85c8b8887372fbfd8fa1262160c1c1c8f69be9d), [burn](https://explorer.testnet.arc.io/tx/0x6051c28c61dee7a71430193f96f8fdd308dff638a02b5d840ee1673cb9b32cf7)
 - On Stellar: [1 USDC brought to the address, where nothing was deployed yet](https://stellar.expert/explorer/testnet/tx/c71ef6ff40ac6bb4abb819f58d722c0af896ee3873e7740038d1b424bd85955e), [call](https://stellar.expert/explorer/testnet/tx/288515b5724d533edc94df1f7fc826bf1269b2eeb7e24f198647bdfe602a1965), from two other accounts
 
-It took 53 s, of which about 6 s for Circle's signature: one measure, not a promise. Circle took no fee. `--resume` was then played on the finished payment, and paid nothing again; a run really stopped halfway was only tested offline.
+It took 53 s, of which about 6 s for Circle's signature: one measure, not a promise. Circle took no fee. `--resume` was then played on the finished payment, and paid nothing again.
+
+**Stopped halfway:** the process was killed right after the burn, then `--resume` finished the payment in 20 s, without the key and without burning again.
+
+- Paid contract: invoice 1 of another Inlet vault, [`CCDYAZVTVFOPW2Z2OBTMIN6ZELPKJTYLRBKLLICQGUTO32USJR3EE4CA`](https://stellar.expert/explorer/testnet/contract/CCDYAZVTVFOPW2Z2OBTMIN6ZELPKJTYLRBKLLICQGUTO32USJR3EE4CA). It answers "Paid"
+- Address: [`CBE36622REBWTSO5TTR6ZNRWPJDTCUL2QE7W27AEFK2SLN2GMJM6HMAL`](https://stellar.expert/explorer/testnet/contract/CBE36622REBWTSO5TTR6ZNRWPJDTCUL2QE7W27AEFK2SLN2GMJM6HMAL)
+- [Burn on Arc](https://explorer.testnet.arc.io/tx/0x88cee6d8d2e0959a64efecf25e0db5d5213bfb90e7502ab72d74ff12353b6c6f), [1 USDC brought to the address](https://stellar.expert/explorer/testnet/tx/d95354f267cd371828295981f686d8926648e54ff85d06b11cc4e19866696cef), [call](https://stellar.expert/explorer/testnet/tx/ab97cd1d3043eab652e253430b270e6c4bd3c641f804d611223409db4d5d040c)
 
 ```bash
 npm run demo:cctp                                  # 1 USDC
