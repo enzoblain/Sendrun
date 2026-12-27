@@ -34,7 +34,8 @@ export async function checkFee(ask: Get = get): Promise<void> {
 }
 
 /**
- * Waits until Circle signs a burn.
+ * Waits until Circle signs a burn. It took about 6 s on 2026-12-27, the only
+ * measure: the limit is far above on purpose.
  *
  * @throws after `limit` milliseconds. The burn stays valid: a final one has no expiry
  */

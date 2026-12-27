@@ -41,6 +41,8 @@ npm run demo
 
 It pays contracts of two other teams, overpaid, twice, late and in USDC. The merchant is ours. [Details](docs/demo.md)
 
+**From another chain.** On 2026-12-27, a script burned 1 test USDC on Arc Testnet, and it paid an Inlet invoice on Stellar testnet through Circle's CCTP. One payment, between test networks; the web page does not do it. [How, and its limits](docs/demo.md#pay-from-another-chain)
+
 ## The problem
 
 In the sixteen entries of this hackathon we read that credit a plain transfer, [only keys chosen in advance](docs/comparison.md#who-may-credit-a-plain-transfer) can do it. Since [protocol 30](https://github.com/stellar/stellar-protocol/blob/1ae39233055a0fb94bb737650a39ede8d77d924c/core/cap-0084.md), a transfer can carry a number, but the contract cannot read it. Unless it was [written for payment proofs](docs/comparison.md#hindsight), it has to trust whoever reports the payment. The payer only sends money, without connecting to the team's app.
@@ -89,6 +91,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 | The money of a one-time address cannot be diverted: another call, another amount or a direct withdrawal fails | tests: [call](soroban/factory/src/test/diversion.rs#L38), [amount](soroban/factory/src/test/paying.rs#L155), [withdrawal](soroban/factory/src/test/diversion.rs#L57) |
 | Nobody administers the contracts | [factory](soroban/factory/src/lib.rs) and [relay](soroban/relay/src/lib.rs): no administrator, no upgrade |
 | It works with USDC | Circle's test USDC: [transfer](https://stellar.expert/explorer/testnet/tx/bdf06d41be4d19060744b5a45dcb75f165a76b6cb73fe8f3b917090f107a5fae), [call by the watcher](https://stellar.expert/explorer/testnet/tx/98292e100739ac2624e70ef3f38c3018064ebe6cd46bf76f43f235f223e77b43) |
+| USDC from another chain can pay an invoice | one payment, on 2026-12-27, by a script, between test networks: [1 USDC burned on Arc Testnet](https://explorer.testnet.arc.io/tx/0x6051c28c61dee7a71430193f96f8fdd308dff638a02b5d840ee1673cb9b32cf7), [the same amount brought to the address by Circle's forwarder](https://stellar.expert/explorer/testnet/tx/c71ef6ff40ac6bb4abb819f58d722c0af896ee3873e7740038d1b424bd85955e), [call](https://stellar.expert/explorer/testnet/tx/288515b5724d533edc94df1f7fc826bf1269b2eeb7e24f198647bdfe602a1965) in another team's unmodified contract |
 | Targets seen to fail or lose the money are refused | [tests](sdk/test/client/refused.ts#L59) |
 | The web app computes the address itself | [test with a lying server](web/e2e/trust.spec.ts#L13); from the live page: [transfer](https://stellar.expert/explorer/testnet/tx/231deb0baebc622078eb04255ecdf42764969867765f66f2f85669e89fb41e6b), [call](https://stellar.expert/explorer/testnet/tx/c798e3730644476442d06267f50f967c4e682f517f81bd766cd3e4d977a1b7e1) |
 
@@ -105,8 +108,9 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 
 **It may not fit**
 - The wallet must be able to send to a contract address (`C…`). Read in code or documentation on 2026-12-26, not tried:
-  - **Can, as written:** the code of Varial (formerly Freighter) 5.55.0 makes it [a token transfer](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/views/Send/index.tsx#L92-L96), [XLM included](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/components/send/SendAmount/hooks/useSimulateTxData.tsx#L520-L522). Blockradar sends [tokens such as USDC, not XLM](https://docs.blockradar.co/en/use-cases/withdraw-stablecoins#stellar-recipient-addresses). Circle's `CctpForwarder` [delivers USDC](https://developers.circle.com/cctp/references/stellar#use-cctpforwarder-for-stellar-recipients) from another chain to one.
+  - **Can, as written:** the code of Varial (formerly Freighter) 5.55.0 makes it [a token transfer](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/views/Send/index.tsx#L92-L96), [XLM included](https://github.com/stellar/freighter/blob/bad38ffc05714e10d5ea2298c2cec180337e25f2/extension/src/popup/components/send/SendAmount/hooks/useSimulateTxData.tsx#L520-L522). Blockradar sends [tokens such as USDC, not XLM](https://docs.blockradar.co/en/use-cases/withdraw-stablecoins#stellar-recipient-addresses).
   - **Cannot, or not listed:** a [classic payment](https://github.com/stellar/stellar-xdr/blob/579a90b2654e3811e8b672e128a5e094c7325b27/Stellar-transaction.x#L92-L97). Kraken lists [only `G` and `M` addresses](https://support.kraken.com/articles/360001474826-supported-address-formats-for-cryptocurrency-withdrawal) for XLM: do not count on a withdrawal from an exchange.
+- From another chain, only [our script](docs/demo.md#pay-from-another-chain) was tried, once, from Arc Testnet. It relies on Circle's signature and contracts, and on someone to finish it on Stellar. A refund goes to a Stellar address, never back to the first chain.
 - The wallet shows an address nobody can read: the payer relies on the payment page.
 - The target's function must be open to anyone.
 - **No real wallet was tried with this version**: connecting, signing and sending with the Varial extension are untested, except for [connecting with a simulated one](docs/web.md#tests).
