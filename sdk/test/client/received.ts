@@ -135,6 +135,13 @@ describe("a server that stops answering does not hide what was already certain",
     assert.deepEqual([verdict, problems], ["refused", ["NETWORK", "UNUSED_AUTHORIZATION"]]);
   });
 
+  test("a failure met twice is told once", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    // Only the balance of the paying account is read: the call, then the refund, get no answer.
+    const fading = new Sendrun(TESTNET, { now: () => now, server: new Fading(call, 1) });
+    assert.deepEqual(codes(await fading.prepareCall(invoice("xlm"))).slice(0, 2), ["unchecked", ["NETWORK"]]);
+  });
+
   test("what was learnt about a call being prepared", async () => {
     const request = invoice("imitation", { token: imitation, refund: till });
     const { call } = await accepted(request);

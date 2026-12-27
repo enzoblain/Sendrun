@@ -22,7 +22,8 @@ export async function guard<R extends Review>(work: (found: Found) => Promise<R>
     const { code, message } = error;
     // The token or the factory itself fails.
     const reason = code === "TARGET_FAILED" ? "CALL_FAILS" : (code as RefusalCode | "NETWORK");
-    return conclude([...found.problems, { code: reason, message }], found.warnings);
+    const known = found.problems.some(({ code }) => code === reason);
+    return conclude(known ? found.problems : [...found.problems, { code: reason, message }], found.warnings);
   }
 }
 
