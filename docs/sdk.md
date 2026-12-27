@@ -82,6 +82,8 @@ It accepts a link, an encoded call or a `Call`. It simulates the call again, req
 | `refused` | paying would fail, lose money or do something else | "Do not pay", and the reasons |
 | `unchecked` | the SDK cannot tell | "Could not be checked", and the reasons; not a danger, not a guarantee |
 
+One certain danger is enough for `refused`: what was found before the server stopped answering is kept, next to `NETWORK`.
+
 Every problem and warning is `{ code, message }`: test the code, show the message.
 
 | Refused | When |
@@ -134,7 +136,7 @@ These throw a `SendrunError` with a `code`:
 
 | Code | Thrown by |
 |---|---|
-| `NETWORK` | all of them: the RPC server did not answer as expected, or the account that sends does not exist. From `submit`, only when a `run` landed but its outcome cannot be read: do not send it again |
+| `NETWORK` | all of them: the RPC server did not answer as expected, or the account that sends does not exist. `submit` never throws it |
 | `NOTHING_RECEIVED` `NOT_ENOUGH` `WRONG_SPEND` | `buildRun`; `NOTHING_RECEIVED` also by `buildTake` |
 | `READY_TO_RUN` | `buildTake`: the call can be made, so its money cannot be taken back |
 | `NO_STEP` `BAD_AMOUNT` `OPEN_AMOUNT` `BAD_VALUE` `TOO_LARGE` `TOO_FAR` | `readState` and `buildAnnounce`, when the factory refuses the call |
@@ -145,7 +147,7 @@ These throw a `SendrunError` with a `code`:
 | `NO_CONTRACT` | `readInterface` |
 | `UNEXPECTED_AUTHORIZATION` | the `build…` methods, see below |
 | `TRANSACTION_FAILED` | `submit`, with the `hash`: the transaction was refused, or failed and moved nothing except its fee. Build it again. This only holds for the first `submit` of a signed transaction, see below |
-| `TRANSACTION_PENDING` | `submit`, with the `hash`: no result was found in time, or the server did not answer. The transaction may have landed, or still can: look its hash up before sending anything |
+| `TRANSACTION_PENDING` | `submit`, with the `hash`: no result was found in time, the server did not answer, or a `run` landed but the server does not give its outcome. The transaction may have landed, or still can: look its hash up before sending anything |
 | `MALFORMED` `TOO_LARGE` | `callFromLink`, `decodeCall` and `callFromScVal` |
 
 After `TRANSACTION_PENDING`, do not submit the same signed transaction again before looking its hash up: if it has landed, the network refuses it, and that second `submit` can throw `TRANSACTION_FAILED` although the first one succeeded.

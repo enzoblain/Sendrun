@@ -1,9 +1,10 @@
 /** What a payer must be protected from: servers and browsers that lie, lose or forget. */
-import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
+import { Keypair, nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk";
 import { expect, test } from "@playwright/test";
 import { NO_END } from "sendrun";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
-import { toPayment } from "./steps.ts";
+import { OWNER } from "./signing.ts";
+import { createTestAccount, setDate, toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
 test.skip(RECORDING, "these tests replay or invent answers");
@@ -151,6 +152,45 @@ test("a tab opened earlier does not pay what another tab has sent", async ({ pag
   expect(sent).toBe(0);
 });
 
+test("a payment sent by another tab while this one signs is not sent twice", async ({ page }) => {
+  const world = await toPayment(page);
+  const address = (await page.locator("#paid-address").textContent())!;
+  let sent = 0;
+  world.intercept = async (method, answer, func) => {
+    if (method === "sendTransaction") sent++;
+    if (method === "getTransaction") return undefined;
+    if (func === "transfer") await rememberPayment(page, address, world);
+    return func === "state" ? simulated(state(address, 0n, 0)) : answer;
+  };
+  await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+  await expect(page.getByText("Another payment was sent from this browser")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View the transaction" })).toHaveAttribute("href", new RegExp(`${"ab".repeat(32)}$`));
+  await expect(page.getByRole("button", { name: "Pay 5 XLM" })).toHaveCount(0);
+  expect(sent).toBe(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toContain("ab".repeat(32));
+});
+
+for (const { title, paid } of [
+  { title: "was made by another tab", paid: true },
+  { title: "can no longer be known to be needed", paid: false },
+]) {
+  test(`a payment that ${title} while this one signs is not sent`, async ({ page }) => {
+    const world = await toPayment(page);
+    const address = (await page.locator("#paid-address").textContent())!;
+    let [signing, sent] = [false, 0];
+    world.intercept = (method, answer, func) => {
+      if (method === "sendTransaction") sent++;
+      // The last answer before the signature.
+      if (func === "transfer") signing = true;
+      if (func !== "state" || !signing) return answer;
+      return paid ? simulated(state(address, 50_000_000n, 1)) : undefined;
+    };
+    await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+    await expect(page.getByText(paid ? "Already done" : "The testnet server did not answer as expected")).toBeVisible({ timeout: 20_000 });
+    expect(sent).toBe(0);
+  });
+}
+
 test("one click sends one transaction, and its button stays busy", async ({ page }) => {
   const world = await toPayment(page);
   await page.getByRole("button", { name: "Pay 5 XLM" }).click();
@@ -261,6 +301,49 @@ for (const lost of [false, true]) {
     expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
   });
 }
+
+test("a link is kept under the invoice that was checked, not the one typed during the check", async ({ page }) => {
+  const world = new World("invoice-xlm");
+  await world.attach(page);
+  await page.goto("./");
+  await createTestAccount(page);
+  await page.getByLabel("Invoice number").fill("42001");
+  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
+  let answer = (): void => undefined;
+  const typed = new Promise<void>((resolve) => (answer = resolve));
+  world.intercept = async (_method, honest) => (await typed, honest);
+  await page.getByRole("button", { name: "Create the address" }).click();
+  await expect(page.getByRole("button", { name: "Checking the contract…" })).toBeVisible();
+  await page.getByLabel("Invoice number").fill("42002");
+  answer();
+  await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Invoice 42001, 5 XLM" })).toBeVisible();
+  await expect(page.getByText("Invoice 42002")).toHaveCount(0);
+});
+
+test("a test account made in another tab is used, and its key is never lost", async ({ page }) => {
+  const world = new World("trial");
+  await world.attach(page);
+  await page.goto("./");
+  const key = () => page.evaluate(() => localStorage.getItem("sendrun.test-key"));
+  // The other tab makes its account while the faucet answers this one.
+  await page.route("https://friendbot.stellar.org/**", async (route) => {
+    await page.evaluate((secret) => localStorage.setItem("sendrun.test-key", secret), OWNER.secret());
+    await route.fallback();
+  });
+  await createTestAccount(page);
+  expect(await key()).toBe(OWNER.secret());
+  const mine = page.getByRole("button", { name: `Test account ${OWNER.publicKey().slice(0, 4)}` });
+  await expect(mine).toBeVisible();
+
+  // It deleted that one and made another: this tab only deletes its own.
+  const other = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(20)).secret();
+  await page.evaluate((secret) => localStorage.setItem("sendrun.test-key", secret), other);
+  await mine.click();
+  await page.getByRole("button", { name: "Delete test account…" }).click();
+  await page.getByRole("button", { name: "Delete test account", exact: true }).click();
+  expect(await key()).toBe(other);
+});
 
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
   await page.addInitScript(keepNothing);

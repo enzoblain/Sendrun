@@ -89,7 +89,7 @@ export async function finish(story: Story, world: World, from: { input: Hex; has
   story.tell(`the burn holds the whole call, which gives the address ${address}`);
   const attested = await waitForAttestation(from.hash, burn, { log, ...(ask && { ask }) });
   story.tell("Circle signed the burn, without a fee");
-  await mint(story, net, from.courier, attested, address, toStellar(units));
+  const before = await mint(story, net, from.courier, attested, address, toStellar(units));
 
   const step = call.steps[0]!;
   const id = step.args[0]?.kind === "is" ? step.args[0].value : undefined;
@@ -104,15 +104,26 @@ export async function finish(story: Story, world: World, from: { input: Hex; has
     token: USDC,
   };
   const kit = new Kit(net);
+  const late = sale.state.status === "expired";
+  if (late) story.tell(`the date of the call has passed: it can no longer be made, and the money goes to the refund address, ${call.refund}`);
   if (sale.state.status === "done") story.tell("the address was already triggered");
-  else await kit.trigger(story, from.stranger, sale, "ran");
-  await kit.expect(story, sale, true);
+  // Empty just after the money came, it is the server that is late.
+  else if (late && before && sale.state.balance === 0n) story.tell("the money had already gone back");
+  else await kit.trigger(story, from.stranger, sale, late ? "refunded" : "ran");
+  await kit.expect(story, sale, !late);
 }
 
-/** Has the forwarder mint the money and pay the address. Anyone can do it, once. */
-async function mint(story: Story, net: Testnet, courier: Keypair, attested: Attested, address: string, amount: bigint): Promise<void> {
+/**
+ * Has the forwarder mint the money and pay the address. Anyone can do it, once.
+ *
+ * @returns true if it had been done before
+ */
+async function mint(story: Story, net: Testnet, courier: Keypair, attested: Attested, address: string, amount: bigint): Promise<boolean> {
   const used = async () => (await net.read(TRANSMITTER, "is_nonce_used", { nonce: attested.nonce })) === true;
-  if (await used()) return story.tell("the money had already reached Stellar");
+  if (await used()) {
+    story.tell("the money had already reached Stellar");
+    return true;
+  }
   const { message, attestation } = attested;
   try {
     const landed = await net.invoke(courier, FORWARDER, "mint_and_forward", { message, attestation });
@@ -124,6 +135,7 @@ async function mint(story: Story, net: Testnet, courier: Keypair, attested: Atte
     if (!(error instanceof Unusable) || !(await used())) throw error;
     story.tell("someone else brought the money to Stellar meanwhile");
   }
+  return false;
 }
 
 /** @throws if Circle's contracts on Stellar are not the ones that were read */

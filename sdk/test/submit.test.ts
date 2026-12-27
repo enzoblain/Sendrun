@@ -49,6 +49,15 @@ test("a transaction that landed gives its hash, and what a run did", async (t) =
   assert.deepEqual(await answering(t, ["PENDING"], result).sendrun.submit(other.transaction), { hash: other.hash });
 });
 
+test("a run that landed without a readable outcome is neither a success nor to be sent again", async (t) => {
+  const { transaction, hash } = calling("run");
+  for (const returnValue of [undefined, xdr.ScVal.scvVoid(), xdr.ScVal.scvU32(9)]) {
+    const { asked, sendrun } = answering(t, ["PENDING"], { status: "SUCCESS", ...(returnValue && { returnValue }) });
+    await assert.rejects(sendrun.submit(transaction), { code: "TRANSACTION_PENDING", hash });
+    assert.deepEqual(asked, ["send", hash]);
+  }
+});
+
 test("a failure and a missing result are told apart: only one can be sent again", async (t) => {
   const { transaction, hash } = calling("run");
   await assert.rejects(answering(t, ["PENDING"], { status: "FAILED" }).sendrun.submit(transaction), { code: "TRANSACTION_FAILED", hash });

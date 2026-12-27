@@ -37,7 +37,7 @@ The call is in the link after `#`, which browsers do not send to the server. The
 
 The server gives these events oldest first. The page follows them up to the latest ledger, 5,100 events at most, and lists the last 100. If an address had more, or if the server stops answering on the way, the most recent ones are missing. The page then says so and lists none. At a permanent address it cannot tell whether the call was made: it asks to look at the explorer, and paying takes the same click on "Prepare another payment" as after a call. The same goes for a permanent address when the server gives no event at all because the first request fails. After such a failure, the page asks again each time it reads the state; it does not when there are too many events. At a one-time address, a first request that fails only leaves the list out until the state changes: the state alone tells that the call was made.
 
-A permanent address paid and used between two readings has the same balance as before. So the page reads its events once more just before it asks for a signature. If a call or a payment appeared, or if they can no longer be read, nothing is sent and paying again takes that click.
+A permanent address paid and used between two readings has the same balance as before. So the page reads its events once more just before it asks for a signature. If a call or a payment appeared, or if they can no longer be read, nothing is sent and paying again takes that click. Part of a payment, which anyone can send, does not remove it.
 
 **One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
 
@@ -59,7 +59,7 @@ A wallet on another network is detected, and the page explains how to switch. If
 - The address shown and paid is computed in the browser from the link. If the server gives another one, the page hides the payment and says not to pay.
 - It does the same for a balance that cannot be true, such as a negative one: the amount asked never exceeds the one in the link. A network fee above 5 XLM is not signed.
 - Only the contracts of the real XLM and USDC are shown by name. Any other token is "an unknown token" with its contract ID, next to every amount, and with a warning in the payment step. The name it gives itself is quoted once, cleaned and cut to 12 characters. If it declares an absurd number of decimals, amounts are in raw units.
-- XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page. If the refund address is a contract, it has to do it itself.
+- XLM or USDC held by an address that expects another token is shown, and the refund address can take it back from the page, with the link of the call: after the date, the page says to keep it. If the refund address is a contract, it has to do it itself.
 - An accepted call says nothing about who made the link, and the warning about the unknown contract (`UNKNOWN_TARGET`) is always shown, even for the sample contract, which is named as such. Once the call is made, the checks are folded.
 
 ## Limits

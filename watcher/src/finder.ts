@@ -1,6 +1,6 @@
 import { encodeCall, type Call } from "sendrun";
 import { LOOKUP_LEDGERS, MAX_HOLDINGS, MAX_LOOKUP, type Chain, type Received } from "./chain.ts";
-import { adopt, byDue, byWorth, HOUR, later, newEntry } from "./entry.ts";
+import { adopt, byDue, byWorth, hold, HOUR, later, newEntry } from "./entry.ts";
 import type { Journal } from "./journal.ts";
 import type { Log } from "./log.ts";
 import type { Policy, Shared } from "./policy.ts";
@@ -164,7 +164,7 @@ export class Finder {
         const known = this.#queue.get(payment);
         if (known) known.ledger = Math.max(known.ledger, payment.ledger);
         if (known?.waiting) Object.assign(known, { due: this.#now(), waiting: false });
-        return !known && !this.#foreign.has(payment.address);
+        return known ? known.enough !== undefined : !this.#foreign.has(payment.address);
       });
       const holdings = fresh.length > 0 ? await this.#chain.holdings(fresh) : [];
       // Removed only now: an error leaves them for the next round.
@@ -172,6 +172,8 @@ export class Finder {
       const entries: Paid[] = [];
       fresh.forEach((payment, index) => {
         const { balance, foreign, call } = holdings[index]!;
+        const known = this.#queue.get(payment);
+        if (known) return this.#wake(known, balance);
         if (foreign) return this.#remember(payment.address);
         if (balance === 0n) return;
         const entry = newEntry(payment, balance, this.#policy, this.#now());
@@ -191,6 +193,12 @@ export class Finder {
         else this.#journal.say("set aside to make room", `${address}: read again within hours, anyone can trigger it meanwhile`);
       }
     }
+  }
+
+  /** Looks again at an address whose fee was too high, only once it holds enough: one stroop must not cost a simulation. */
+  #wake(entry: Paid, balance: bigint): void {
+    hold(entry, balance, this.#policy);
+    if (entry.enough !== undefined && entry.worth >= entry.enough) entry.due = Math.min(entry.due, this.#now());
   }
 
   #remember(address: string): void {

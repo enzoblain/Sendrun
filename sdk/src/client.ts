@@ -2,7 +2,7 @@ import { rpc, scValToNative, StrKey, type Transaction } from "@stellar/stellar-s
 import { computeAddress, deriveAddress, OPEN_AMOUNT } from "./address.ts";
 import { amountProblem, randomSalt, unixTime, type Call } from "./call.ts";
 import { callFromLink, callToScVal, decodeCall, encodeCall } from "./encoding.ts";
-import { SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
+import { SendrunError } from "./errors.ts";
 import { ALL, type ContractInterface } from "./interface.ts";
 import type { Network } from "./network.ts";
 import { confirmedState, interfaceOrWarning, readBalance, readInterface, readState, readToken } from "./reads.ts";
@@ -22,7 +22,7 @@ import type {
   VerifyOptions,
 } from "./types.ts";
 import { addressValue, amountValue } from "./values.ts";
-import { addNew, conclude, guard, refused } from "./verdict.ts";
+import { conclude, guard, refused } from "./verdict.ts";
 
 /** Builds, checks and follows Sendrun calls on one network. */
 export class Sendrun {
@@ -47,7 +47,7 @@ export class Sendrun {
    * `verdict`.
    */
   async prepareCall(request: CallRequest): Promise<Preparation> {
-    return guard(async () => {
+    return guard(async ({ problems, warnings }) => {
       const once = request.once ?? true;
       const draft: Call = {
         token: request.token,
@@ -67,8 +67,9 @@ export class Sendrun {
       const target = await readInterface(this.#access, request.target);
       const step = { to: request.target, func: request.func, args: target.toArgs(request.func, request.args) };
       const study = await studyCall(this.#access, { ...draft, steps: [{ ...step, auth: [] }] });
-      const warnings = [...typeWarnings(target, step.func, step.args), ...study.warnings, ...(await termWarnings(this.#access, draft))];
-      const problems: Finding<RefusalCode | UncheckedCode>[] = [...study.problems];
+      warnings.push(...typeWarnings(target, step.func, step.args), ...study.warnings);
+      problems.push(...study.problems);
+      await termWarnings(this.#access, draft, warnings);
       if (problems.length === 0 && !study.auth) {
         problems.push({
           code: "INEXPRESSIBLE",
@@ -83,9 +84,8 @@ export class Sendrun {
       const state = await confirmedState(this.#access, call, this.#now);
       const used = stateProblem(call, state);
       if (used) return refused(used, warnings);
-      const rehearsal = await rehearse(this.#access, call, state, study.payer!);
-      addNew(warnings, rehearsal.warnings);
-      if (rehearsal.problems.length > 0) return conclude(rehearsal.problems, warnings);
+      problems.push(...(await rehearse(this.#access, call, state, study.payer!, warnings)));
+      if (problems.length > 0) return conclude(problems, warnings);
       return { verdict: "accepted", problems: [], warnings, call, address: state.address, encoded: encodeCall(call), state };
     });
   }
@@ -103,7 +103,7 @@ export class Sendrun {
    */
   async verifyCall(source: Call | string | URL, options: VerifyOptions = {}): Promise<Verification> {
     const known: { call?: Call; address?: string; state?: CallState; interface?: ContractInterface } = {};
-    const review = await guard(async () => {
+    const review = await guard(async ({ problems, warnings }) => {
       const call = readSource(source);
       known.call = call;
       const invalid = checkTerms(call, this.#now());
@@ -114,8 +114,6 @@ export class Sendrun {
         return refused({ code: "ADDRESS_MISMATCH", message: `This call belongs to ${address}, not to ${options.address}` });
       }
 
-      const problems: Finding<RefusalCode | UncheckedCode>[] = [];
-      const warnings: Finding<WarningCode>[] = [];
       if (options.refund === undefined) {
         warnings.push({ code: "REFUND_NOT_CONFIRMED", message: `If the call fails, the money goes to ${call.refund}. Pay only if this address is yours` });
       } else if (options.refund !== call.refund) {
@@ -141,16 +139,14 @@ export class Sendrun {
         if (to === call.steps[0]!.to) known.interface = target;
         warnings.push(...typeWarnings(target, func, args));
       }
-      warnings.push(...(await termWarnings(this.#access, call)));
+      await termWarnings(this.#access, call, warnings);
       // A call already made may well fail now: nothing to learn from it.
       if (state.status === "open" || state.status === "ready") {
         const study = await studyCall(this.#access, call);
         problems.push(...study.problems, ...study.authProblems);
         warnings.push(...study.warnings);
         if (problems.length === 0 && study.payer) {
-          const rehearsal = await rehearse(this.#access, call, state, study.payer);
-          problems.push(...rehearsal.problems);
-          addNew(warnings, rehearsal.warnings);
+          problems.push(...(await rehearse(this.#access, call, state, study.payer, warnings)));
         }
       }
       return conclude(problems, warnings);
@@ -271,7 +267,7 @@ export class Sendrun {
    * @throws SendrunError `TRANSACTION_FAILED` if it was refused, or failed and
    * only paid its fee. `TRANSACTION_PENDING` if it may have landed, or still
    * can: look its hash up before sending anything, even the same transaction,
-   * whose refusal would then prove nothing. `NETWORK` if a `run` landed but its
+   * whose refusal would then prove nothing. The same if a `run` landed but its
    * outcome cannot be read
    */
   async submit(transaction: Transaction): Promise<{ readonly hash: string; readonly outcome?: Outcome }> {

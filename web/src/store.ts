@@ -5,7 +5,7 @@ export interface SavedCall {
   readonly link: string;
   readonly address: string;
   readonly title: string;
-  /** Milliseconds. */
+  /** Milliseconds, 0 when what was kept is damaged. */
   readonly savedAt: number;
   /** Transaction that published the call, once done from here. */
   readonly announced?: string;
@@ -48,13 +48,32 @@ function readJson(key: string): unknown {
   }
 }
 
-const isSaved = (item: unknown): item is SavedCall =>
-  typeof item === "object" && item !== null && ["link", "address", "title"].every((key) => typeof (item as Record<string, unknown>)[key] === "string");
+/** The last moment that a `Date` can hold. */
+const LAST_DATE = 8.64e15;
+const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+/**
+ * A saved call without what cannot be used in it. Only one without a link, an
+ * address or a title is given up: the link may be the only way to the money.
+ */
+function readSaved(item: unknown): SavedCall | undefined {
+  const { link, address, title, savedAt, announced, replaces, received } = (item ?? {}) as Record<string, unknown>;
+  if (typeof link !== "string" || typeof address !== "string" || typeof title !== "string") return undefined;
+  return {
+    link,
+    address,
+    title,
+    savedAt: typeof savedAt === "number" && savedAt > 0 && savedAt <= LAST_DATE ? savedAt : 0,
+    ...(isHash(announced) && { announced }),
+    ...(typeof replaces === "string" && { replaces }),
+    ...(received === true && { received }),
+  };
+}
 
 /** Newest first. */
 export const savedCalls = (): SavedCall[] => {
   const list = readJson(CALLS);
-  return Array.isArray(list) ? list.filter(isSaved) : [];
+  return Array.isArray(list) ? list.map(readSaved).filter((call) => call !== undefined) : [];
 };
 
 /** What this browser keeps of an address, if it knows it. */
@@ -65,10 +84,13 @@ export function saveCall(call: SavedCall): boolean {
   return write(CALLS, JSON.stringify([call, ...savedCalls().filter(({ address }) => address !== call.address)]));
 }
 
-/** A payment sent from here whose result is not known, even after a reload. */
+/**
+ * A payment sent from here whose result is not known, even after a reload. One
+ * that cannot be looked up is forgotten: it would block this address for ever.
+ */
 export function readSent(address: string): Sent | undefined {
   const { hash, expires } = (readJson(SENT + address) ?? {}) as Partial<Sent>;
-  return typeof hash === "string" && typeof expires === "number" ? { hash, expires } : undefined;
+  return isHash(hash) && Number.isSafeInteger(expires) ? { hash, expires: expires! } : undefined;
 }
 /**
  * Remembers a payment on its way, or forgets it with `null`.
@@ -83,7 +105,8 @@ export type Draft = Record<string, string>;
 /** The form as it was left on an earlier visit, or `null`. */
 export const readDraft = (): Draft | null => {
   const draft = readJson(DRAFT);
-  return typeof draft === "object" && draft !== null && !Array.isArray(draft) ? (draft as Draft) : null;
+  if (typeof draft !== "object" || draft === null || Array.isArray(draft)) return null;
+  return Object.fromEntries(Object.entries(draft).filter((field): field is [string, string] => typeof field[1] === "string"));
 };
 /**
  * Keeps the form, or forgets it with `null`.

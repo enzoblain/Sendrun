@@ -3,7 +3,7 @@ import { formatAmount } from "./amounts.ts";
 import { callKey, generalize, type PlainCall } from "./authorization.ts";
 import { allArgs, type Call, type Step } from "./call.ts";
 import { callToScVal } from "./encoding.ts";
-import { CONTRACT_ERRORS, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
+import { CONTRACT_ERRORS, SendrunError, type Finding, type RefusalCode, type UncheckedCode, type WarningCode } from "./errors.ts";
 import { called, readFailure } from "./failure.ts";
 import { inspect, inspectRehearsal, type Inspection } from "./inspect.ts";
 import { fillArgs } from "./interface.ts";
@@ -14,7 +14,7 @@ import type { CallState } from "./types.ts";
 import { addressValue, amountValue, mentions } from "./values.ts";
 import { addNew } from "./verdict.ts";
 
-/** What playing the whole call shows. */
+/** What playing the whole call once shows. */
 interface Rehearsal {
   readonly problems: readonly Finding<RefusalCode | UncheckedCode>[];
   readonly warnings: readonly Finding<WarningCode>[];
@@ -68,11 +68,20 @@ export async function studyCall(access: Access, call: Call): Promise<{
   const problems = new Map<string, Finding<RefusalCode | UncheckedCode>>();
   const authProblems = new Map<string, Finding<RefusalCode>>();
   const warnings = new Map<string, Finding<WarningCode>>();
+  const found = () => ({ problems: [...problems.values()], authProblems: [...authProblems.values()], warnings: [...warnings.values()] });
   const trials: { auth: Inspection["auth"]; received: bigint }[] = [];
   for (const received of amounts) {
     const plain = { to: step.to, func: step.func, args: fillArgs(step.args, payer, received) };
     const declared = step.auth.map((sub) => ({ to: sub.to, func: sub.func, args: fillArgs(sub.args, payer, received) }));
-    const simulation = await simulate(access, payer, plain);
+    let simulation: rpc.Api.SimulateTransactionResponse;
+    try {
+      simulation = await simulate(access, payer, plain);
+    } catch (error) {
+      if (!(error instanceof SendrunError) || error.code !== "NETWORK") throw error;
+      // What an earlier amount showed stays true.
+      problems.set(error.code, { code: error.code, message: error.message });
+      return { payer, ...found() };
+    }
     if (rpc.Api.isSimulationError(simulation)) {
       const failure = readFailure(simulation);
       if (payer === issuer && failure.contract === call.token && failure.code === INVALID_ON_ISSUER) {
@@ -97,7 +106,7 @@ export async function studyCall(access: Access, call: Call): Promise<{
     trials.push({ auth: result.auth, received });
   }
   const auth = generalize(trials, payer);
-  return { ...(auth && { auth }), payer, problems: [...problems.values()], authProblems: [...authProblems.values()], warnings: [...warnings.values()] };
+  return { ...(auth && { auth }), payer, ...found() };
 }
 
 /**
@@ -107,17 +116,19 @@ export async function studyCall(access: Access, call: Call): Promise<{
  *
  * With an amount left open, a larger payment is played too: the target may
  * ask for more above a limit.
+ *
+ * @param warnings receives those that are not there yet
+ * @returns the problems
  */
-export async function rehearse(access: Access, call: Call, state: CallState, funder: string): Promise<Rehearsal> {
+export async function rehearse(access: Access, call: Call, state: CallState, funder: string, warnings: Finding<WarningCode>[]): Promise<Rehearsal["problems"]> {
   // What is missing from a one-time address: more would be refunded.
   const amounts = call.once ? [call.amount - state.balance] : amountsToTry(call);
-  const warnings: Finding<WarningCode>[] = [];
   for (const amount of amounts) {
     const played = await play(access, call, state.address, funder, amount);
     addNew(warnings, played.warnings);
-    if (played.problems.length > 0) return { problems: played.problems, warnings };
+    if (played.problems.length > 0) return played.problems;
   }
-  return { problems: [], warnings };
+  return [];
 }
 
 /** One simulation of `rehearse`, in which `relay` is paid `amount`. */

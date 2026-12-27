@@ -6,7 +6,7 @@ import { actionButton, fill, h, outside } from "../dom.ts";
 import { notice, showError, slowSteps, WALLET } from "../notice.ts";
 import { buildFrom, lookUp, send, sentOf, type Sent } from "../send.ts";
 import { readSent, saveSent } from "../store.ts";
-import { ResultUnknown } from "../text.ts";
+import { AccountError, ResultUnknown } from "../text.ts";
 import type { Reading } from "./reading.ts";
 
 /** What a button starts. Only one runs at a time on the page. */
@@ -21,6 +21,8 @@ interface Action {
   readonly runs?: true;
   /** Makes the transaction to sign. */
   readonly build: (me: string) => Promise<{ readonly transaction: Transaction }>;
+  /** Asked again once signed, which can take minutes: throws if it must not be sent any more, or if that cannot be read. */
+  readonly recheck?: () => Promise<void>;
   /** True once the address shows the result, whoever got it there. */
   readonly reached: () => boolean;
 }
@@ -29,6 +31,8 @@ interface Action {
 export interface Pending {
   /** The network made it: only the state is late. */
   readonly landed?: true;
+  /** Another tab sent it while this one was signing. */
+  readonly rival?: true;
   readonly message: HTMLElement;
   readonly sent: Sent;
   readonly kind: Action["kind"];
@@ -44,6 +48,8 @@ interface Page {
   /** Draws again even what did not change. */
   redraw(): void;
 }
+
+const RIVAL = "Another payment was sent from this browser";
 
 /** The transactions sent from the page, one at a time. */
 export class Transactions {
@@ -74,7 +80,7 @@ export class Transactions {
    * Builds, signs and sends one transaction. The buttons stay as they are until
    * its result is known, and nothing else can start meanwhile.
    */
-  async act(tell: (text: string) => void, { kind, reason, message, done, runs, build, reached }: Action): Promise<void> {
+  async act(tell: (text: string) => void, { kind, reason, message, done, runs, build, recheck, reached }: Action): Promise<void> {
     if (this.acting || this.pending) return;
     const me = account();
     if (!me) {
@@ -98,6 +104,13 @@ export class Transactions {
       say(me.kind === "wallet" ? WALLET : "Signing…");
       const signed = await sign(transaction, me.address);
       const sent = sentOf(signed);
+      await recheck?.();
+      // Read last, with nothing to wait for before this one is saved: that payment must be neither forgotten nor made twice.
+      const rival = kind === "pay" ? readSent(address) : undefined;
+      if (rival) {
+        this.pending = { sent: rival, kind, message, reached, rival: true };
+        throw new AccountError(RIVAL, "Nothing was sent from this tab.");
+      }
       say("Sending…");
       // Remembered before it leaves: this page can be closed at any moment.
       if (kind === "pay") saveSent(address, sent);
@@ -123,7 +136,7 @@ export class Transactions {
       stop();
       await this.#settle(reached, 1);
       // Whoever comes first wins: losing that race is not a failure.
-      if (this.#reading.state && (this.pending ? this.isOver(this.pending) : reached())) {
+      if (this.#reading.state && this.isOver(this.pending ?? { kind, reached })) {
         this.forget();
         fill(message, notice("info", "Already done", kind === "pay" ? "The address has received the full amount. Nothing more to pay." : "The result is shown above. Nothing more to do."));
       } else if (!this.pending) showError(message, error);
@@ -147,7 +160,7 @@ export class Transactions {
    * once, whoever sent it. A permanent one may hold the money of someone else:
    * there, only the transaction itself tells that a payment was made.
    */
-  isOver({ kind, landed, reached }: Pending): boolean {
+  isOver({ kind, landed, reached }: Pick<Pending, "kind" | "landed" | "reached">): boolean {
     return (kind !== "pay" || this.#reading.call.once || landed === true) && reached();
   }
 
@@ -190,7 +203,7 @@ export class Transactions {
 
   /** Says what is known of the transaction without a result. */
   pendingNotice(): HTMLElement {
-    const { sent, kind, landed } = this.pending!;
+    const { sent, kind, landed, rival } = this.pending!;
     const what = kind === "pay" ? "payment" : "transaction";
     if (landed) {
       return notice("info", `Your ${what} landed`, "The server does not show it at the address yet. This page keeps reading: do not send it again.", h("p", {}, outside(transactionUrl(sent.hash), "View the transaction")));
@@ -206,8 +219,8 @@ export class Transactions {
     button.dataset.key = "look";
     return notice(
       "warn",
-      "The result is unknown",
-      `The ${what} may have been sent, but the server gave no answer. This page keeps looking for it on the network${kind === "pay" ? ", and does not offer to pay again until it knows" : ""}.`,
+      rival ? RIVAL : "The result is unknown",
+      `${rival ? "Nothing was sent from this tab. " : ""}The ${rival ? "other " : ""}${what} may have been sent, but the server gave no answer. This page keeps looking for it on the network${kind === "pay" ? ", and does not offer to pay again until it knows" : ""}.`,
       h("p", {}, outside(transactionUrl(sent.hash), "View the transaction")),
       h("div", { class: "actions" }, button),
     );

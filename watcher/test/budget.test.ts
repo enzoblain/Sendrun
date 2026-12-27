@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NO_END } from "sendrun";
 import { Budget } from "../src/budget.ts";
-import { contractId, DAY, HOUR, runFor, UNIT, watch, work, World } from "./world.ts";
+import { contractId, DAY, HOUR, keep, MINUTE, runFor, UNIT, watch, work, World } from "./world.ts";
 
 const XLM_LIKE = contractId();
 
@@ -21,6 +21,48 @@ describe("fees", () => {
     const costly = world.paid({ amount: 1_000n * UNIT });
     await work(world, HOUR);
     assert.deepEqual(world.runsOf(costly), [], "over the limit of one transaction");
+  });
+
+  it("looks again at once at an address paid enough for its fee, and not for one stroop", async () => {
+    const world = new World();
+    world.feeOf = () => 1_500_000n;
+    const args = [{ kind: "all" }] as const;
+    const steps = [{ to: world.shop, func: "deposit", args, auth: [] }];
+    const open = world.paid({ once: false, until: NO_END, amount: UNIT, steps });
+    const fixed = world.paid({ once: false, until: NO_END, amount: UNIT });
+    const { watcher } = watch(world);
+    // Long enough for the next try to be an hour away.
+    await keep(world, watcher, 3 * HOUR);
+    const { prepare } = world.requests;
+    for (let payment = 0; payment < 20; payment++) {
+      world.pay(open, 1n);
+      await keep(world, watcher, 10_000);
+    }
+    assert.ok(world.requests.prepare <= prepare + 2, "one stroop forces no simulation");
+    // More money changes nothing for a call that only moves its amount.
+    world.pay(fixed, 100n * UNIT);
+    await keep(world, watcher, 10_000);
+    assert.ok(world.requests.prepare <= prepare + 2);
+    assert.deepEqual([world.runsOf(open), world.runsOf(fixed)], [[], []]);
+
+    world.pay(open, UNIT);
+    await keep(world, watcher, MINUTE);
+    assert.deepEqual(world.runsOf(open), ["ran"]);
+  });
+
+  it("is not made to simulate by a target whose fee stays just above what is allowed", async () => {
+    const world = new World();
+    const steps = [{ to: world.shop, func: "deposit", args: [{ kind: "all" }] as const, auth: [] }];
+    const trap = world.paid({ once: false, until: NO_END, amount: UNIT, steps });
+    world.feeOf = () => world.balance(trap) / 10n + 1n;
+    const { watcher } = watch(world);
+    await keep(world, watcher, 3 * HOUR);
+    const { prepare } = world.requests;
+    for (let payment = 0; payment < 20; payment++) {
+      world.pay(trap, 1_000n);
+      await keep(world, watcher, 10_000);
+    }
+    assert.ok(world.requests.prepare <= prepare + 1);
   });
 
   it("counts what a transaction really cost, not the most it could", async () => {

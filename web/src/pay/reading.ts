@@ -87,10 +87,15 @@ export class Reading {
     return this.state && standing(this.call, this.state, this.token!).toPay;
   }
 
-  /** Transaction of the last call, unless a payment came after it. */
+  /**
+   * Transaction of the last call, unless the address was paid in full after it.
+   * A part of a payment does not count: anyone can send one unit, and must not
+   * hide the call from whoever could pay a second time.
+   */
   lastRun(): string | undefined {
     // The last call read is not the last one made.
     if (this.historyCut) return this.ranHere;
+    if (this.state?.status === "open") return this.history.findLast(({ kind }) => kind === "ran")?.hash ?? this.ranHere;
     const last = this.history.findLast(({ kind }) => kind !== "refunded");
     if (last?.kind === "ran") return last.hash;
     return this.history.some(({ hash }) => hash === this.ranHere) ? undefined : this.ranHere;
@@ -164,8 +169,10 @@ export class Reading {
     if (!before || (before.balance === state.balance && before.status === state.status)) return false;
     if (this.call.once) this.#refunded ||= before.balance > 0n && state.balance === 0n && state.status !== "done";
     else {
-      this.emptied = state.balance < before.balance && !acting;
-      this.unexplained = this.emptied;
+      const left = state.balance < before.balance && !acting;
+      // Part of a payment explains nothing either.
+      this.emptied = left || (this.emptied && state.status === "open");
+      this.unexplained = left;
     }
     return true;
   }

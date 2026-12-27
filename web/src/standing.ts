@@ -94,6 +94,9 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
 /** Reasons that only mean "too late to pay", as opposed to a danger. */
 const SETTLED: ReadonlySet<string> = new Set(["ALREADY_PAID", "ALREADY_DONE", "EXPIRED"]);
 
-/** True when a refusal says that there is nothing left to pay, and nothing else. */
+/**
+ * True when a refusal says that there is nothing left to pay, and no danger. A
+ * server that then stopped answering takes nothing away from it.
+ */
 export const isSettled = (problems: readonly { readonly code: string }[]): boolean =>
-  problems.length > 0 && problems.every(({ code }) => SETTLED.has(code));
+  problems.some(({ code }) => SETTLED.has(code)) && problems.every(({ code }) => SETTLED.has(code) || code === "NETWORK");

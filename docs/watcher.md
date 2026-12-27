@@ -76,6 +76,7 @@ What stays impossible: finding a call that is in no event, no relay and no file.
 | addresses in memory | 5,000 | `--capacity` |
 
 - A usual trigger costs 0.02 to 0.03 XLM. When a budget is spent, the watcher says so once, keeps watching, and spends again when the oldest fees are 24 hours old.
+- An address whose fee is too high for what it moves is tried again later, up to an hour, or as soon as new payments bring it enough, at least 1 XLM more (`--min`). A smaller payment does not change when: it costs no simulation.
 - To compare a fee with a payment, 1 USDC counts as 2 XLM: a cautious constant, not a price. Another asset gets its own with `--token <contract>=<XLM per unit>`.
 - A transaction that failed on the chain does not tell whether it was a run or a refund: after a restart it counts as both.
 - Several targets in one call have a budget of their own, so that a mixed call cannot use up that of a shop.

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nativeToScVal, rpc, type Transaction } from "@stellar/stellar-sdk";
-import { callToLink, deriveAddress, describeSteps, NO_END, Sendrun, TESTNET, type Arg } from "../../src/index.ts";
+import { nativeToScVal, rpc, type Transaction, type xdr } from "@stellar/stellar-sdk";
+import { ALL, callToLink, deriveAddress, describeSteps, NO_END, PAYER, Sendrun, TESTNET, type Arg, type Call, type Verification } from "../../src/index.ts";
 import { USDC_ISSUER as ISSUER } from "../../src/network.ts";
-import { accepted, AMOUNT, Answering, calledFunction, invoice, is, shop, till, verdictOf, withField, withStep, XLM } from "./requests.ts";
+import { accepted, AMOUNT, Answering, calledFunction, imitation, invoice, is, shop, till, verdictOf, withField, withStep, XLM } from "./requests.ts";
 import { now, sendrun } from "../world.ts";
 
 describe("a call received from a link", () => {
@@ -96,4 +96,56 @@ test("an address that the factory does not confirm is never given", async () => 
   assert.deepEqual([verified.verdict, verified.problems.map(({ code }) => code)], ["refused", ["ADDRESS_MISMATCH"]]);
   // The one computed here, never the one of the server.
   assert.deepEqual([verified.address, verified.state], [address, undefined]);
+});
+
+describe("a server that stops answering does not hide what was already certain", () => {
+  /** Answers as recorded, except where the address stands, until the call number `last` of a function. */
+  class Fading extends rpc.Server {
+    #left: number;
+    readonly #func: string | undefined;
+    readonly #state: xdr.ScVal;
+    constructor(call: Call, last: number, func?: string) {
+      super(TESTNET.rpcUrl);
+      this.#left = last;
+      this.#func = func;
+      this.#state = nativeToScVal({ at: deriveAddress(call, TESTNET, now), balance: 0n, status: 0 }, { type: { at: ["symbol", "address"], balance: ["symbol", "i128"], status: ["symbol", "u32"] } });
+    }
+    override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>): Promise<rpc.Api.SimulateTransactionResponse> {
+      const func = calledFunction(args[0] as Transaction);
+      if ((this.#func === undefined || func === this.#func) && this.#left-- <= 0) throw new Error("timeout");
+      if (func !== "state") return super.simulateTransaction(...args);
+      return { result: { auth: [], retval: this.#state }, events: [] } as unknown as rpc.Api.SimulateTransactionResponse;
+    }
+  }
+  const codes = ({ verdict, problems, warnings }: Pick<Verification, "verdict" | "problems" | "warnings">) => [verdict, problems.map(({ code }) => code), warnings.map(({ code }) => code)];
+
+  test("a refund address that is not the payer's", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    const down = new Sendrun(TESTNET, { now: () => now, server: new Fading(call, 0) });
+    assert.deepEqual(codes(await down.verifyCall(call, { refund: ISSUER })), ["refused", ["REFUND_MISMATCH", "NETWORK"], ["UNKNOWN_TARGET"]]);
+    assert.deepEqual(codes(await down.verifyCall(call, { refund: call.refund })), ["unchecked", ["NETWORK"], ["UNKNOWN_TARGET"]]);
+  });
+
+  test("an authorization too many, seen with the first of two amounts", async () => {
+    const { call } = await accepted(invoice("open", { once: false, until: NO_END, args: { from: PAYER, token: XLM, id: 7n, amount: ALL } }));
+    const [transfer] = call.steps[0]!.auth;
+    const greedy = withStep(call, { auth: [transfer!, transfer!] });
+    const fading = new Sendrun(TESTNET, { now: () => now, server: new Fading(greedy, 1, "pay") });
+    const [verdict, problems] = codes(await fading.verifyCall(greedy));
+    assert.deepEqual([verdict, problems], ["refused", ["NETWORK", "UNUSED_AUTHORIZATION"]]);
+  });
+
+  test("a failure met twice is told once", async () => {
+    const { call } = await accepted(invoice("xlm"));
+    // Only the balance of the paying account is read: the call, then the refund, get no answer.
+    const fading = new Sendrun(TESTNET, { now: () => now, server: new Fading(call, 1) });
+    assert.deepEqual(codes(await fading.prepareCall(invoice("xlm"))).slice(0, 2), ["unchecked", ["NETWORK"]]);
+  });
+
+  test("what was learnt about a call being prepared", async () => {
+    const request = invoice("imitation", { token: imitation, refund: till });
+    const { call } = await accepted(request);
+    const fading = new Sendrun(TESTNET, { now: () => now, server: new Fading(call, 0, "play") });
+    assert.deepEqual(codes(await fading.prepareCall(request)), ["unchecked", ["NETWORK"], ["UNKNOWN_TOKEN", "REFUND_IS_CONTRACT"]]);
+  });
 });
