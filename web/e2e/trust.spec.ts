@@ -3,7 +3,7 @@ import { nativeToScVal, SorobanDataBuilder, StrKey } from "@stellar/stellar-sdk"
 import { expect, test } from "@playwright/test";
 import { NO_END } from "sendrun";
 import { call, keepNothing, openCall, rememberPayment, showAddress, simulated, state, XLM } from "./invented.ts";
-import { toPayment } from "./steps.ts";
+import { createTestAccount, setDate, toPayment } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
 test.skip(RECORDING, "these tests replay or invent answers");
@@ -261,6 +261,25 @@ for (const lost of [false, true]) {
     expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toBeNull();
   });
 }
+
+test("a link is kept under the invoice that was checked, not the one typed during the check", async ({ page }) => {
+  const world = new World("invoice-xlm");
+  await world.attach(page);
+  await page.goto("./");
+  await createTestAccount(page);
+  await page.getByLabel("Invoice number").fill("42001");
+  await setDate(page, Math.ceil((world.now + 7 * 86_400) / 60) * 60);
+  let answer = (): void => undefined;
+  const typed = new Promise<void>((resolve) => (answer = resolve));
+  world.intercept = async (_method, honest) => (await typed, honest);
+  await page.getByRole("button", { name: "Create the address" }).click();
+  await expect(page.getByRole("button", { name: "Checking the contract…" })).toBeVisible();
+  await page.getByLabel("Invoice number").fill("42002");
+  answer();
+  await expect(page.getByRole("heading", { name: "Accepted: keep the payment link" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Invoice 42001, 5 XLM" })).toBeVisible();
+  await expect(page.getByText("Invoice 42002")).toHaveCount(0);
+});
 
 test("a browser that cannot keep the link says so before the payment", async ({ page }) => {
   await page.addInitScript(keepNothing);

@@ -104,6 +104,8 @@ export function createPage(): HTMLElement[] {
   async function check(): Promise<void> {
     const request = collect();
     if (!request) return;
+    // The form can change during the check: the title is the one of what was checked.
+    const title = titleOf(request);
     await busy(submit, async (say) => {
       say("Checking the contract…");
       fill(result, h("p", {}, "The contract is simulated with this call, then with a payment. It takes a few seconds."));
@@ -111,7 +113,7 @@ export function createPage(): HTMLElement[] {
       try {
         const answer = await sendrun.prepareCall(request);
         stop();
-        showAnswer(answer);
+        showAnswer(answer, title);
       } catch (error) {
         stop();
         showError(result, error);
@@ -119,11 +121,14 @@ export function createPage(): HTMLElement[] {
     });
   }
 
-  function showAnswer(answer: Preparation): void {
+  /** Name under which this browser keeps the call that the form describes now. */
+  function titleOf({ func, amount, token }: CallRequest): string {
+    const price = money(amount, TOKENS.find(({ address }) => address === token)!);
+    return own.checked ? `${func}, ${price}` : invoice.root.hidden ? sample.label : `Invoice ${invoice.control.value.trim()}, ${price}`;
+  }
+
+  function showAnswer(answer: Preparation, title: string): void {
     if (answer.verdict === "accepted") {
-      const { steps, amount: units, token: paid } = answer.call;
-      const price = money(units, TOKENS.find(({ address }) => address === paid)!);
-      const title = own.checked ? `${steps[0]!.func}, ${price}` : invoice.root.hidden ? sample.label : `Invoice ${invoice.control.value.trim()}, ${price}`;
       fill(result, ...accepted(answer, title));
       saveDraft(null);
       fill(list, ...savedList());
