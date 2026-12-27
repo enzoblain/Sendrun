@@ -9,6 +9,7 @@ export interface PlainCall {
   readonly args: readonly xdr.ScVal[];
 }
 
+/** Two calls with the same contract, function and arguments have the same key. */
 export const callKey = (call: PlainCall): string =>
   JSON.stringify([call.to, call.func, ...call.args.map((arg) => arg.toXdr("base64"))]);
 

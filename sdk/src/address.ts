@@ -11,6 +11,7 @@ import { depthOf, invalidValue, SYMBOL } from "./values.ts";
  */
 const MAX_DEPTH = 64;
 
+/** Why a one-time call with an amount left open is refused, when it is made and when it is received. */
 export const OPEN_AMOUNT: Finding<RefusalCode> = {
   code: "OPEN_AMOUNT",
   message: "A one-time call cannot use everything received as an amount: give it the exact amount",

@@ -27,6 +27,7 @@ let current: Account | undefined;
 let testKeys: Keypair | undefined;
 const listeners = new Set<() => void>();
 
+/** The account in use, if there is one. */
 export const account = (): Account | undefined => current;
 
 /** Calls back each time the account changes. */

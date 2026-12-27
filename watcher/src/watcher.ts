@@ -8,6 +8,7 @@ import type { Policy } from "./policy.ts";
 import { Queue, type Paid } from "./queue.ts";
 import { Trigger } from "./trigger.ts";
 
+/** What a watcher runs with: tests give their own chain and clock. */
 export interface WatcherOptions {
   readonly chain: Chain;
   readonly clock: Clock;

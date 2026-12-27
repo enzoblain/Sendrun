@@ -5,6 +5,7 @@ import { callFromLink, decodeCall, parseAmount, TESTNET, type Call, type Network
 import { addressOf, MAX_HOLDINGS } from "./chain.ts";
 import type { Policy } from "./policy.ts";
 
+/** What `--help` prints. */
 export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone can run one.
 
   npm start -- [options]
@@ -27,6 +28,7 @@ export const HELP = `Triggers paid Sendrun addresses on Stellar testnet. Anyone 
 Environment: WATCHER_SECRET_KEY, and optionally STELLAR_RPC_URL, SENDRUN_FACTORY_ID
 and STELLAR_NETWORK_PASSPHRASE, which can only be that of testnet.`;
 
+/** The options and the environment, once checked. */
 export interface Config {
   readonly keys: Keypair;
   readonly network: Network;

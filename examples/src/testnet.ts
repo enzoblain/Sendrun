@@ -75,6 +75,7 @@ export interface Landed {
   moved(from: string, to: string): bigint;
 }
 
+/** Testnet for the demo: makes accounts, sends transactions and reads what they moved. */
 export class Testnet {
   readonly server = new FreshServer(RPC_URL, { timeout: TIMEOUT, allowHttp: /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(RPC_URL) });
   readonly sendrun = new Sendrun(TESTNET, { server: this.server, inclusionFee: FEE });

@@ -8,6 +8,7 @@ import { PAYER } from "sendrun";
 import { soon, Unusable } from "./report.ts";
 import type { Testnet } from "./testnet.ts";
 
+/** Another team's contract that the demo pays. */
 export interface Team {
   readonly name: string;
   readonly repository: string;
@@ -18,6 +19,7 @@ export interface Team {
   readonly code: string;
 }
 
+/** Invoices in a merchant's vault. */
 export const INLET = {
   name: "Inlet",
   repository: "https://github.com/nurettebayosa/inlet",
@@ -28,6 +30,7 @@ export const INLET = {
   vaultCode: "a84525e57ae9139923e5c4ae68d7b47f16dbc383499f4ff31d8165833a9ddc5c",
 } as const satisfies Team & { vaultCode: string };
 
+/** Payment links in a contract shared by all merchants. */
 export const ORBITPAY = {
   name: "OrbitPay",
   repository: "https://github.com/GPOLNFT/orbitpay",

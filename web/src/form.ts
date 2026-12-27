@@ -14,6 +14,7 @@ export interface ArgField {
   readonly source: Source | "";
 }
 
+/** What a field holds, or what is wrong with it, in words for the visitor. */
 export type Read<T> = { readonly value: T } | { readonly error: string };
 
 /** What is wrong in what was read, if anything. */

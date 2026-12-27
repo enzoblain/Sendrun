@@ -24,10 +24,12 @@ export class Journal {
     this.#now = now;
   }
 
+  /** Each kind of line is limited per round: the count starts again. */
   startRound(): void {
     this.#lines = new Map();
   }
 
+  /** Says how many lines the limit left out. */
   endRound(): void {
     for (const [kind, count] of this.#lines) if (count > MAX_LINES) this.#log(`${count - MAX_LINES} more: ${kind}`);
   }

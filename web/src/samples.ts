@@ -6,6 +6,7 @@ import { PAYER } from "sendrun";
  */
 export const SAMPLE_CONTRACT = "CDVT2MHABA6XZ4QQA7AIJCNRLU6SDKKQGXF4Y2KXPOODO5ADIKZWLY3V";
 
+/** A function of the sample contract that the form offers. */
 export interface Sample {
   readonly id: string;
   readonly title: string;

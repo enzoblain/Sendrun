@@ -56,6 +56,7 @@ export interface CallRequest {
  */
 export type Verdict = "accepted" | "refused" | "unchecked";
 
+/** What a check of a call concludes. */
 export interface Review {
   readonly verdict: Verdict;
   /** Empty when accepted. */
@@ -88,6 +89,7 @@ export interface Verification extends Review {
   readonly interface?: ContractInterface;
 }
 
+/** What the payer knows, for `verifyCall` to compare with the call. */
 export interface VerifyOptions {
   /** Address shown to the payer, if there is one to compare with. */
   readonly address?: string;
@@ -104,8 +106,10 @@ export interface Prepared {
   readonly fee: bigint;
 }
 
+/** What triggering an address does: the call, or a refund. */
 export type Outcome = "ran" | "refunded";
 
+/** Settings of `Sendrun`: all have a default. */
 export interface SendrunOptions {
   /** Your own RPC server. Default: the network's public one. */
   readonly server?: rpc.Server;

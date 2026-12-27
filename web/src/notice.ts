@@ -3,6 +3,7 @@ import { copyButton, fill, h, outside } from "./dom.ts";
 import { SAMPLE_CONTRACT } from "./samples.ts";
 import { explain, plain, sentence } from "./text.ts";
 
+/** How serious a message is. */
 export type Tone = "info" | "good" | "warn" | "bad";
 
 const MARKS: Record<Tone, string> = { info: "Note", good: "Checked", warn: "Attention", bad: "Problem" };

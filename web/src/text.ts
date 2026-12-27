@@ -118,6 +118,10 @@ export class ResultUnknown extends Error {
   }
 }
 
+/**
+ * Turns anything thrown on the page into words. An error of the SDK keeps its code and
+ * exact text in `detail`, and an unknown one says that the link still holds everything.
+ */
 export function explain(error: unknown): Explained {
   if (error instanceof ResultUnknown) {
     return { title: "The result is unknown", advice: "The transaction may have been sent. Look it up before sending another one.", hash: error.hash };

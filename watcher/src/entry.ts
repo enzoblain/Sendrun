@@ -3,6 +3,7 @@ import type { Received } from "./chain.ts";
 import type { Policy } from "./policy.ts";
 import type { Paid, Queue } from "./queue.ts";
 
+/** In milliseconds. */
 export const HOUR = 3_600_000;
 const FIRST_DELAY = 10_000;
 /** Longest delay when the server or the network may be at fault. */
@@ -72,7 +73,9 @@ function dateOf({ call }: Paid): number {
   return date > 8.64e15 ? Infinity : date;
 }
 
+/** The next one to look at comes first. */
 export const byDue = <T extends Paid>(entries: readonly T[]): T[] => entries.toSorted((a, b) => a.due - b.due);
+/** The one that moves the most money comes first. */
 export const byWorth = <T extends Paid>(entries: readonly T[]): T[] => entries.toSorted((a, b) => b.worth - a.worth);
 
 const usesAll = (arg: Arg): boolean => arg.kind === "all" || (arg.kind === "list" && arg.items.some(usesAll));

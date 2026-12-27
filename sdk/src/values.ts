@@ -1,9 +1,16 @@
 import { Address, nativeToScVal, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
 
+/** A name as contracts take it, 32 characters at most. */
 export const symbol = (name: string): xdr.ScVal => xdr.ScVal.scvSymbol(name);
+/**
+ * An address as contracts take it.
+ *
+ * @throws Error if it is not an address
+ */
 export const addressValue = (address: string): xdr.ScVal => new Address(address).toScVal();
 /** An amount as contracts take it, an `i128`. */
 export const amountValue = (amount: bigint): xdr.ScVal => nativeToScVal(amount, { type: "i128" });
+/** A list as contracts take it. */
 export const vector = (items: xdr.ScVal[]): xdr.ScVal => xdr.ScVal.scvVec(items);
 
 /** A structure as contracts encode it: a map sorted by field name. */
@@ -12,6 +19,7 @@ export function structure(fields: Record<string, xdr.ScVal>): xdr.ScVal {
   return xdr.ScVal.scvMap(names.map((name) => new xdr.ScMapEntry({ key: symbol(name), val: fields[name]! })));
 }
 
+/** True for two values that a contract cannot tell apart, compared as they are encoded. */
 export const sameValue = (a: xdr.ScVal, b: xdr.ScVal): boolean => a.toXdr("base64") === b.toXdr("base64");
 
 /** A symbol as an event filter takes it, in base64: the name of an event. */
