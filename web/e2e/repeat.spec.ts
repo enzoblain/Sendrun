@@ -113,6 +113,26 @@ test("an address paid and used between two readings is not paid again by mistake
   expect(it.sent).toBe(1);
 });
 
+test("one unit sent by a stranger does not hide that a permanent address was paid", async ({ page }) => {
+  test.slow();
+  const it = await openAddress(page, { balance: 1n, events: [...paidAndUsed("a"), happened("transfer", "c0".repeat(32))] });
+  await expect(page.getByRole("heading", { name: "Call made" })).toBeVisible();
+  await expect(page.getByText("Partly paid: 0.0000001 of 25 XLM.")).toBeVisible();
+  await expect(again(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+
+  // The same when no event tells why the money left.
+  [it.balance, it.events] = [250_000_000n, []];
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  it.balance = 0n;
+  await expect(page.getByText("Already paid? You have nothing more to do.")).toBeVisible({ timeout: 20_000 });
+  it.balance = 1n;
+  await expect(page.getByRole("heading", { name: "Partly paid: 0.0000001 of 25 XLM" })).toBeVisible();
+  await expect(again(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+});
+
 test("a history that fails just before the payment takes one more click, not more", async ({ page }) => {
   test.slow();
   const it = await openAddress(page);
