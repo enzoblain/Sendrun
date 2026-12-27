@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { readDraft, saveCall, savedCall, savedCalls } from "../src/store.ts";
+import { readDraft, readSent, saveCall, savedCall, savedCalls, saveSent } from "../src/store.ts";
 
 /** What the browser keeps, which anything on the same site can write. */
 const kept = new Map<string, string>();
@@ -30,6 +30,17 @@ test("a damaged field of a saved call is left out, and its link is kept", () => 
   kept.set("sendrun.calls", JSON.stringify([null, 1, "text", [], { ...call, link: 1 }, { ...call, address: null }, { ...call, title: {} }, call]));
   assert.deepEqual(savedCalls(), [call]);
   assert.deepEqual(savedCall("C1"), call);
+});
+
+test("a payment on its way is remembered only if it can be looked up", () => {
+  for (const expires of [1_798_000_000, Number.MAX_SAFE_INTEGER]) {
+    saveSent("C1", { hash: HASH, expires });
+    assert.deepEqual(readSent("C1"), { hash: HASH, expires });
+  }
+  for (const damaged of [{ hash: "ab", expires: 1 }, { hash: `${HASH}0`, expires: 1 }, { hash: "z".repeat(64), expires: 1 }, { hash: HASH }, { hash: HASH, expires: 1.5 }, { hash: HASH, expires: 1e300 }, { hash: HASH, expires: "1" }, null, 1]) {
+    kept.set("sendrun.sent.C1", JSON.stringify(damaged));
+    assert.equal(readSent("C1"), undefined, JSON.stringify(damaged));
+  }
 });
 
 test("only text comes back in the form", () => {

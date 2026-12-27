@@ -84,10 +84,13 @@ export function saveCall(call: SavedCall): boolean {
   return write(CALLS, JSON.stringify([call, ...savedCalls().filter(({ address }) => address !== call.address)]));
 }
 
-/** A payment sent from here whose result is not known, even after a reload. */
+/**
+ * A payment sent from here whose result is not known, even after a reload. One
+ * that cannot be looked up is forgotten: it would block this address for ever.
+ */
 export function readSent(address: string): Sent | undefined {
   const { hash, expires } = (readJson(SENT + address) ?? {}) as Partial<Sent>;
-  return typeof hash === "string" && typeof expires === "number" ? { hash, expires } : undefined;
+  return isHash(hash) && Number.isSafeInteger(expires) ? { hash, expires: expires! } : undefined;
 }
 /**
  * Remembers a payment on its way, or forgets it with `null`.
