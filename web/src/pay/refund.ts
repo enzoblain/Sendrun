@@ -44,20 +44,6 @@ export function merchantMayLackIt(address: string): boolean {
 }
 
 /**
- * Money is at an address that the merchant may not follow. Its link is all
- * they need to see it and to trigger the call.
- */
-export function sendLinkNotice(call: Call, address: string): HTMLElement {
-  const own = isPayersOwn(address);
-  return notice(
-    "info",
-    own ? "Send this link to the merchant" : "Did you pay here? Send this link to the merchant",
-    `${own ? "The merchant follows another address, and" : "Unless they gave you this exact link, the merchant"} cannot see this payment without it. Whoever opens it can trigger the call, so sending it is enough: you need no wallet.`,
-    h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
-  );
-}
-
-/**
  * Asks once where refunds go. The answer is the payer's own: showing them
  * someone else's address to approve proves nothing.
  *
@@ -123,7 +109,7 @@ export function madeNotice(call: Call, address: string, announced: boolean): HTM
     "info",
     "This address was made for you",
     `Same call as the link you received, with refunds to ${shorten(call.refund)}. Pay only this address: if both are paid, only the contract can refuse the second payment.`,
-    h("p", {}, h("strong", {}, "Send its link to the merchant, now or once you have paid."), " They follow another address, and cannot see this payment without it. Whoever opens it can trigger the call, so you need no wallet."),
+    h("p", {}, h("strong", {}, "Send its link to the merchant, now or once you have paid."), " They follow another address, and cannot see a payment made here without it. Once the address is paid in full, whoever opens it can trigger the call: you need no wallet for that."),
     h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
     !announced && mine?.announced === undefined && "For a watcher to find it, announce the call before you pay, under \"Link and encoded call\".",
   );

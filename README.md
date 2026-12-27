@@ -113,7 +113,7 @@ Checked on 2026-12-25, on testnet. Factory: [`CCJDGGP5B64VUOG37ZHYCOXPUN7CZX7WTK
 
 **Someone has to act**
 - Nothing is automatic. The trigger cost 0.01 to 0.18 XLM in the calls above, and nobody hosts a watcher today.
-- **The merchant does not see every payment.** A payer with another refund address pays another address: the merchant finds it only with the payer's link or an announcement, which takes a signature. The page tells the payer to [send that link](docs/web.md#what-the-merchant-sees).
+- **The merchant does not see every payment.** A payer with another refund address pays another address: the merchant sees it only with the payer's link. An announcement, which takes a signature, only lets a watcher find it. The page tells the payer to [send that link](docs/web.md#what-the-merchant-sees).
 - An incomplete payment does not run the call. It waits for the rest, for the refund address to take it back, or for the date.
 - If the call fails, the money waits for a later try, or for the date. A permanent address may have no date: then only its refund address can take the money back.
 - After about 7 days, public servers forget events: a watcher no longer finds a call by itself. The payment link [still works](docs/testnet.md#what-happens-to-an-archived-entry).

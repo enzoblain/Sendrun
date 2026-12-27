@@ -86,7 +86,7 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
     h("p", {}, "Send exactly ", h("strong", {}, amount), " to this address, from any wallet that can send to a contract. No memo is needed."),
     h("p", { class: "address strong", id: "paid-address" }, address),
     h("div", { class: "actions" }, payButton, copyButton("Copy address", address), copyButton("Copy amount", formatAmount(toPay, token.decimals))),
-    h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call.", unsure && " Unless the merchant gave you this exact link, send it to them: they cannot see this payment without it."),
+    h("p", { class: "hint" }, me ? `Pays from your ${me.kind === "wallet" ? "wallet" : "test account"}. ` : "", "Keep this page open or keep its link: it is needed to trigger the call.", unsure && " Unless the merchant gave you this exact link, send it to them: they cannot see a payment made here without it."),
     unsure && h("div", { class: "actions" }, copyButton("Copy payment link", linkOf(call))),
     !kept && notice("warn", "This browser cannot keep the link", "Copy it before you pay, under \"Link and encoded call\": it is needed to trigger the call or the refund."),
   );

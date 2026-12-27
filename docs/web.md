@@ -17,7 +17,7 @@ npm run dev
 ## What it does
 
 1. **Create.** A sample contract, or any contract ID whose functions are read from its interface. The answer is one of three: accepted, refused with the reason, or "could not be checked", which is not shown as a danger. "Try it with a test account" does it in one click, without a wallet. An argument of type `MuxedAddress` also takes an address with a number (`W…` or `M…`), such as a payment link of OrbitPay. The payment link comes before the address, and is also saved in the browser. The merchant can then announce the call, so that a watcher finds it.
-2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. The result of the check and its warnings are in one block, each warning in one short sentence; its code and exact text are under "Show technical details". Every argument with its type is under "Show details of the call", open when the call could not be checked.
+2. **Pay.** The page opens with one sentence: what is paid, to which contract, and what happens otherwise. The amount, the full contract ID, the date, the refund address and the warnings are always visible. Before a payment, unless the call is refused, the result of the check and its warnings are in one block. Each warning is in one short sentence; its code and exact text are under "Show technical details". Every argument with its type is under "Show details of the call", open when the call could not be checked.
    - **The link is a request, not a final address.** Unless it already refunds the connected account, the page asks once, "Where should a refund go?", with that account filled in. If the link refunds the address given, its own address is the one to pay. Otherwise the page makes the same call with the payer's refund address, which gives another address, saves it in the browser, checks it again and shows it. Pay only one of the two.
    - A page only follows its own address. On a link that was not made for one payer, it tells the merchant to ask for the payer's link, and the payer that someone else may already have paid the same call at another address, and links to the contract. It cannot know more: the sample contract accepts a second payment, so nothing fails.
    - When nothing was paid at the address and the call now fails in simulation, as with an invoice that can only be paid once, the page starts with "Cannot be paid now" and gives no address. It says that the invoice may already have been paid at another address, never that it was. If a part was paid, it says not to send the rest.
@@ -26,7 +26,7 @@ npm run dev
 
 ### What the merchant sees
 
-The refund address is part of the call. A payer who gives their own therefore pays another address than the merchant's, and the merchant's page keeps waiting. The full call of that address is only in the payer's link, so the page gives it to copy and says to send it. Opened by the merchant, it shows the payment and the button to trigger the call. When the page cannot tell whether the merchant has a link, because it was received and paid as it is, it says so too.
+The refund address is part of the call. A payer who gives their own therefore pays another address than the merchant's, and the merchant's page keeps waiting. The full call of that address is only in the payer's link, so the page gives it to copy and says to send it. Opened by the merchant, it shows the payment and, once the amount is complete, the button to trigger the call. After the date, or while the call fails, the page says instead to keep the link as long as the address holds money: the refund needs it. When the page cannot tell whether the merchant has a link, because it was received and paid as it is, it says so too.
 
 The merchant's page does not find these payments by itself. Two ways were studied on 2026-12-27, and not built:
 
@@ -64,7 +64,7 @@ A wallet on another network is detected, and the page explains how to switch. If
 
 ## Limits
 
-- The merchant only sees the payment of another refund address with the payer's link, or an announcement read by a watcher ([why](#what-the-merchant-sees)).
+- The merchant only sees the payment of another refund address with the payer's link; an announcement only lets a watcher find it ([why](#what-the-merchant-sees)).
 - The form makes one-time calls of one step, in XLM or USDC. Permanent addresses and calls of several steps are shown and can be paid from a link, with the payer's refund address, but the form does not create them.
 - The form uses a random salt: if the link is lost, the call cannot be rebuilt.
 - Money in another token is only looked for in XLM and USDC. Another token can be taken back with the [SDK](sdk.md).
