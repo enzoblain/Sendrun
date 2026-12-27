@@ -163,12 +163,33 @@ test("a payment sent by another tab while this one signs is not sent twice", asy
     return func === "state" ? simulated(state(address, 0n, 0)) : answer;
   };
   await page.getByRole("button", { name: "Pay 5 XLM" }).click();
-  await expect(page.getByText("The result is unknown")).toBeVisible();
+  await expect(page.getByText("Another payment was sent from this browser")).toBeVisible();
   await expect(page.getByRole("link", { name: "View the transaction" })).toHaveAttribute("href", new RegExp(`${"ab".repeat(32)}$`));
   await expect(page.getByRole("button", { name: "Pay 5 XLM" })).toHaveCount(0);
   expect(sent).toBe(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), `sendrun.sent.${address}`)).toContain("ab".repeat(32));
 });
+
+for (const { title, paid } of [
+  { title: "was made by another tab", paid: true },
+  { title: "can no longer be known to be needed", paid: false },
+]) {
+  test(`a payment that ${title} while this one signs is not sent`, async ({ page }) => {
+    const world = await toPayment(page);
+    const address = (await page.locator("#paid-address").textContent())!;
+    let [signing, sent] = [false, 0];
+    world.intercept = (method, answer, func) => {
+      if (method === "sendTransaction") sent++;
+      // The last answer before the signature.
+      if (func === "transfer") signing = true;
+      if (func !== "state" || !signing) return answer;
+      return paid ? simulated(state(address, 50_000_000n, 1)) : undefined;
+    };
+    await page.getByRole("button", { name: "Pay 5 XLM" }).click();
+    await expect(page.getByText(paid ? "Already done" : "The testnet server did not answer as expected")).toBeVisible({ timeout: 20_000 });
+    expect(sent).toBe(0);
+  });
+}
 
 test("one click sends one transaction, and its button stays busy", async ({ page }) => {
   const world = await toPayment(page);

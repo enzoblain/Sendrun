@@ -48,6 +48,18 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
   // Whoever pays can lose this tab: the call is kept before the money leaves.
   const kept = savedCall(address) !== undefined || saveCall({ link: linkOf(call), address, title: title.textContent, savedAt: Date.now(), received: true });
   const before = reading.state!.balance;
+  /** @throws if the address does not need this money any more, or if the server does not tell */
+  const stillOwed = async (): Promise<void> => {
+    const now = await reading.fetchState();
+    if (standing(call, now, token).toPay !== toPay) throw new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+  };
+  /** Paid then used between two readings, a permanent address has the same state as before. */
+  const notUsed = async (): Promise<void> => {
+    if (call.once || !((await hasNews()) || isRepeat(view))) return;
+    throw reading.historyCut
+      ? new AccountError("The recent transactions could not be read", "Nothing was sent. Look at the address in the explorer, then decide.")
+      : new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+  };
   const payButton = actionButton(`Pay ${amount}`, async (say) => {
     await transactions.act(say, {
       kind: "pay",
@@ -55,8 +67,7 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
       reason: "Choose the account that pays.",
       build: async (from) => {
         // Someone may have paid since this was shown.
-        const now = await reading.fetchState();
-        if (standing(call, now, token).toPay !== toPay) throw new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
+        await stillOwed();
         let payment;
         try {
           payment = await sendrun.buildPayment({ token: token.address, from, to: address, amount: toPay });
@@ -64,13 +75,12 @@ function paymentStep(toPay: bigint, view: View, { hasNews, onDone }: Pick<Steps,
           if (!(error instanceof SendrunError) || error.code !== "TARGET_FAILED") throw error;
           throw new AccountError("The token refused this payment", `Nothing was sent. Check that your account holds more than ${amount}, then try again.`, error.message);
         }
-        // Paid then used between two readings, a permanent address has the same state as before.
-        if (!call.once && ((await hasNews()) || isRepeat(view))) {
-          throw reading.historyCut
-            ? new AccountError("The recent transactions could not be read", "Nothing was sent. Look at the address in the explorer, then decide.")
-            : new AccountError("The address changed in the meantime", "Nothing was sent. Read its new state, then decide.");
-        }
+        await notUsed();
         return payment;
+      },
+      recheck: async () => {
+        await stillOwed();
+        await notUsed();
       },
       reached: () => reading.owed() === undefined || reading.state!.balance >= before + toPay,
     });

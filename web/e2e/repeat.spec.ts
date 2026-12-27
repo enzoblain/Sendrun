@@ -174,3 +174,11 @@ test("a one-time address works without its history", async ({ page }) => {
   expect(it.asked).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test("the missing part of a payment is sent once", async ({ page }) => {
+  const it = await openAddress(page, { balance: 100_000_000n }, true);
+  await accept(page);
+  await page.getByRole("button", { name: "Pay 15 XLM" }).click();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  expect(it.sent).toBe(1);
+});
