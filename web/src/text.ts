@@ -55,10 +55,11 @@ const SENTENCES: Readonly<Record<string, string>> = {
   CALL_FAILS: "The call fails when it is simulated: the money would only come back after the date",
   CHECKER_REJECTED: "The token refuses the call from the account that simulations are made with. It may accept it from an address",
   REFUND_CANNOT_RECEIVE: "The refund address cannot receive this token now, so refunds would wait. It may have to accept the token first (a trustline)",
-  PAYER_RECORDED: "The contract writes down the paid address as the payer, not yours. If that gives a right, such as a refund, it is lost",
+  PAYER_RECORDED: "The contract records the paid address as the payer, not yours. If that gives a right, such as a refund, it is lost",
   UNKNOWN_TOKEN: "This token is not known: its name may imitate another one",
-  UNKNOWN_TARGET: "Nothing tells who is behind the contract %: check that it is the one you want to pay",
-  REFUND_NOT_CONFIRMED: "This link sends refunds to %. If this address is not yours, do not pay the address of this link: give your own refund address, and you will get another address to pay",
+  UNKNOWN_TARGET: "Nothing tells who is behind the contract %, who made the link, or whether it is your invoice: compare the contract and the amount with what you expect",
+  REFUND_NOT_CONFIRMED: "This link refunds %. If that is not you, do not pay its address: give your own refund address, and you get another address to pay",
+  PERMANENT: "The call can run again each time the address holds enough, and the refund address can empty it at any time",
   TYPES_UNKNOWN: "The interface of % cannot be read: the types of the arguments were not compared",
 };
 

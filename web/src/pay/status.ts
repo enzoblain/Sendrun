@@ -199,7 +199,7 @@ export function statusPanel(view: View, places: Places, onAnnounced: () => void)
         !untouched && h("p", {}, reopened && `${now.title}. `, now.text),
       ),
       unpaid && h("p", {}, `The call fails when it is simulated. If it pays an invoice, that invoice may already have been paid${call.once ? " at another address" : ""}: this page cannot tell. Check the contract, or ask the person who sent the link.`),
-      elsewhere && h("p", { class: "hint" }, "This page only follows its own address. If you are the merchant: a payer with another refund address pays another address, so ask them for their link to see the payment and trigger the call. If you are the payer: someone else may already have paid the same call at another address, and the contract may accept a second payment. Check the contract to know."),
+      elsewhere && h("p", { class: "hint" }, "This page only follows its own address. If you are the merchant: a payer with another refund address pays another address, so ask them for their link to see it. If you are the payer: someone else may already have paid the same call at another address, and the contract may accept a second payment, so check the contract."),
       (unpaid || elsewhere) && contractLinks(call),
       (done || reopened) && traces(call, proof),
       waiting && transactions.pendingNotice(),
