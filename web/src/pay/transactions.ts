@@ -123,7 +123,7 @@ export class Transactions {
       stop();
       await this.#settle(reached, 1);
       // Whoever comes first wins: losing that race is not a failure.
-      if (this.#reading.state && (this.pending ? this.isOver(this.pending) : reached())) {
+      if (this.#reading.state && this.isOver(this.pending ?? { kind, reached })) {
         this.forget();
         fill(message, notice("info", "Already done", kind === "pay" ? "The address has received the full amount. Nothing more to pay." : "The result is shown above. Nothing more to do."));
       } else if (!this.pending) showError(message, error);
@@ -147,7 +147,7 @@ export class Transactions {
    * once, whoever sent it. A permanent one may hold the money of someone else:
    * there, only the transaction itself tells that a payment was made.
    */
-  isOver({ kind, landed, reached }: Pending): boolean {
+  isOver({ kind, landed, reached }: Pick<Pending, "kind" | "landed" | "reached">): boolean {
     return (kind !== "pay" || this.#reading.call.once || landed === true) && reached();
   }
 

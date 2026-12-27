@@ -19,6 +19,8 @@ interface Address {
   /** Requests for events made by the page. */
   asked: number;
   sent: number;
+  /** The payment sent from the page fails, while someone else pays. */
+  overtaken: boolean;
 }
 
 const paidAndUsed = (name: string): object[] => [happened("transfer", `${name}0`.repeat(32)), happened("ran", `${name}1`.repeat(32))];
@@ -27,7 +29,7 @@ const paidAndUsed = (name: string): object[] => [happened("transfer", `${name}0`
 async function openAddress(page: Page, known: Partial<Address> = {}, once = false): Promise<Address> {
   const asked = call({ token: XLM, once, refund: OWNER.publicKey() });
   const address = deriveAddress(asked, TESTNET);
-  const it: Address = { balance: 0n, events: [], answers: Infinity, asked: 0, sent: 0, ...known };
+  const it: Address = { balance: 0n, events: [], answers: Infinity, asked: 0, sent: 0, overtaken: false, ...known };
   const envelopes = new Map<string, string>();
   const world = new World("invoice-xlm");
   await world.attach(page, { answers: false });
@@ -40,10 +42,13 @@ async function openAddress(page: Page, known: Partial<Address> = {}, once = fals
       envelopes.set(hashOf(transaction), transaction);
       it.sent++;
       it.balance += 250_000_000n;
-      it.events = [...it.events, happened("transfer", hashOf(transaction))];
+      it.events = [...it.events, happened("transfer", it.overtaken ? "d0".repeat(32) : hashOf(transaction))];
       return taken(hashOf(transaction), world.now);
     }
-    if (method === "getTransaction") return landed(envelopes.get(String(params.hash))!, world.now);
+    if (method === "getTransaction") {
+      const made = landed(envelopes.get(String(params.hash))!, world.now);
+      return it.overtaken ? { ...made, result: { ...(made.result as object), status: "FAILED" } } : made;
+    }
     if (func === "transfer") return prepared({ to: XLM, func, args: argumentsOf(String(params.transaction)) }, nativeToScVal(null));
     if (func === "balance") return units(0n);
     return func === "state" ? simulated(state(address, it.balance, it.balance < asked.amount ? 0 : 1)) : undefined;
@@ -131,6 +136,16 @@ test("one unit sent by a stranger does not hide that a permanent address was pai
   await expect(page.getByRole("heading", { name: "Partly paid: 0.0000001 of 25 XLM" })).toBeVisible();
   await expect(again(page)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+});
+
+test("a payment that failed is said to have failed, even if someone else pays the permanent address", async ({ page }) => {
+  const it = await openAddress(page, { overtaken: true });
+  await accept(page);
+  await payButton(page).click();
+  await expect(page.getByRole("heading", { name: "Paid: the call can be made" })).toBeVisible();
+  await expect(page.locator(".notice.bad")).toContainText("The transaction failed");
+  await expect(page.getByText("Already done")).toHaveCount(0);
+  expect(it.sent).toBe(1);
 });
 
 test("a history that fails just before the payment takes one more click, not more", async ({ page }) => {
