@@ -37,4 +37,4 @@ The tests need no network: they replay recorded testnet answers. The browser tes
 
 ## What comes next
 
-A test with the real wallet extension, a hosted watcher, then an audit before any use on mainnet.
+More tests with real wallets, a hosted watcher, then an audit before any use on mainnet.

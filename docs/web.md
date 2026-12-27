@@ -80,7 +80,26 @@ The network is replayed from `web/e2e/recordings/`; a request that was not recor
 
 ### By hand, with the real extension
 
-The simulated extension covers the connection, not the signature. To check before a release:
+The simulated extension covers the connection, not the signature.
+
+#### Tried by a person
+
+On 2026-12-27 the author used the live page with the Varial extension 5.55.0, on Test Net, with a new account made for this test, and our sample contract:
+
+| Step | Result |
+|---|---|
+| Pay the copied address from the wallet's **Send** screen: 5 XLM, no memo ([screenshot](images/varial-send.png)) | [Transfer](https://stellar.expert/explorer/testnet/tx/50ef25d2b4055ce6d09fc9f08b80564324a2cb67d85176c6c234b01fd14916e5). The page saw it |
+| Trigger the call, signed in the wallet | [Call](https://stellar.expert/explorer/testnet/tx/7af58bd1fb668354430846ad64cbe69fc9974a9cec012ac040897a843bfe9daf): invoice 76162 is paid |
+| Decline a request in the wallet | The page says "The request was declined in the wallet", then "Nothing was sent. Try again when you are ready." |
+| Pay another address with the page's own button, then trigger the call | [Transfer](https://stellar.expert/explorer/testnet/tx/7d19361ef81d8970c53f5128a6560f31a3fdcf0e2750cb0701a94bd861b23b51), [call](https://stellar.expert/explorer/testnet/tx/9428036f0c8af15c082ab47a5dfe402b5159c5744934a9fb70504efa6a34a825): invoice 389269 is paid |
+
+A third address was [paid](https://stellar.expert/explorer/testnet/tx/9977f7f11cb4593c70676ebd433fb658531265ff6cefdaeb21af4500bbbd9095) from the same account, and its call was not triggered during the test.
+
+Not tried: USDC, a refund, an announcement, the warning on Main Net, an older extension.
+
+#### Steps
+
+To check before a release:
 
 1. Connect Varial: the header shows the right address. Decline once: the page says so.
 2. Switch the wallet to Main Net: the page warns. Switch back to Test Net: the warning goes.
