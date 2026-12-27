@@ -26,6 +26,7 @@ export interface Example {
   readonly transactions: Readonly<Record<string, string>>;
 }
 
+/** What `showcase.json` holds. */
 export interface Showcase {
   /** When the examples were played. */
   readonly date: string;
@@ -37,12 +38,18 @@ const SHOWCASE = new URL("../showcase.json", import.meta.url);
 /** The same links, one per line, for the watcher's `--calls`. */
 export const CALLS = new URL("../calls.txt", import.meta.url);
 
+/**
+ * The examples of the last demo that was saved.
+ *
+ * @throws Error if the file is missing or is not JSON
+ */
 export const readShowcase = (): Showcase => JSON.parse(readFileSync(SHOWCASE, "utf8")) as Showcase;
 
 /** What `calls.txt` holds for these examples. */
 export const callsOf = ({ date, examples }: Showcase): string =>
   [`# Calls of showcase.json, played on ${date}. Written by: npm run demo -- --save`, ...examples.flatMap(({ title, link }) => [`# ${title}`, link]), ""].join("\n");
 
+/** Writes `showcase.json` and `calls.txt`, which must always hold the same calls. */
 export function writeShowcase(showcase: Showcase): void {
   writeFileSync(SHOWCASE, `${JSON.stringify(showcase, null, 2)}\n`);
   writeFileSync(CALLS, callsOf(showcase));

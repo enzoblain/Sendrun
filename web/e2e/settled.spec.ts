@@ -1,8 +1,9 @@
 /** Addresses that must not be paid, now or any more. */
+import { Address } from "@stellar/stellar-sdk";
 import { expect, test } from "@playwright/test";
 import { deriveAddress, TESTNET } from "sendrun";
 import { SAMPLE_CONTRACT } from "../src/samples.ts";
-import { call, linkTo, ONLY_CONTRACT, openCall, openFailing, simulated, state, units, XLM } from "./invented.ts";
+import { call, happened, HEALTHY, linkTo, ONLY_CONTRACT, openCall, openFailing, simulated, state, units, XLM } from "./invented.ts";
 import { checkPage } from "./steps.ts";
 import { RECORDING, World } from "./world.ts";
 
@@ -76,9 +77,41 @@ test("a visitor learns that a payment at another address does not show", async (
   await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 });
   const status = page.getByRole("region", { name: "Status" });
   await expect(status.getByRole("heading", { name: "Waiting for payment" })).toBeVisible();
-  await expect(status.getByText(/Someone else may already have paid the same call at another address/)).toBeVisible();
+  await expect(status.getByText(/someone else may already have paid the same call at another address/)).toBeVisible();
   await expect(status.getByRole("link", { name: /^View the contract / })).toBeVisible();
 });
+
+for (const { title, refunded, seen, says } of [
+  { title: "a refund seen by the page is not doubted, even without its event", refunded: [], seen: true, says: "its money went back to the refund address" },
+  { title: "a refund read in the events is not doubted after a reload", refunded: [XLM], seen: false, says: "its money went back to the refund address" },
+  { title: "another token sent back does not tell what became of the payment", refunded: [TESTNET.tokens.USDC.address], seen: false, says: "it was never paid, or its money went back to the refund address" },
+]) {
+  test(title, async ({ page }) => {
+    const asked = call({ token: XLM });
+    const address = deriveAddress(asked, TESTNET);
+    const topic = (text: string): string => new Address(text).toScVal().toXdr("base64");
+    const events = refunded.map((token) => {
+      const event = happened("refunded", "ab".repeat(32));
+      return { ...event, topic: [...event.topic, topic(asked.refund), topic(token)] };
+    });
+    let balance = seen ? 250_000_000n : 0n;
+    const world = new World("invoice-xlm");
+    await world.attach(page, { answers: false });
+    world.intercept = (method, _answer, func) => {
+      if (method === "getHealth") return HEALTHY;
+      if (method === "getEvents") return { jsonrpc: "2.0", result: { events, latestLedger: 20_000, cursor: "" } };
+      if (func === "balance") return units(0n);
+      return func === "state" ? simulated(state(address, balance, 3)) : undefined;
+    };
+    await page.goto(linkTo(asked));
+    if (seen) {
+      await expect(page.getByRole("heading", { name: "The date has passed: the money can go back" })).toBeVisible();
+      balance = 0n;
+    }
+    await expect(page.getByRole("heading", { name: "The date has passed", exact: true })).toBeVisible();
+    await expect(page.getByText(`The address holds nothing: ${says}. Do not pay it.`)).toBeVisible();
+  });
+}
 
 test("a call that was made is shown with its details, and not as a proof of payment", async ({ page }) => {
   await openCall(page, call({ token: XLM }), { symbol: "", decimals: 7 }, { status: 2 });

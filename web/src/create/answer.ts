@@ -28,7 +28,7 @@ export function accepted({ call, address, warnings }: PreparedCall & Pick<Prepar
       "div",
       { class: "panel stack" },
       h("p", {}, "The contract does what this call announces: it was simulated with the payment, just now. Next, pay it yourself or send the link: whoever opens it says where their refunds go, and gets the address that matches."),
-      h("p", {}, "The payment page only follows the address with your refund address: a payer with another refund address pays another address. Only your contract tells if you were paid. A payer can send you a transaction link: compare the contract, the invoice and the amount with yours."),
+      h("p", {}, "The payment page only follows the address with your refund address: a payer with another refund address pays another address, which it does not show. Ask them for their own link: it shows you the payment and lets you trigger the call. Only your contract tells if you were paid: compare the contract, the invoice and the amount with yours."),
       h("div", { class: "actions" }, h("a", { class: "button primary", href: new URL(link).hash }, "Open the payment page"), copyButton("Copy payment link", link), downloadButton(link, address)),
       h("div", { class: "field" }, h("label", { for: "payment-link" }, "Payment link"), h("p", { class: "hint" }, "It holds the full call. Without it, money sent to the address can be neither used nor refunded."), box),
       !saved && notice("warn", "This browser cannot keep the link", "Copy it now: nothing else remembers it."),

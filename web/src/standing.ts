@@ -3,7 +3,7 @@ import { dateText, isEndless, money, type Unit } from "./text.ts";
 
 /** What can be done with the money of an address right now. */
 export interface Move {
-  /** `run` is open to anyone, `take` to the refund account alone. */
+  /** `run` is open to anyone with the full call, `take` to the refund account alone. */
   readonly kind: "run" | "take";
   /** For `take`, when it is not the token of the call. */
   readonly token?: string;
@@ -35,8 +35,9 @@ export function isPossible(call: Call, { status, balance }: CallState): boolean 
 /**
  * @param me the account in use, which may be the refund account
  * @param fails the call fails when it is simulated now
+ * @param wentBack the money of a one-time call is known to have been refunded
  */
-export function standing(call: Call, { status, balance }: CallState, token: Unit, me?: string, fails = false): Standing {
+export function standing(call: Call, { status, balance }: CallState, token: Unit, me?: string, fails = false, wentBack = false): Standing {
   const held = money(balance, token);
   const take: Move[] = me === call.refund && balance > 0n ? [{ kind: "take", label: `Take back ${held}` }] : [];
   const refund = (label: string): Move[] => (balance > 0n ? [{ kind: "run", label, outcome: "refunded" }] : []);
@@ -47,7 +48,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
       const rule =
         isEndless(call.until)
           ? "This address has no end date: only its refund address can take the money back."
-          : `If the call has not been made by ${dateText(call.until)}, anyone can trigger the refund.`;
+          : `If the call has not been made by ${dateText(call.until)}, anyone with this link can trigger the refund.`;
       if (balance === 0n) return { tone: "waiting", title: "Waiting for payment", text: rule, moves: [], toPay: call.amount };
       return {
         tone: "waiting",
@@ -61,7 +62,7 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
       return {
         tone: "ready",
         title: "Paid: the call can be made",
-        text: `The address holds ${held}. Someone now has to trigger the call. Anyone can: you, the merchant or a stranger, for a small network fee.`,
+        text: `The address holds ${held}. Someone now has to trigger the call. Whoever has the full call can, from this link or an announcement, for a small network fee.`,
         moves: [{ kind: "run", label: "Trigger the call", outcome: "ran" }, ...(call.once ? [] : take)],
         ...(!call.once && { toPay: call.amount }),
       };
@@ -71,19 +72,19 @@ export function standing(call: Call, { status, balance }: CallState, token: Unit
         : {
             tone: "done",
             title: "Call made, with money left over",
-            text: `${held} arrived on top of the payment. Anyone can trigger its return to the refund address. Do not pay this address again.`,
+            text: `${held} arrived on top of the payment. Anyone with this link can trigger its return to the refund address. Do not pay this address again.`,
             moves: refund(`Send back ${held}`),
           };
     case "expired": {
       const empty = call.once
-        ? "The address holds nothing: it was never paid, or its money went back to the refund address."
+        ? `The address holds nothing: ${wentBack ? "its money went back to the refund address" : "it was never paid, or its money went back to the refund address"}.`
         : "The address holds nothing now. Look at its transactions to know if the call was made.";
       return balance === 0n
         ? { tone: "ended", title: "The date has passed", text: `${empty} Do not pay it.`, moves: [] }
         : {
             tone: "ready",
             title: "The date has passed: the money can go back",
-            text: `The address still holds ${held}. Anyone can trigger its return to the refund address. Do not pay this address.`,
+            text: `The address still holds ${held}. Anyone with this link can trigger its return to the refund address. Do not pay this address.`,
             moves: refund(`Refund ${held}`),
           };
     }

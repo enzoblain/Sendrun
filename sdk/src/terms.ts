@@ -54,7 +54,7 @@ export async function termWarnings(access: Access, call: Call): Promise<Finding<
 export function stateProblem(call: Call, { status }: CallState): Finding<RefusalCode> | undefined {
   if (status === "done") return { code: "ALREADY_DONE", message: "This call was already made: more money would only go to the refund address" };
   if (status === "expired") return EXPIRED;
-  if (status === "ready" && call.once) return { code: "ALREADY_PAID", message: "This address was already paid in full: anyone can trigger it" };
+  if (status === "ready" && call.once) return { code: "ALREADY_PAID", message: "This address was already paid in full: anyone with the full call can trigger it" };
   return undefined;
 }
 

@@ -64,6 +64,7 @@ export class Transactions {
     for (const button of document.querySelectorAll("main [data-key]")) button.setAttribute("aria-disabled", "true");
   }
 
+  /** Ends `lock`, and draws what changed meanwhile. */
   unlock(): void {
     this.acting = false;
     this.#page.redraw();

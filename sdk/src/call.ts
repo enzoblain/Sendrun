@@ -41,6 +41,7 @@ export interface Call {
 
 /** The factory's limit on an encoded call, in bytes. */
 export const MAX_CALL_BYTES = 4_096;
+/** The one message for a call that is too long, whichever check finds it. */
 export const TOO_LARGE = `The call is over the limit of ${MAX_CALL_BYTES} bytes`;
 /** The factory's limit on the wait before the date of a one-time call: 366 days. */
 export const MAX_WAIT_SECONDS = 366n * 86_400n;

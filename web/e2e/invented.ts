@@ -57,8 +57,8 @@ export async function showAddress(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Show the address without a check" }).click();
 }
 
-/** An event of the history: `ran` of the address, or a transfer to it. */
-export const happened = (name: "ran" | "transfer", hash: string): object => ({
+/** An event of the history: `ran` or `refunded` of the address, or a transfer to it. */
+export const happened = (name: "ran" | "refunded" | "transfer", hash: string) => ({
   type: "contract", ledger: 1, ledgerClosedAt: "2026-12-25T12:00:00Z", contractId: TOKEN, id: hash, operationIndex: 0, transactionIndex: 0,
   inSuccessfulContractCall: true, txHash: hash, topic: [nativeToScVal(name, { type: "symbol" }).toXdr("base64")], value: nativeToScVal(1).toXdr("base64"),
 });

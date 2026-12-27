@@ -23,15 +23,11 @@ function checkResult(verdict: Verification["verdict"], others: Findings, warning
   } else if (verdict === "refused" && others.length > 0) {
     parts.push(notice("bad", "Do not pay", findings(others), others.some(({ code }) => code === "CALL_FAILS") && again));
   } else if (verdict === "unchecked") {
-    parts.push(notice("warn", "This call could not be checked", findings(others), "It is not known to be dangerous, and nothing says that it is safe. Pay only if you trust who sent you this link.", again));
+    // One block, as below: on a phone, each more pushes the payment further down.
+    return [notice("warn", "This call could not be checked", findings([...others, ...warnings]), "It is not known to be dangerous, and nothing says that it is safe. Pay only if you trust who sent you this link.", again)];
   } else {
-    parts.push(
-      notice(
-        "info",
-        "The call works, simulated just now",
-        "This does not tell who made the link, or whether it is your invoice: compare the contract and the amount with what you expect.",
-      ),
-    );
+    const checked = "The call works, simulated just now";
+    return [warnings.length > 0 ? notice("warn", `${checked}. Before you pay:`, findings(warnings)) : notice("info", checked, "This does not tell who made the link, or whether it is your invoice: compare the contract and the amount with what you expect.")];
   }
   if (warnings.length > 0) parts.push(notice(settled ? "info" : "warn", settled || (verdict === "refused" && others.length > 0) ? "About this call" : "Before you pay", findings(warnings)));
   return parts;

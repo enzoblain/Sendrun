@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { xdr } from "@stellar/stellar-sdk";
+import { nativeToScVal, rpc, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { deriveAddress, encodeCall, PAYER, saltFromReference, Sendrun, SendrunError, TESTNET, type Call, type CallRequest } from "../../src/index.ts";
-import { accepted, admin, AMOUNT, Answering, invoice, rejected, shop, till, verdictOf, withField, XLM } from "./requests.ts";
+import { accepted, admin, AMOUNT, Answering, calledFunction, invoice, rejected, shop, till, verdictOf, withField, XLM } from "./requests.ts";
 import { live, now, sendrun, world } from "../world.ts";
 
 /**
@@ -27,7 +27,27 @@ describe("the life of an address", () => {
     assert.notEqual(address, half.address);
   });
 
-  test("paid in full: anyone can trigger it, nobody should pay again", async () => {
+  test("paid in part: what is missing is rehearsed, since more would be refunded", async () => {
+    const paid = AMOUNT / 5n;
+    const { call } = await accepted(invoice("xlm"));
+    const rehearsed: unknown[] = [];
+    /** Notes the amount of each rehearsal, then fails it: no answer was recorded for this one. */
+    class Noting extends Answering {
+      override async simulateTransaction(...args: Parameters<Answering["simulateTransaction"]>): ReturnType<Answering["simulateTransaction"]> {
+        const [operation] = (args[0] as Transaction).operations;
+        if (calledFunction(args[0] as Transaction) !== "play") return super.simulateTransaction(...args);
+        assert(operation?.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract");
+        rehearsed.push(scValToNative(operation.func.invokeContract.args[4]!));
+        return { error: "HostError: Error(Contract, #1)", events: [] } as unknown as rpc.Api.SimulateTransactionErrorResponse;
+      }
+    }
+    const server = new Noting("state", (state) => withField(state, "balance", nativeToScVal(paid, { type: "i128" })));
+    const { state } = await new Sendrun(TESTNET, { now: () => now, server }).verifyCall(call);
+    assert.deepEqual([state?.status, state?.balance], ["open", paid]);
+    assert.deepEqual(rehearsed, [AMOUNT - paid]);
+  });
+
+  test("paid in full: whoever has the call can trigger it, nobody should pay again", async () => {
     const { call, address } = await unread(invoice("full"));
     await live((tools, keys) => tools.pay(keys, XLM, address, AMOUNT));
     const { outcome, fee, transaction } = await sendrun.buildRun(call, admin);
