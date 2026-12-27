@@ -37,7 +37,7 @@ The call is in the link after `#`, which browsers do not send to the server. The
 
 The server gives these events oldest first. The page follows them up to the latest ledger, 5,100 events at most, and lists the last 100. If an address had more, or if the server stops answering on the way, the most recent ones are missing. The page then says so and lists none. At a permanent address it cannot tell whether the call was made: it asks to look at the explorer, and paying takes the same click on "Prepare another payment" as after a call. The same goes for a permanent address when the server gives no event at all because the first request fails. After such a failure, the page asks again each time it reads the state; it does not when there are too many events. At a one-time address, a first request that fails only leaves the list out until the state changes: the state alone tells that the call was made.
 
-A permanent address paid and used between two readings has the same balance as before. So the page reads its events once more just before it asks for a signature. If a call or a payment appeared, or if they can no longer be read, nothing is sent and paying again takes that click.
+A permanent address paid and used between two readings has the same balance as before. So the page reads its events once more just before it asks for a signature. If a call or a payment appeared, or if they can no longer be read, nothing is sent and paying again takes that click. Part of a payment, which anyone can send, does not remove it.
 
 **One transaction at a time.** A button stays busy until the result is known, and nothing else can be sent from the page meanwhile. If someone else triggered the call first, the page shows the result, not an error.
 
