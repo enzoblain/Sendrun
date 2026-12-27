@@ -97,7 +97,7 @@ export function savedList(): (HTMLElement | false)[] {
       "ul",
       { class: "panel rows" },
       ...calls.map(({ link, title, savedAt }) =>
-        h("li", {}, h("a", { href: link.slice(link.indexOf("#")) }, title), h("span", { class: "meta" }, dateText(BigInt(Math.floor(savedAt / 1_000))))),
+        h("li", {}, h("a", { href: link.slice(link.indexOf("#")) }, title), savedAt > 0 && h("span", { class: "meta" }, dateText(BigInt(Math.floor(savedAt / 1_000))))),
       ),
     ),
   ];
