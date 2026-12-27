@@ -24,6 +24,11 @@ export interface Paid extends Received {
    * budget.
    */
   undone?: "retry" | "budget";
+  /**
+   * Set aside because the fee was too high for what it moves: the worth from
+   * which to look at it again, when more money can change that.
+   */
+  enough?: number;
   /** Failures in a row, for the delay before the next try. */
   failures: number;
   /** Events left to search for the announcement. */

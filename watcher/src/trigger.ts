@@ -121,6 +121,7 @@ export class Trigger {
   /** Simulates, and decides what to do of a call that cannot run now. */
   async #prepare(entry: Paid & { call: Call }): Promise<Attempt | "trouble" | undefined> {
     delete entry.undone;
+    delete entry.enough;
     try {
       const attempt = await this.#chain.prepare(entry.call);
       return this.#affordable(entry, attempt) ? attempt : undefined;
@@ -149,10 +150,14 @@ export class Trigger {
     const { maxFee, maxShare } = this.#policy;
     // A permanent address can run many times on one payment: only what each run
     // is sure to spend counts.
-    const moved = outcome === "refunded" || spendsAll(entry.call) ? entry.worth : Math.min(entry.worth, worthOf(entry.token, entry.call.amount, this.#policy));
+    const movesAll = outcome === "refunded" || spendsAll(entry.call);
+    const moved = movesAll ? entry.worth : Math.min(entry.worth, worthOf(entry.token, entry.call.amount, this.#policy));
     if (fee > maxFee || Number(fee) > moved * maxShare) {
       this.#journal.say("fee too high for what it moves", `${entry.address}: ${units(fee)} XLM; anyone else can trigger it`);
       later(entry, this.#now());
+      // A target chooses its fee: each new look must cost a payment that would
+      // be worth one by itself.
+      if (movesAll && fee <= maxFee) entry.enough = Math.max(Number(fee) / maxShare, entry.worth + this.#policy.minWorth);
       return false;
     }
     const block = this.#budget.blocked(this.#expense(entry, fee, outcome));
