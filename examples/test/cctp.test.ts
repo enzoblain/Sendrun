@@ -108,20 +108,21 @@ describe("Circle's service", () => {
     const fees = (minimumFee: number): Get => async () => answer([{ finalityThreshold: 1_000, minimumFee: 1 }, { finalityThreshold: 2_000, minimumFee }]);
     await checkFee(fees(0));
     await assert.rejects(checkFee(fees(1)), /fee is 1 instead of 0/);
-    await assert.rejects(checkFee(async () => answer([])), /unknown/);
+    for (const body of [[], [null], null]) await assert.rejects(checkFee(async () => answer(body)), /unknown/);
     await assert.rejects(checkFee(async () => answer({}, 500)), /HTTP 500/);
   });
 
   it("is asked until it signs, through the errors that pass", async () => {
-    const answers = [answer({}, 404), answer({}, 503), answer({ messages: [{ status: "pending_confirmations", attestation: "PENDING" }] }), signed()];
+    const answers = [answer({}, 404), answer({}, 503), answer(null), answer({ messages: [{ status: "complete", message: 1, attestation: {} }] }), answer({ messages: [{ status: "pending_confirmations", attestation: "PENDING" }] }), signed()];
     const lines: string[] = [];
     const urls: string[] = [];
     const ask: Get = async (url) => (urls.push(url), answers.shift()!);
     const { nonce, attestation } = await waitForAttestation(HASH, burn, { log: (line) => lines.push(line), ask, pause: 1 });
     assert.deepEqual([nonce, attestation], [Buffer.alloc(32, 9), Buffer.from([1, 2])]);
     assert.match(urls[0]!, new RegExp(`/v2/messages/26\\?transactionHash=${HASH}$`));
-    assert.equal(lines.length, 3);
-    assert.match(lines[2]!, /pending_confirmations/);
+    assert.equal(lines.length, 5);
+    assert.match(lines[2]!, /no message/);
+    assert.match(lines[4]!, /pending_confirmations/);
   });
 
   it("is given up after the time limit, with the last state", async () => {

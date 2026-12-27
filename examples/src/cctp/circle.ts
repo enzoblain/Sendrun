@@ -28,8 +28,8 @@ export interface Attested {
 export async function checkFee(ask: Get = get): Promise<void> {
   const answer = await ask(`${API}/v2/burn/USDC/fees/${ARC_DOMAIN}/${STELLAR_DOMAIN}`);
   if (!answer.ok) throw new Error(`Circle did not give its fee: HTTP ${answer.status}`);
-  const fees = (await answer.json()) as readonly { finalityThreshold: number; minimumFee: number }[];
-  const fee = Array.isArray(fees) ? fees.find(({ finalityThreshold }) => finalityThreshold === FINALIZED)?.minimumFee : undefined;
+  const fees = (await answer.json()) as readonly ({ finalityThreshold: number; minimumFee: number } | null)[];
+  const fee = Array.isArray(fees) ? fees.find((one) => one?.finalityThreshold === FINALIZED)?.minimumFee : undefined;
   if (fee !== 0) throw new Error(`Circle's fee is ${fee ?? "unknown"} instead of 0: the exact amount would not arrive, nothing was sent`);
 }
 
@@ -55,7 +55,8 @@ export async function waitForAttestation(hash: Hex, burn: Burn, options: { log: 
 }
 
 async function look(hash: Hex, burn: Burn, ask: Get): Promise<{ attested?: Attested; state: string }> {
-  let body: { messages?: readonly { status?: string; message?: string; attestation?: string; delayReason?: string | null }[] };
+  // Nothing in it is sure: a proxy can answer in place of the service.
+  let body: { messages?: readonly { status?: unknown; message?: unknown; attestation?: unknown; delayReason?: unknown }[] } | null;
   try {
     const answer = await ask(`${API}/v2/messages/${ARC_DOMAIN}?transactionHash=${hash}`);
     if (answer.status === 404) return { state: "the burn is not known yet" };
@@ -64,8 +65,8 @@ async function look(hash: Hex, burn: Burn, ask: Get): Promise<{ attested?: Attes
   } catch (error) {
     return { state: `no answer (${(error as Error).message})` };
   }
-  const found = body.messages?.[0];
-  if (found?.status !== "complete" || !found.message || !found.attestation) {
+  const found = body?.messages?.[0];
+  if (found?.status !== "complete" || typeof found.message !== "string" || typeof found.attestation !== "string") {
     return { state: `${found?.status ?? "no message"}${found?.delayReason ? `, ${found.delayReason}` : ""}` };
   }
   const message = Buffer.from(found.message.slice(2), "hex");
